@@ -207,7 +207,7 @@ class LinkedObjectVisibilityTest(PlanningPermissionTestBase):
         response = self.client.get(url("task", self.acme_task.pk))
         self.assertHttpStatus(response, 200)
         counts = {related.name: related.queryset.count() for related in response.context["related_models"]}
-        self.assertEqual(counts.get("Task Objects"), 1)
+        self.assertEqual(counts.get("Linked Objects"), 1)
 
     def test_bulk_delete_cannot_remove_hidden_links(self):
         self.client.post(

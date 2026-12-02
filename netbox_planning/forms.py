@@ -224,6 +224,8 @@ class TaskForm(NetBoxModelForm):
 
     fieldsets = (
         FieldSet("board", "title", "status", "priority", "milestone", "tags", name=_("Task")),
+        # Fields outside a FieldSet are not rendered by NetBox (M1 browser verification, D1).
+        FieldSet("description", name=_("Description")),
         FieldSet("assignees", "team", name=_("Assignment")),
         FieldSet("start_date", "start_time", "due_date", "due_time", name=_("Schedule")),
     )
