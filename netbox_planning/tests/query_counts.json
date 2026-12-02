@@ -1,0 +1,12 @@
+{
+  "board:api_list_objects": 12,
+  "board:list_objects_with_permission": 16,
+  "milestone:api_list_objects": 13,
+  "milestone:list_objects_with_permission": 16,
+  "task:api_list_objects": 15,
+  "task:list_objects_with_permission": 18,
+  "taskreference:api_list_objects": 11,
+  "taskreference:list_objects_with_permission": 15,
+  "taskstatus:api_list_objects": 13,
+  "taskstatus:list_objects_with_permission": 16
+}

@@ -34,10 +34,28 @@ Exit: `python manage.py check` passes with the plugin enabled on NetBox
 Exit: boards and tasks are fully manageable through NetBox's standard UI
 and API.
 
+**Status (2026-12-03): implemented.** At the maintainer's request M1 also
+includes the `TaskObject` and `TaskReference` models with standard views and
+REST endpoints (pulled forward from M2), and permission enforcement as an
+acceptance criterion (`tests/test_permissions.py`). Implementation notes:
+
+- `TaskReference.url` is named `link`: NetBox serializers reserve `url`.
+- `TaskObject` querysets drop links whose target the user cannot view inside
+  `restrict()`, so lists, detail pages, exports, bulk actions, related counts
+  and the REST API never reveal hidden linked objects.
+- Related-object references in the REST API require `view` on the referenced
+  object (NetBox does not check numeric IDs); hidden and missing objects get
+  the same error.
+- Counts shown in tables are computed from the viewer's restricted querysets.
+- Choosing assignees and teams requires `users.view_user` / `users.view_group`
+  (NetBox's selector behaviour); grant them constrained if needed.
+- GraphQL types remain in M2.
+
 ## M2 — Linking, references, object tabs, GraphQL
 
-- TaskObject and TaskReference models; link form (type + multi-select);
-  target-delete cleanup.
+- (Models and single-object link form delivered in M1.) Multi-select link
+  form; target-delete cleanup (orphaned links are already hidden by
+  `restrict()`).
 - *Tasks* tab, *Add task* button on configured core models.
 - REST `link`, `upsert`; filters `object_type/object_id`, `reference`,
   `source`.

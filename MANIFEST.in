@@ -2,3 +2,4 @@ include README.md CHANGELOG.md LICENSE NOTICE THIRD_PARTY_NOTICES.md
 recursive-include netbox_planning/templates *.html
 recursive-include netbox_planning/static *
 recursive-include tests *.py
+include netbox_planning/tests/query_counts.json

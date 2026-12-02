@@ -87,6 +87,12 @@ def check_versions(tag: str | None) -> int:
 REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/__init__.py",
     "netbox_planning/migrations/__init__.py",
+    "netbox_planning/migrations/0001_initial.py",
+    "netbox_planning/models/tasks.py",
+    "netbox_planning/api/serializers.py",
+    "netbox_planning/navigation.py",
+    "netbox_planning/search.py",
+    "netbox_planning/tests/query_counts.json",
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]
