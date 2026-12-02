@@ -1,0 +1,292 @@
+# Architecture
+
+Status: design, for review before implementation. Target NetBox v4.7.6.
+
+`netbox-planning` is a NetBox plugin providing planning boards, tasks,
+milestones, a calendar, maintenance windows and outages, and planned
+changes to NetBox objects with preview, conflict detection, approval and
+audited application. Its behaviour is modelled on Danbyte's Planning and
+Calendar (v0.20.0); its implementation uses only NetBox's supported plugin
+API.
+
+Companion documents:
+
+| Topic | Document |
+|---|---|
+| Models, fields, constraints | [DATA_MODEL.md](DATA_MODEL.md) |
+| NetBox APIs used, verified at v4.7.6 | [NETBOX_EXTENSION_POINTS.md](NETBOX_EXTENSION_POINTS.md) |
+| REST, GraphQL, feeds, Python service API | [API_SPECIFICATION.md](API_SPECIFICATION.md) |
+| Pages, interactions, JS | [UI_UX_SPECIFICATION.md](UI_UX_SPECIFICATION.md) |
+| Permissions, threat model | [SECURITY_AND_PERMISSIONS.md](SECURITY_AND_PERMISSIONS.md) |
+| Tests | [TEST_STRATEGY.md](TEST_STRATEGY.md) |
+| Supported versions | [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md) |
+| Milestones | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) |
+| Behavioural reference | [`docs/research/`](../research/) |
+
+## 1. Goals and non-goals
+
+Goals:
+
+1. Feature parity with Danbyte Planning & Calendar where NetBox can carry it
+   (see the [parity matrix](../research/FEATURE_PARITY_MATRIX.md)).
+2. Feel like NetBox: generic list/detail/edit views, tables, filters,
+   permissions, change log, journal, tags, custom fields, event rules,
+   REST and GraphQL all behave as they do for core models.
+3. No changes to NetBox core, no template overrides, no monkey-patching.
+4. Air-gapped installation: every frontend asset ships in the wheel.
+5. Safe change application: nothing is written to a NetBox object until a
+   user with the right permission confirms an approved, conflict-checked
+   change, and the write is change-logged under that user.
+6. Clean integration points so independent plugins (first:
+   `netbox-vulnerabilities`) can create and track work without a hard
+   dependency in either direction.
+
+Non-goals:
+
+- A monitoring or alerting system (Danbyte's alert silencing is omitted).
+- A general ITSM/ticketing system (SLAs, customer portals, e-mail intake
+  of tickets).
+- Replacing netbox-branching. Planned changes are field-level edits tied
+  to tasks; branching is whole-database staging. They can coexist (§8).
+- Gantt charts and resource timelines (FullCalendar's premium views are not
+  used).
+
+## 2. System context
+
+```mermaid
+flowchart LR
+    user([Operator / Planner / Approver]) -->|browser| nb[NetBox UI]
+    client([Scripts, other plugins]) -->|REST / GraphQL| api[NetBox API]
+    cal([Calendar apps]) -->|iCal feed token| feed[ICS endpoint]
+    subgraph NetBox process
+      nb --> plugin[netbox_planning]
+      api --> plugin
+      feed --> plugin
+      plugin --> core[(NetBox core models: dcim, ipam, circuits, ...)]
+      plugin --> extras[extras: Journal, Notification, Tag, EventRule]
+      plugin --> changelog[core.ObjectChange]
+    end
+    plugin --> rq[(Redis / RQ)]
+    worker[NetBox rqworker] --> rq
+    worker --> plugin
+    worker --> smtp([SMTP, optional])
+    vuln[netbox_vulnerabilities, optional] -->|services API / REST upsert| plugin
+```
+
+The plugin runs inside the NetBox web and worker processes. It has no
+daemon, no extra database and no runtime Python dependencies beyond what
+NetBox installs.
+
+## 3. Package layout
+
+```
+netbox_planning/
+  __init__.py            PluginConfig (name, base_url "planning", min/max_version,
+                         default_settings, user_preferences, ready())
+  choices.py             ChoiceSets (DATA_MODEL §3)
+  constants.py           closed groups, deny-listed models, limits
+  models/                boards.py, tasks.py, links.py, maintenance.py,
+                         changes.py, feeds.py
+  querysets.py           TaskQuerySet (open, for_user, overdue, in_range)
+  services/              business logic, the only place that writes
+    boards.py            seed_statuses, copy templates
+    tasks.py             create/update/move/link, closed_at, notifications hook
+    calendar.py          feed assembly (shared by JSON, ICS, UI)
+    ical.py              RFC 5545 serialisation
+    planned_changes.py   plan, diff, stale/conflict checks, approve, apply
+    diffing.py           field resolution and display values
+    notifications.py     event types, recipients, delivery
+    integration.py       stable public API for other plugins (§9)
+  api/                   serializers.py, views.py, urls.py, filtersets reuse
+  graphql/               schema.py, types.py, filters.py
+  filtersets.py  forms/  tables.py  views/  urls.py
+  navigation.py          PluginMenu
+  template_content.py    PluginTemplateExtensions (object alerts, buttons, panels)
+  object_views.py        register_model_view() of Tasks / Planned changes tabs
+  widgets.py             MyTasksWidget (dashboard)
+  jobs.py                system jobs (reminders, housekeeping)
+  signals.py             receivers (journal mentions, closed_at, target deletes)
+  search.py              SearchIndex for Board, Task, MaintenanceWindow
+  templates/netbox_planning/...
+  static/netbox_planning/
+    js/board.js, js/calendar.js, js/drawer.js
+    css/planning.css
+    vendor/sortablejs/…, vendor/fullcalendar/…   (pinned, checksummed)
+  migrations/
+tests/                   unit, API, view, service, JS (optional)
+```
+
+Views, forms, serializers and HTMX endpoints call `services/*`; they never
+duplicate business rules. Services take an explicit `user` and run inside
+NetBox's change-logging context, so every write is attributed.
+
+## 4. Key flows
+
+### 4.1 Kanban move
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (SortableJS)
+    participant V as POST /api/plugins/planning/tasks/{id}/move/
+    participant S as services.tasks.move
+    participant DB as PostgreSQL
+    B->>V: {status, before_id?, after_id?}  (CSRF / token)
+    V->>V: check change_task on task (ObjectPermission constraints)
+    V->>S: move(task, status, before, after, user)
+    S->>S: validate status.board == task.board
+    S->>DB: select_for_update column, compute weight (gap or rebalance)
+    S->>DB: save task (ObjectChange recorded)
+    V-->>B: 200 {id, status, weight, card_html?}
+    Note over B: on non-2xx the card returns to its origin and a toast shows the error
+```
+
+Weights use gaps of 100. Inserting between two neighbours takes the
+midpoint; when no gap remains the column is renumbered in one transaction.
+
+### 4.2 Plan, approve, apply a change
+
+1. **Plan.** From a task (linked object → *Plan change*) or from an object
+   page (*Plan change* button), the user picks a task and enters the new
+   field values in a form generated from the target model's NetBox model
+   form fields. `services.planned_changes.plan()`:
+   - checks `view` on the target and `add_plannedchange`;
+   - validates the payload through the target's **REST serializer**
+     (`partial=True` for updates), exactly as a real write would;
+   - strips secret fields; drops unchanged keys; refuses empty diffs;
+   - stores `payload`, `before` (live values), `display` (labels,
+     from/to);
+   - links the target to the task (`TaskObject`) if not linked.
+2. **Preview and conflicts.** The change page shows the diff against
+   *live* values and three checks (§6): stale fields, overlapping open
+   plans, schedule conflicts.
+3. **Approve.** A user with the custom `approve` action on
+   `netbox_planning.plannedchange` approves. With `allow_self_approval =
+   False` (default) the author cannot approve their own change.
+4. **Apply.** A user with `change` (or `add`) permission on the **target**
+   opens the confirmation view, sees the final diff and any stale fields,
+   ticks *overwrite* if needed, and confirms. Inside one transaction and
+   NetBox's change-logging context the target serializer saves the payload;
+   the target permission is re-checked after the write (rolls back if the
+   object would leave the user's permitted scope); the change is marked
+   `applied` with `request_id`; a journal entry is written on the target
+   and on the task.
+
+### 4.3 Calendar
+
+`services.calendar.collect(user, start, end, boards, kinds)` returns the
+four Danbyte sources (dated tasks, milestones, open planned changes by
+effective date, maintenance windows/outages), each queryset restricted with
+`.restrict(user, "view")`. The same function feeds the calendar page JSON,
+the REST endpoint and the ICS feed.
+
+### 4.4 Notifications and reminders
+
+Receivers and services emit planning events (assigned, queued, mention,
+comment, due). Delivery creates NetBox `extras.Notification` rows for the
+bell and, if enabled, e-mails rendered from plugin templates. Deliveries
+run in a background job on the `low` queue; if the queue is unavailable
+they run inline (Danbyte behaviour). A daily system job sends due
+reminders.
+
+## 5. Frontend
+
+- Server-rendered NetBox templates; HTMX (bundled with NetBox) for partial
+  updates: quick-add, inline property editors, drawer, board filter chips.
+- Two vendored libraries, both MIT and loaded only on the pages that need
+  them:
+  - **SortableJS** for kanban drag-and-drop (≈45 kB min, no dependencies,
+    touch support).
+  - **FullCalendar** standard bundle (`index.global.min.js`) for month,
+    week and day views. Premium plugins are not used.
+- No CDN, no runtime build. `tools/vendor_assets.py` downloads pinned
+  versions, verifies SHA-256 checksums and writes them to
+  `static/netbox_planning/vendor/`; CI verifies the committed files against
+  the lock file. Licences go to `THIRD_PARTY_NOTICES.md`.
+- Dark mode via NetBox's Bootstrap CSS variables; no hard-coded colours
+  except data-driven status/milestone colours with computed contrast.
+
+## 6. Conflict detection
+
+| Check | When | Result |
+|---|---|---|
+| **Stale target** (Danbyte parity) | Preview and apply | Fields whose live value differs from `before`. Apply refuses unless *overwrite* is confirmed; overwritten values are recorded in `before`. |
+| **Overlapping plans** (extension) | Plan, preview, approve | Other `planned`/`approved` changes on the same object touching the same keys; listed with their tasks. Warning, not a block. |
+| **Schedule** (extension) | Preview, calendar | Effective date outside the task's maintenance window; target object impacted by another open window overlapping the date; effective date inside a `change_freeze` window; effective date in the past. Warning. |
+| **Gone target** | Apply | Target deleted → apply fails closed ("The target object no longer exists."). |
+
+## 7. Configuration
+
+`PLUGINS_CONFIG["netbox_planning"]` (defaults in `PluginConfig.default_settings`):
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `object_tab_models` | `["dcim.device", "dcim.site", "dcim.rack", "dcim.interface", "circuits.circuit", "ipam.prefix", "ipam.ipaddress", "ipam.vlan", "virtualization.virtualmachine"]` | Models that get the *Tasks* / *Planned changes* tabs, alerts and maintenance panel. Registered at startup. |
+| `linkable_models` | `None` (all public models with an API) | Restrict linkable / impactable types. |
+| `plannable_models` | `None` (all public models with an API, minus the deny-list) | Restrict plannable types. |
+| `require_approval` | `True` | Changes must be approved before apply. |
+| `allow_self_approval` | `False` | Four-eyes rule. |
+| `column_page_size` | `100` | Cards rendered per column before "show more". |
+| `calendar_max_days` | `800` | Maximum feed range (Danbyte limit). |
+| `email_notifications` | `True` | Send e-mail when NetBox `EMAIL` is configured and the user opted in. |
+| `reminder_lookahead_days` | `7` | Due-reminder window. |
+
+## 8. Relationship to other plugins
+
+| Plugin | Relationship |
+|---|---|
+| netbox-branching (NetBox Labs; *Limited Use* licence, not open source) | Branching stages every change-logged plugin model by default. Planning data (boards, tasks, windows, planned changes) is coordination data and must stay in **main**: when branching is installed, `ready()` registers a branching resolver (guarded by `apps.is_installed`, called through its public API, no code copied) that excludes `netbox_planning` models; the docs also give the `exempt_models` setting. v1 refuses to apply a planned change while a branch is active ("Switch to main to apply planned changes."). A later "branch mode" may link a change to a branch and gate its merge. |
+| netbox-change-control, netbox-change-approval | Overlapping approval workflows. When installed, document how to exempt `netbox_planning.*` from their gates (avoid double approval). Deferring our approval to them is a post-1.0 option. |
+| netbox-notices (jsenecal) | Overlaps on provider maintenance (its events require a provider). netbox-planning keeps its own `MaintenanceWindow` for internal work and impacts on any object; a later read-only calendar adapter shows netbox-notices events when installed. GraphQL names are prefixed to avoid its `maintenance`/`impact` fields. |
+| netbox-calendar (mattivaisanen) | Closest calendar competitor; its `calendar` URL prefix is avoided (we use `planning`). |
+| netbox-vulnerabilities (planned) | Consumer of the integration API (§9). |
+
+Calendar adapters for other plugins (post-1.0) use an import-free registry:
+an adapter is registered only if `apps.is_installed(<app>)` and reads the
+other plugin's models through `apps.get_model()`.
+
+Competing-plugin findings are in
+[`docs/research/COMPETING_PLUGINS.md`](../research/COMPETING_PLUGINS.md).
+
+## 9. Integration API for other plugins
+
+Other plugins integrate through three stable surfaces, versioned by
+`netbox_planning.integration.API_VERSION` (semantic versioning, independent
+of the package version):
+
+1. **Python services** (`netbox_planning.integration`):
+   `ensure_task(source, external_id, *, board, title, ...)` (idempotent
+   upsert), `link_objects(task, objects)`, `add_reference(task, scheme,
+   identifier, url=None)`, `schedule_maintenance(...)`, `find_tasks(...)`.
+   All take an explicit `user` for permission checks and attribution.
+2. **REST**: `POST /api/plugins/planning/tasks/upsert/` keyed by
+   (`source`, `external_id`); `references` and `object links` endpoints;
+   filters `?reference=CVE-2026-1234`, `?source=`.
+3. **Django signals**: `task_created`, `task_status_changed`,
+   `task_closed`, `planned_change_applied`, sent after commit.
+
+A consumer detects the plugin with
+`django.apps.apps.is_installed("netbox_planning")` and imports the
+integration module lazily, so both plugins install and run independently.
+netbox-planning never imports a consumer.
+
+## 10. Architectural decisions
+
+| # | Decision | Alternatives considered | Reason |
+|---|---|---|---|
+| AD-1 | Server-rendered NetBox views + HTMX; JS only for kanban and calendar | React SPA embedded in a page | Consistency with NetBox, permissions in templates, no build chain, smaller attack surface |
+| AD-2 | SortableJS for drag-and-drop | Native HTML5 DnD; dragula | Touch support, small, MIT, maintained, no deps |
+| AD-3 | FullCalendar standard (MIT) | Hand-written grid (Danbyte) | Month/week/day, drag, timezones and accessibility in one MIT bundle; ~6× less code to own |
+| AD-4 | Tags as labels | Separate `TaskLabel` model | Danbyte labels have no UI; NetBox tags already do colour, weight, filtering, API |
+| AD-5 | `users.Group` as team | Plugin `Team` model | NetBox groups already drive permissions and membership |
+| AD-6 | Template statuses = `TaskStatus` with `board=NULL` | `is_default` flag on board columns | One concept, no dedupe pass, clear UI ("Default columns") |
+| AD-7 | Planned changes validated and applied through the target's REST serializer | Model form; raw `setattr` | Same validation as API writes, works for plugin models, handles M2M and tags |
+| AD-8 | Approval as a custom ObjectPermission action `approve` | Separate approver group setting | Native permission model, constraints apply, auditable |
+| AD-9 | Plugin-owned, hashed, read-only feed tokens for iCal | NetBox API token in the URL (Danbyte) | Calendar URLs leak (sync services, logs); a leaked feed token exposes read-only calendar data and is revocable separately |
+| AD-10 | NetBox core notifications + optional e-mail | Plugin bell | Bell, read state and subscriptions already exist in core |
+| AD-11 | Daily reminders as a NetBox system job | cron / systemd timer (Danbyte) | No host configuration; visible in *Jobs* |
+| AD-12 | Generic FK to `core.ObjectType` with integer ids | String labels + UUID (Danbyte) | NetBox convention; joins and permission checks work |
+| AD-13 | Integration via `source`/`external_id` + `TaskReference` | Plugin-specific FKs | Keeps netbox-planning unaware of consumers |
+| AD-14 | FullCalendar **6.1.x** standard bundle (pinned, currently 6.1.22) | 7.1.x | 6.1 ships one ~285 kB file with CSS and no Temporal polyfill; 7.x is ~957 kB with separate theme CSS. Revisit when 6.1 stops receiving fixes. |
+| AD-15 | Planning models excluded from netbox-branching; apply refused inside a branch | Let tasks branch | Tasks and approvals must be visible to everyone regardless of branch; avoids merge conflicts on coordination data |
+| AD-16 | Prefixed public names: GraphQL `planning_*`, event types `netbox_planning.*`, CSS `.nbp-*` | Unprefixed | Avoid collisions with netbox-notices and others |
+| AD-17 | Custom event types registered at module import time | In `ready()` | Event-rule form captures choices at import (finding from netbox-maintenance-device) |

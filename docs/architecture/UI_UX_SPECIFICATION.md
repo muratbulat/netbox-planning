@@ -1,0 +1,295 @@
+# UI and UX specification
+
+Status: design, for review before implementation. Target NetBox v4.7.6.
+
+The UI follows NetBox's own patterns first and Danbyte's interaction design
+second. Component-level mapping from Danbyte is in
+[UI_COMPONENT_INVENTORY.md](../research/UI_COMPONENT_INVENTORY.md);
+screenshots of the reference are in
+[`docs/research/references/screenshots/`](../research/references/screenshots/).
+
+## 1. Principles
+
+1. **NetBox first.** Lists, detail pages, edit forms, delete confirmations,
+   bulk actions, tabs, journal and change log are NetBox generic views.
+   Custom UI exists only where NetBox has no equivalent: the kanban board,
+   the task drawer, inline editors and the calendar.
+2. **Progressive enhancement.** Every action available by drag or inline
+   editing is also available through a normal form, so the plugin works
+   with JS disabled (except the calendar grid, which falls back to a list).
+3. **Keyboard and screen reader access.** Cards are focusable buttons;
+   moves are possible through a "Move to…" menu; FullCalendar's
+   keyboard navigation is enabled; colour is never the only signal.
+4. **Permissions decide visibility.** Templates hide controls the user
+   cannot use (`perms` / `{% if request.user|can_change:obj %}`); the server
+   re-checks every write.
+5. **Confirmation for consequential actions.** Deleting, approving and
+   applying go through confirmation views. Danbyte applies a planned change
+   with no confirmation (live-observed); the port does not.
+
+## 2. Navigation
+
+`PluginMenu` *Planning* (icon `mdi-view-column-outline`):
+
+| Group | Item | URL | Permission | Buttons |
+|---|---|---|---|---|
+| Planning | Boards | `/plugins/planning/boards/` | `view_board` | Add |
+| Planning | My tasks | `/plugins/planning/tasks/?assignee=me&open=true` | `view_task` | |
+| Planning | Tasks | `/plugins/planning/tasks/` | `view_task` | Add, Import |
+| Planning | Calendar | `/plugins/planning/calendar/` | `view_task` | |
+| Operations | Maintenance | `/plugins/planning/maintenance/` | `view_maintenancewindow` | Add, Import |
+| Operations | Planned changes | `/plugins/planning/planned-changes/` | `view_plannedchange` | |
+| Configuration | Statuses | `/plugins/planning/statuses/` | `view_taskstatus` | Add |
+| Configuration | Milestones | `/plugins/planning/milestones/` | `view_milestone` | Add |
+| Configuration | Calendar feeds | `/plugins/planning/feed-tokens/` | authenticated (own tokens) | Add |
+
+## 3. Board list
+
+Generic `ObjectListView`. Columns: Name (link to kanban), Tenant,
+Description, Tasks, Open tasks, Tags, Last updated; default ordering by
+name. Filters: q, tenant, tag, owner. Empty state text adapted from Danbyte
+(`routes/planning.index.tsx`): "No boards yet. A board is a kanban surface
+for a team or a project — "DC migration", "Daily ops". Tasks on it can link
+straight to devices, prefixes, circuits and anything else in NetBox."
+
+Board edit form: Name, Slug (auto), Tenant, Description, Owner, Tags,
+Comments, custom fields. On create, a help text explains seeded columns:
+"New boards start with your default columns (Backlog, To do, In progress
+and Done unless configured otherwise)."
+
+## 4. Kanban board (`/plugins/planning/boards/<pk>/`)
+
+The board's `ObjectView` with tabs **Board** (default), **Tasks** (table),
+**Statuses**, **Milestones**, **Journal**, **Changelog**.
+
+### 4.1 Header
+
+Breadcrumb *Boards › <name>*; NetBox object buttons (Bookmark, Subscribe,
+Edit, Delete). Toolbar under the tabs:
+
+- task count badge (`N`, or `N of M` when filtered);
+- **people filter chips**: one initials badge per assignee plus
+  *Unassigned* and *Me*; click toggles `?assignee=`; tooltip
+  "<display name> · n tasks";
+- priority, milestone and tag filter dropdowns (compact);
+- right: *Calendar* (→ calendar filtered to the board), *Add task*.
+
+Filters re-render the board body with HTMX (`hx-get`, `hx-push-url`), so
+the URL is shareable.
+
+### 4.2 Columns
+
+- One column per status, ordered by weight then name; a coloured status
+  badge, card count, and *+* (quick-add).
+- Column body: cards ordered by weight. When a column has more than
+  `column_page_size` cards, a "Show N more" button loads the rest
+  (Danbyte loads at most 500 tasks per board).
+- Footer: dashed "+ Add task" (quick-add).
+- After the last column, with `add_taskstatus`: dashed *Add column* rail
+  (inline name input, Enter creates with group *unstarted*) and a link
+  *Manage columns* to the Statuses tab.
+- Closed columns (completed/cancelled groups) show a subtle check icon.
+- Empty column text: "Nothing here yet." / while dragging "Drop here".
+
+### 4.3 Card
+
+Bootstrap card, `role="button"`, `tabindex=0`, Enter/Space opens the
+drawer:
+
+1. Top row: priority badge (icon + text, never colour alone), up to two
+   tags (+N), team chip, assignee initials (max 3, +N).
+2. Title (two-line clamp).
+3. Up to three linked-object chips (`mdi` icon by model + display name,
+   link to the object; +N more). Clicking a chip does not open the card.
+4. Footer: schedule label with tone; milestone flag + name; icons for
+   description, open planned changes (count) and references (e.g. CVE).
+
+Schedule label (Danbyte `task-card.tsx:76-109`), computed server-side in
+the user's timezone:
+
+| Situation | Text | Tone |
+|---|---|---|
+| no dates | (none) | |
+| start only, future | "Starts 2026-12-10" | muted |
+| start only, past | "Started" | muted |
+| due, overdue | "3 days overdue · 2026-11-29" | danger |
+| due today | "Due today · 2026-12-02" | warning |
+| due tomorrow | "Due tomorrow · 2026-12-03" | warning |
+| due in 2–7 days | "Due in 4 days · 2026-12-06" | muted |
+| due later | "Due 2026-12-13" | muted |
+| **closed task** | "Done 2026-12-01" (closed date) | success-muted |
+
+The last row fixes the live-observed quirk where a Done card still reads
+"4 days overdue".
+
+### 4.4 Drag and drop
+
+`static/netbox_planning/js/board.js` with SortableJS:
+
+- each column body is a Sortable list with `group: "tasks"`,
+  `animation: 150`, `delay` on touch devices, `filter` excluding links and
+  buttons, `ghostClass`/`chosenClass` styled with NetBox variables;
+- `onEnd` → `POST /api/plugins/planning/tasks/{id}/move/` with
+  `{status, before, after}` (neighbour ids) and the CSRF token;
+- success: update counts; failure: move the card back to its origin index
+  and show a toast with the server's message (Danbyte shows "Failed to
+  fetch" and snaps back);
+- users without `change_task` get no Sortable instance (cards still open
+  the drawer).
+
+Keyboard alternative: each card's drawer and context menu (`⋯` on focus)
+offer *Move to → <status>* and *Move up / Move down*.
+
+### 4.5 Quick-add
+
+Inline input "Task title — Enter to add" at the bottom of the column
+(Danbyte places it at the top; bottom matches where the card lands).
+Enter posts `tasks/quick-add/` via HTMX and inserts the returned card;
+the input stays open for the next title. Esc closes. Empty input does
+nothing. Default status for *Add task* outside a column: the leftmost
+non-closed column (Danbyte `use-create-task.ts:197-206`).
+
+### 4.6 Task drawer
+
+Clicking a card opens a Bootstrap **offcanvas** (`offcanvas-end`, width
+`min(640px, 100vw)`) whose body is loaded by `hx-get
+/plugins/planning/tasks/<pk>/drawer/`; the URL gains `?task=<pk>` (shareable;
+loading the board with it opens the drawer). Content:
+
+- Top bar: board name, *Open full page*, close.
+- Title: editable input (Enter or blur saves; Esc reverts; blank reverts).
+- Property table, each row a small form that saves on change through
+  `POST /plugins/planning/tasks/<pk>/field/<name>/` (runs the same
+  `TaskForm` validation, returns the re-rendered row or the error):
+  Status, Priority, Assignees (TomSelect users, *Assign to me*), Team,
+  Milestone, Start (date + optional time), Due (date + optional time),
+  Maintenance window, Tags, Schedule (read-only label).
+- Description: rendered markdown; *Edit* switches to a textarea
+  ("What needs to happen? Markdown works.").
+- **Linked objects** grouped by type, with *Link objects* (type selector →
+  multi-select) and per-row *Plan change* and remove.
+- **References** (CVE etc.) with add/remove.
+- **Planned changes** summary (counts by state, link to the tab).
+- **Comments**: the latest journal entries and a short form posting a
+  journal entry (kind *info*); full history on the Journal tab.
+- Footer: *Delete* (→ confirmation view).
+
+Users without `change_task` see plain values.
+
+## 5. Task page
+
+`ObjectView` for Task, tabs: **Task**, **Linked objects** (table, link
+form), **Planned changes** (table with state filter, plan button),
+**Journal**, **Changelog**. The Task tab has a two-column layout: left
+properties panel + description + references; right linked objects summary,
+planned-change summary, maintenance window panel, tags, custom fields.
+
+## 6. Planned-change pages
+
+- **List** (`/planned-changes/`): columns Task, Object, Kind, Fields
+  (labels), Effective date, State (badge), Stale (computed when
+  `?with_checks=1`), Created by, Approved by, Applied by/at. Filters by
+  state, object type, task, board, date range.
+- **Plan form**: target object (pre-filled from the context), task
+  selector (with "Create a new task" option that opens a compact task form
+  in a modal), a field picker listing the target model's editable fields,
+  and for each picked field the target's own form widget pre-filled with
+  the live value. Help text adapted from Danbyte's plan-mode banner:
+  "Saving records what you changed on the task. Nothing is written to this
+  object now — someone applies it when the work is done."
+- **Detail page**: diff table *Field | Planned from | Live now | Planned
+  to*; rows where live ≠ planned-from are highlighted *changed since
+  planned*; conflicts panel (overlapping plans, schedule); state timeline
+  (planned → approved → applied) with users and times; buttons by state:
+  *Approve* / *Revoke approval*, *Apply…*, *Cancel*, *Delete*.
+- **Apply confirmation** (`/planned-changes/<pk>/apply/`): final diff,
+  stale fields with an *Overwrite the current values* checkbox (required
+  when stale), conflicts summary, and *Apply change* / *Back*. After apply:
+  link to the object's change log entry and the object.
+
+## 7. Calendar (`/plugins/planning/calendar/`)
+
+FullCalendar standard bundle, configured to match Danbyte:
+
+| Option | Value |
+|---|---|
+| views | `dayGridMonth` (default), `timeGridWeek`, `timeGridDay`, `listWeek` (accessible list) |
+| `firstDay` | 1 (Monday) |
+| `weekNumbers` | true, ISO |
+| `nowIndicator` | true |
+| `scrollTime` | `07:00` |
+| `timeZone` | user preference, else NetBox `TIME_ZONE` |
+| `events` | `/api/plugins/planning/calendar/?format=fullcalendar&board_id=…&kind=…` |
+| `editable` | true for users with `change_task` (tasks) or `change_milestone` |
+| `eventDrop` | PATCH task dates (shift both start and due by the delta; times unchanged) or milestone `due_date`; revert on error with toast "Rescheduled “T” to <date>" on success |
+
+Toolbar (NetBox-styled, above the grid): prev / next / today, title, view
+switcher, board multi-select, kind toggles (Tasks, Milestones, Planned
+changes, Maintenance), timezone badge, counters "N scheduled · N planned ·
+N milestones · N maintenance", *Add task* (pre-fills due date with the
+selected day).
+
+Rendering:
+
+| Item | Look | Click |
+|---|---|---|
+| Task | bar tinted with status colour (17% background, 50% border); closed tasks faded | opens task drawer (modal on calendar) |
+| Milestone | flag icon + milestone colour, all-day | milestone detail |
+| Planned change | clock icon + field labels, all-day on effective date | change detail |
+| Maintenance | wrench icon, amber; outage: bolt icon, red; closed faded | window detail |
+
+State persists in the URL (`?view=&date=&board_id=&kind=`). Without JS,
+the page shows the same data as a grouped list.
+
+## 8. Object-page integration
+
+On models listed in `object_tab_models`:
+
+| Element | Mechanism | Content |
+|---|---|---|
+| *Tasks* tab | `register_model_view` + `ViewTab(badge=open count, permission="netbox_planning.view_task")` | Open/All toggle, task table, *Add task* (pre-links the object) |
+| *Planned changes* tab | same | table of changes for the object, *Plan change* |
+| Overdue alert | `PluginTemplateExtension.alerts()` | the viewer's overdue tasks for this object, each with *Dismiss* |
+| Planned-change badge | `PluginTemplateExtension.alerts()` | "N planned changes · next 2026-12-03 · <task>" with samples |
+| Buttons | `PluginTemplateExtension.buttons()` | *Plan change*, *Add task* |
+| Maintenance panel | `PluginTemplateExtension.right_page()` | open windows impacting the object |
+
+## 9. Maintenance pages
+
+- List: Kind (icon + label), Name, Status (badge), Provider ("Internal"
+  when empty), Window (start–end / ETR), Impacts, Reference, Tasks,
+  Tenant. Filters: kind, status, open, provider, tenant, active at, date
+  range, impacted object.
+- Form fieldsets: *Window* (kind, status, name, description), *Schedule*
+  (starts, ends or ETR; JS toggles the fields by kind), *Provider*
+  (provider, reference, raw notification), *Tenancy*, *Tags*.
+- Detail tabs: Window, Impacts (table + add form with level), Tasks,
+  Journal, Changelog.
+
+## 10. Dashboard widget
+
+`MyTasksWidget` ("My tasks"): open tasks for the user's work rule, sorted by
+due date (undated last) then priority; columns Task, Board, Status,
+Priority, Due (schedule label). Config: max rows (default 10), include
+team-queued tasks (default yes). Empty: "Nothing assigned to you. Enjoy
+it."
+
+## 11. Visual language
+
+- NetBox/Tabler components and CSS variables only; dark mode works without
+  extra CSS. Data colours (status, milestone) get a computed text colour
+  for contrast (NetBox's `fgcolor` filter).
+- Icons: Material Design Icons (bundled with NetBox).
+- Priority: Urgent `mdi-chevron-double-up` red, High `mdi-chevron-up`
+  orange, Medium `mdi-minus` cyan, Low `mdi-chevron-down` gray; text label
+  always present.
+- Mobile: columns scroll horizontally with scroll-snap; drawer becomes full
+  width; calendar defaults to list view below 576 px.
+
+## 12. Accessibility checklist
+
+- All interactive elements reachable by keyboard; visible focus.
+- Drag-and-drop has a non-drag alternative.
+- Live region announces "Moved “T” to In progress" after a move.
+- Calendar list view for screen readers.
+- Colour contrast ≥ 4.5:1 for text on data colours.

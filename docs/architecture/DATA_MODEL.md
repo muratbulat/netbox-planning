@@ -1,0 +1,372 @@
+# Data model
+
+Status: design, for review before implementation. Target NetBox v4.7.6.
+
+This page defines every model in `netbox_planning`, its fields, constraints,
+delete behaviour and the Danbyte model it corresponds to. Evidence and
+classification of each feature are in
+[`FEATURE_PARITY_MATRIX.md`](../research/FEATURE_PARITY_MATRIX.md). NetBox
+base classes are verified in
+[`NETBOX_EXTENSION_POINTS.md`](NETBOX_EXTENSION_POINTS.md).
+
+## 1. Principles
+
+1. **Native base classes.** Models users edit extend `NetBoxModel` or
+   `PrimaryModel`, so they inherit change logging, journaling, tags, custom
+   fields, custom links, export templates, bookmarks, notifications/
+   subscriptions and event rules without plugin code.
+2. **Integer primary keys and content-type generic relations.** Danbyte
+   uses UUIDs and string model labels (`"api.device"`). NetBox uses integer
+   ids. All generic references here use `object_type` (FK to
+   `contenttypes.ContentType`) + `object_id` (`PositiveBigIntegerField`) +
+   a `GenericForeignKey`, the pattern of `extras.JournalEntry` and
+   `extras.Notification`; selectable types are limited with
+   `core.ObjectType.objects.public()` (NETBOX_EXTENSION_POINTS A3, A22).
+3. **Optional tenancy.** Danbyte scopes every row by a mandatory tenant.
+   NetBox tenancy is optional: `Board.tenant` and `MaintenanceWindow.tenant`
+   are nullable, tasks inherit their board's tenant, and isolation is
+   expressed with ObjectPermission constraints (see
+   [`SECURITY_AND_PERMISSIONS.md`](SECURITY_AND_PERMISSIONS.md)).
+4. **No duplicated core concepts.** Labels are NetBox **tags**; teams are
+   NetBox **`users.Group`**; comments are the NetBox **journal**; history is
+   **`core.ObjectChange`**; in-app notifications are **`extras.Notification`**;
+   providers are **`circuits.Provider`**.
+5. **Same validation everywhere.** Business rules live in `Model.clean()`
+   and model methods, so the UI forms, REST serializers, HTMX inline
+   editors and the Python service API all enforce them identically.
+
+## 2. Entity overview
+
+```mermaid
+erDiagram
+    Tenant ||--o{ Board : "optional"
+    Board ||--o{ TaskStatus : columns
+    Board ||--o{ Milestone : has
+    Board ||--o{ Task : holds
+    TaskStatus ||--o{ Task : "PROTECT"
+    Milestone |o--o{ Task : "SET_NULL"
+    MaintenanceWindow |o--o{ Task : "SET_NULL"
+    User }o--o{ Task : assignees
+    Group |o--o{ Task : team
+    Task ||--o{ TaskObject : links
+    Task ||--o{ TaskReference : references
+    Task ||--o{ PlannedChange : plans
+    Task ||--o{ TaskOverdueDismissal : dismissals
+    MaintenanceWindow ||--o{ MaintenanceImpact : impacts
+    Provider |o--o{ MaintenanceWindow : "SET_NULL"
+    User ||--o{ CalendarFeedToken : owns
+    TaskObject }o--|| AnyNetBoxObject : "generic FK"
+    MaintenanceImpact }o--|| AnyNetBoxObject : "generic FK"
+    PlannedChange }o--o| AnyNetBoxObject : "generic FK"
+```
+
+| Model | Base class | Danbyte origin | Change-logged |
+|---|---|---|---|
+| `Board` | `PrimaryModel` | `planning.Board` | yes |
+| `TaskStatus` | `NetBoxModel` | `planning.TaskStatus` | yes |
+| `Milestone` | `NetBoxModel` | `planning.Milestone` | yes |
+| `Task` | `NetBoxModel` | `planning.Task` | yes |
+| `TaskObject` | `ChangeLoggedModel` | `planning.TaskLink` | yes |
+| `TaskReference` | `ChangeLoggedModel` | — (extension) | yes |
+| `TaskOverdueDismissal` | `models.Model` | `planning.TaskOverdueDismissal` | no (per-user UI state, as in Danbyte) |
+| `MaintenanceWindow` | `PrimaryModel` | `monitoring.MaintenanceEvent` | yes |
+| `MaintenanceImpact` | `ChangeLoggedModel` | `monitoring.EventImpact` | yes |
+| `PlannedChange` | `NetBoxModel` | `planning.PlannedChange` | yes |
+| `CalendarFeedToken` | `models.Model` | — (replaces API token in URL) | no; creation and revocation are logged |
+
+Danbyte's `TaskLabel` has no counterpart: tasks use NetBox tags.
+
+## 3. Choice sets
+
+All choice sets subclass `utilities.choices.ChoiceSet` and declare a `key`,
+so administrators can extend them through NetBox's `FIELD_CHOICES` setting
+(e.g. `FIELD_CHOICES = {"netbox_planning.MaintenanceWindow.status+": (...)}`).
+
+| ChoiceSet | `key` | Values (colour) | Source |
+|---|---|---|---|
+| `TaskStatusGroupChoices` | — (fixed: logic depends on it) | `backlog` (gray), `unstarted` (blue), `started` (orange), `completed` (green), `cancelled` (red) | `planning/models.py:53-58` |
+| `TaskPriorityChoices` | — (fixed: sort rank) | `none`, `low` (gray), `medium` (cyan), `high` (orange), `urgent` (red) | `:163-168` |
+| `MaintenanceKindChoices` | — | `maintenance`, `outage` | `monitoring/models.py` |
+| `MaintenanceStatusChoices` | `MaintenanceWindow.status` | `tentative`, `confirmed`, `in_progress`, `completed`, `cancelled`, `rescheduled`, `reported`, `investigating`, `identified`, `monitoring`, `resolved` | `api/status_registry.py:198-227` |
+| `ImpactLevelChoices` | — | `no_impact`, `reduced_redundancy`, `degraded`, `outage` | `monitoring/models.py:4058+` |
+| `PlannedChangeKindChoices` | — | `update`, `create` | `planning/models.py:302+` |
+| `PlannedChangeStateChoices` | — | `planned`, `approved`, `applied`, `cancelled`, `failed` | Danbyte has `planned/applied/cancelled`; `approved` and `failed` are extensions |
+| `TaskReferenceSchemeChoices` | `TaskReference.scheme` | `cve`, `ghsa`, `vendor_advisory`, `ticket`, `url`, `other` | extension |
+
+Closed maintenance statuses are fixed in code: `completed`, `cancelled`,
+`rescheduled`, `resolved`. A status added through `FIELD_CHOICES` counts as
+open. Danbyte's per-status `suppresses_alerts` flag has no use without a
+monitoring subsystem and is not modelled.
+
+## 4. Models
+
+### 4.1 Board (`PrimaryModel`)
+
+Inherited: `description` (200), `comments` (markdown), `owner`, `tags`,
+custom fields, created/last_updated.
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | `CharField(100)` | unique |
+| `slug` | `SlugField(100)` | unique |
+| `tenant` | FK `tenancy.Tenant`, `PROTECT`, null | optional; tasks inherit it for filtering |
+
+- Ordering `("name",)`. `get_absolute_url()` → the kanban view.
+- **On create** (`Board.save()` when `_state.adding`, via
+  `services.boards.seed_statuses`): copy every **template status**
+  (`TaskStatus.board IS NULL`, ordered by weight, name) to the board; if
+  there are none, create Backlog/backlog/#a1a1aa/100,
+  To do/unstarted/#3b82f6/200, In progress/started/#f59e0b/300,
+  Done/completed/#10b981/400 (Danbyte `planning/models.py:64-69`).
+- **On delete**: cascades statuses, milestones and tasks (and through them
+  links, references, planned changes and dismissals). Django allows
+  `PROTECT` from Task→TaskStatus here because both sides are in the same
+  deletion; a test pins this.
+
+### 4.2 TaskStatus (`NetBoxModel`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `board` | FK `Board`, `CASCADE`, **null** | `NULL` = template column copied to new boards (replaces Danbyte's `is_default` flag) |
+| `name` | `CharField(64)` | |
+| `group` | `CharField(16)`, `TaskStatusGroupChoices` | default `unstarted` |
+| `color` | `ColorField` | default `9e9e9e` |
+| `weight` | `PositiveSmallIntegerField` | default 100; columns left to right |
+| `description` | `CharField(200)` | blank |
+
+- Constraints: `UniqueConstraint(board, Lower(name))` and
+  `UniqueConstraint(Lower(name), condition=Q(board__isnull=True))`.
+- Ordering `("board", "weight", "name")`.
+- `is_closed` → `group in {completed, cancelled}`.
+
+### 4.3 Milestone (`NetBoxModel`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `board` | FK `Board`, `CASCADE` | |
+| `name` | `CharField(120)` | unique per board |
+| `due_date` | `DateField`, null | |
+| `color` | `ColorField` | blank |
+| `weight` | `PositiveSmallIntegerField` | default 100 |
+| `description` | `CharField(200)` | blank |
+
+Ordering `("board", "weight", "due_date", "name")`. Deleting a milestone
+leaves its tasks (FK on Task is `SET_NULL`).
+
+### 4.4 Task (`NetBoxModel`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `board` | FK `Board`, `CASCADE` | |
+| `status` | FK `TaskStatus`, `PROTECT` | must belong to `board` |
+| `title` | `CharField(255)` | required |
+| `description` | `TextField` | blank; markdown (rendered with NetBox's sanitising `markdown` filter) |
+| `priority` | `CharField(10)`, `TaskPriorityChoices` | default `none` |
+| `assignees` | M2M `users.User` | blank; `related_name="planning_tasks"` |
+| `team` | FK `users.Group`, `SET_NULL`, null | Danbyte `assigned_group` |
+| `milestone` | FK `Milestone`, `SET_NULL`, null | must belong to `board` |
+| `maintenance_window` | FK `MaintenanceWindow`, `SET_NULL`, null | extension: the window the work runs in |
+| `start_date`, `start_time` | `DateField` / `TimeField`, null | time requires date |
+| `due_date`, `due_time` | `DateField` / `TimeField`, null | time requires date; `due_date ≥ start_date` |
+| `weight` | `PositiveIntegerField` | default 100; order inside a column |
+| `created_by` | FK `users.User`, `SET_NULL`, null | stamped by the service layer |
+| `closed_at` | `DateTimeField`, null | extension; set when the status enters a closed group, cleared when it leaves |
+| `source` | `CharField(50)` | blank; integration namespace, e.g. `netbox_vulnerabilities` |
+| `external_id` | `CharField(200)` | blank; id in that namespace |
+
+- Constraints: `UniqueConstraint(source, external_id, condition=~Q(source=""))`
+  (idempotent upserts by other plugins).
+- Indexes: `(board, status, weight)`, `(due_date)`, `(source, external_id)`.
+- Ordering `("weight", "pk")`.
+- `clean()` messages reuse Danbyte's wording
+  (`planning/serializers.py:213-243`):
+  "Status belongs to a different board.", "Milestone belongs to a
+  different board.", "Due date is before the start date.", "A time needs
+  its date."
+- Properties: `is_closed`, `is_overdue(now)` (closed tasks are never
+  overdue; date-only due today is not overdue; a due time in the past
+  today is), `due_key` (Danbyte `task_due_key`), `schedule_label(today)`.
+- `TaskQuerySet`: `open()`, `for_user(user)` (assigned to the user, or on
+  one of the user's groups with no assignees: Danbyte `_mine_q`),
+  `overdue(now)`, `in_range(start, end)` (Danbyte calendar overlap rule).
+- `__str__` → title. `get_absolute_url()` → task detail page.
+
+### 4.5 TaskObject (`ChangeLoggedModel`)
+
+Links a task to any NetBox object.
+
+| Field | Type | Notes |
+|---|---|---|
+| `task` | FK `Task`, `CASCADE` | `related_name="object_links"` |
+| `object_type` | FK `contenttypes.ContentType`, `PROTECT` | limited to linkable models (see §5) |
+| `object_id` | `PositiveBigIntegerField` | |
+| `object` | `GenericForeignKey` | |
+| `note` | `CharField(200)` | blank |
+
+- `UniqueConstraint(task, object_type, object_id)`;
+  `Index(object_type, object_id)` for the reverse lookup used by object tabs.
+- Links are **immutable** except `note` (Danbyte: "Links cannot be
+  retargeted; delete and re-add.").
+- When the target object is deleted, a `pre_delete` receiver removes its
+  links (NetBox's own pattern for generic relations without
+  `GenericRelation` on core models) and writes a journal entry on the task.
+
+### 4.6 TaskReference (`ChangeLoggedModel`) — extension
+
+External identifiers attached to a task (CVE, advisory, ticket).
+
+| Field | Type | Notes |
+|---|---|---|
+| `task` | FK `Task`, `CASCADE` | `related_name="references"` |
+| `scheme` | `CharField(30)`, `TaskReferenceSchemeChoices` | extendable |
+| `identifier` | `CharField(100)` | normalised upper-case for `cve`/`ghsa` |
+| `url` | `URLField` | blank |
+| `note` | `CharField(200)` | blank |
+
+`UniqueConstraint(task, scheme, identifier)`; `Index(scheme, identifier)`
+so "all tasks for CVE-2026-1234" is a single lookup.
+
+### 4.7 TaskOverdueDismissal (`models.Model`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `user` | FK `users.User`, `CASCADE` | |
+| `task` | FK `Task`, `CASCADE` | |
+| `due_key` | `CharField(32)` | `""`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS` |
+| `dismissed` | `DateTimeField(auto_now=True)` | |
+
+`UniqueConstraint(user, task)`. A dismissal whose `due_key` differs from
+the task's current key is ignored, so rescheduling re-arms the warning
+(Danbyte `planning/models.py:262-299`).
+
+### 4.8 MaintenanceWindow (`PrimaryModel`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | `CharField(200)` | |
+| `kind` | `CharField(12)`, `MaintenanceKindChoices` | default `maintenance` |
+| `status` | `CharField(30)`, `MaintenanceStatusChoices` | default `tentative` |
+| `starts_at` | `DateTimeField` | required |
+| `ends_at` | `DateTimeField`, null | required for maintenance; optional "ended" time for outages |
+| `etr` | `DateTimeField`, null | outages only |
+| `provider` | FK `circuits.Provider`, `SET_NULL`, null | empty = internal work |
+| `external_ref` | `CharField(120)` | blank; provider's ticket id |
+| `tenant` | FK `tenancy.Tenant`, `PROTECT`, null | |
+| `raw_notification` | `TextField` | blank; original provider notice |
+| `change_freeze` | `BooleanField` | default false; extension: no planned change should take effect inside this window (conflict warning) |
+| `created_by` | FK `users.User`, `SET_NULL`, null | |
+
+- Constraint `UniqueConstraint(provider, external_ref,
+  condition=~Q(external_ref=""))` (Danbyte `uniq_event_per_provider_ref`).
+- Indexes `(kind, status)`, `(starts_at)`.
+- Ordering `("-starts_at",)`.
+- `clean()` (Danbyte `maintenance_api.py` messages): "A maintenance window
+  needs an end."; "ETR belongs to outages; maintenance has ends_at.";
+  "Ends before it starts."
+- `is_open` → status not in the closed set; `effective_end` → `ends_at or
+  etr or starts_at + 1h` for display.
+
+### 4.9 MaintenanceImpact (`ChangeLoggedModel`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `window` | FK `MaintenanceWindow`, `CASCADE` | `related_name="impacts"` |
+| `object_type` | FK `contenttypes.ContentType`, `PROTECT` | |
+| `object_id` | `PositiveBigIntegerField` | |
+| `object` | `GenericForeignKey` | |
+| `level` | `CharField(20)`, `ImpactLevelChoices` | default `outage` |
+| `note` | `CharField(200)` | blank |
+
+`UniqueConstraint(window, object_type, object_id)`;
+`Index(object_type, object_id)`. Immutable target ("An impact can't be
+retargeted - remove and re-add.").
+
+### 4.10 PlannedChange (`NetBoxModel`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `task` | FK `Task`, `CASCADE` | `related_name="planned_changes"` |
+| `kind` | `CharField(6)`, `PlannedChangeKindChoices` | default `update` |
+| `object_type` | FK `contenttypes.ContentType`, `PROTECT` | plannable models only |
+| `object_id` | `PositiveBigIntegerField`, null | null for `create` until applied |
+| `object` | `GenericForeignKey` | |
+| `payload` | `JSONField` | write-shaped (REST serializer input); for `update` only changed keys |
+| `before` | `JSONField` | live values of the payload keys when planned (or overwritten values when forced) |
+| `display` | `JSONField` | `[{field, label, from, to}]` rendered at plan time |
+| `planned_for` | `DateField`, null | own date; `effective_date = planned_for or task.due_date` |
+| `state` | `CharField(10)`, `PlannedChangeStateChoices` | default `planned` |
+| `note` | `CharField(200)` | blank |
+| `created_by` | FK `users.User`, `SET_NULL`, null | |
+| `approved_by`, `approved_at` | FK user / `DateTimeField`, null | extension |
+| `applied_by`, `applied_at` | FK user / `DateTimeField`, null | |
+| `created_object_id` | `PositiveBigIntegerField`, null | stamped on create-apply |
+| `request_id` | `UUIDField`, null | NetBox request id of the apply; joins to the `ObjectChange` rows it produced |
+| `failure` | `TextField` | blank; last apply error |
+
+- `Meta.permissions = [("approve_plannedchange", "Approve planned changes")]`
+  registers the custom `approve` action (NETBOX_EXTENSION_POINTS A6).
+- No uniqueness: several open plans per object are allowed (Danbyte test
+  `tests_planned_changes.py:356`); overlaps are reported as conflicts.
+- Indexes: partial `(object_type, object_id) WHERE state IN
+  ('planned','approved')`, `(task, state)`, `(state)`.
+- Ordering `("planned_for", "created")`.
+- Immutability: once created only `note` and `planned_for` may change, and
+  only while `planned`; `applied`, `cancelled` rows cannot be edited or
+  deleted (Danbyte messages reused).
+
+State machine:
+
+```mermaid
+stateDiagram-v2
+    [*] --> planned
+    planned --> approved: approve (approver)
+    planned --> applied: apply (only if require_approval = false)
+    approved --> applied: apply (confirmed)
+    approved --> failed: apply error
+    failed --> approved: retry
+    planned --> cancelled
+    approved --> cancelled
+    approved --> planned: revoke approval
+    applied --> [*]
+    cancelled --> [*]
+```
+
+### 4.11 CalendarFeedToken (`models.Model`)
+
+Marked `_netbox_private = True` (no NetBox UI/API features).
+
+| Field | Type | Notes |
+|---|---|---|
+| `user` | FK `users.User`, `CASCADE` | feed runs with this user's permissions |
+| `name` | `CharField(100)` | e.g. "Phone" |
+| `key_prefix` | `CharField(8)` | shown in UI to identify the token |
+| `key_hash` | `CharField(64)` | SHA-256 of the secret (secret shown once) |
+| `boards` | M2M `Board` | blank = all visible boards |
+| `include` | `JSONField` | kinds to include: tasks, milestones, changes, maintenance |
+| `days` | `PositiveSmallIntegerField` | 7–366, default 60 |
+| `expires` | `DateTimeField`, null | |
+| `enabled` | `BooleanField` | |
+| `created`, `last_used` | `DateTimeField` | |
+
+## 5. Generic-relation scope
+
+| Relation | Allowed object types |
+|---|---|
+| `TaskObject.object_type` | Public NetBox models that have a REST serializer, filtered by `PLUGINS_CONFIG["netbox_planning"]["linkable_models"]` (default: all). |
+| `MaintenanceImpact.object_type` | Same as above; default list emphasises devices, interfaces, circuits, power feeds, VMs, sites, racks. |
+| `PlannedChange.object_type` | `plannable_models` setting; a hard deny-list always excludes `users.*`, `core.*` internals, tokens, permissions and this plugin's own models (Danbyte: "Users, groups and permissions are changed directly, not planned."). |
+
+Helper `netbox_planning.utils.object_types.linkable_object_types()` returns
+the `ObjectType` queryset used by forms (`limit_choices_to`), serializers
+and filters, so the three entry points agree.
+
+## 6. Migration and data notes
+
+- Initial migration `0001_initial` creates every model above; status seeds
+  happen at board creation, not in a data migration (so a fresh install has
+  no rows).
+- No data import from Danbyte is planned; ids differ (UUID vs integer) and
+  object references would need mapping. A one-off import script can be
+  considered later.
+- All `CharField` choices store slugs; colours store 6-hex without `#`
+  (NetBox `ColorField` convention).
