@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local secrets and captures: never commit
+.env
+*.har
+state.json
+
+# Frontend tooling (vendored builds live in netbox_planning/static/)
+node_modules/
+
+# Claude Code / agent local state
+.claude/settings.local.json
+scratch/
