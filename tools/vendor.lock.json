@@ -1,0 +1,4 @@
+{
+  "_comment": "Pinned third-party frontend assets. Empty until M3 (SortableJS 1.15.x) and M4 (FullCalendar 6.1.x standard bundle). See tools/vendor_assets.py.",
+  "assets": []
+}
