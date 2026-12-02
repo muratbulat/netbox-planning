@@ -32,8 +32,9 @@ class TaskObject(ChangeLoggedModel):
 
     class Meta:
         ordering = ("task", "object_type", "object_id")
-        verbose_name = _("task object")
-        verbose_name_plural = _("task objects")
+        # Matches the navigation label (M1 browser verification, D2).
+        verbose_name = _("linked object")
+        verbose_name_plural = _("linked objects")
         indexes = (models.Index(fields=("object_type", "object_id"), name="netbox_planning_taskobject_obj"),)
         constraints = (
             models.UniqueConstraint(
@@ -82,8 +83,8 @@ class TaskReference(ChangeLoggedModel):
 
     class Meta:
         ordering = ("task", "scheme", "identifier")
-        verbose_name = _("task reference")
-        verbose_name_plural = _("task references")
+        verbose_name = _("reference")
+        verbose_name_plural = _("references")
         indexes = (models.Index(fields=("scheme", "identifier"), name="netbox_planning_taskref_ident"),)
         constraints = (
             models.UniqueConstraint(

@@ -7,6 +7,7 @@ from utilities.fields import ColorField
 
 from ..choices import TaskStatusGroupChoices
 from ..constants import DEFAULT_STATUSES
+from .mixins import NoModelDocsMixin
 
 __all__ = (
     "Board",
@@ -15,7 +16,7 @@ __all__ = (
 )
 
 
-class Board(PrimaryModel):
+class Board(NoModelDocsMixin, PrimaryModel):
     """A planning board: a kanban surface for a team or project (Danbyte planning.Board)."""
 
     name = models.CharField(verbose_name=_("name"), max_length=100, unique=True)
@@ -67,7 +68,7 @@ class Board(PrimaryModel):
         return created
 
 
-class TaskStatus(NetBoxModel):
+class TaskStatus(NoModelDocsMixin, NetBoxModel):
     """
     A board column. Rows with board=NULL are templates copied to new boards (replaces
     Danbyte's is_default flag; see docs/architecture/DATA_MODEL.md section 4.2).
@@ -139,7 +140,7 @@ class TaskStatus(NetBoxModel):
                 raise ValidationError({"board": _("A status with tasks cannot move to another board.")})
 
 
-class Milestone(NetBoxModel):
+class Milestone(NoModelDocsMixin, NetBoxModel):
     """A target on a board that tasks roll up to (Danbyte planning.Milestone)."""
 
     board = models.ForeignKey(to=Board, on_delete=models.CASCADE, related_name="milestones", verbose_name=_("board"))

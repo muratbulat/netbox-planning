@@ -9,11 +9,12 @@ from netbox.models import NetBoxModel
 from ..choices import TaskPriorityChoices, TaskStatusGroupChoices
 from ..constants import WEIGHT_STEP
 from ..querysets import TaskQuerySet
+from .mixins import NoModelDocsMixin
 
 __all__ = ("Task",)
 
 
-class Task(NetBoxModel):
+class Task(NoModelDocsMixin, NetBoxModel):
     """A unit of work on a board (Danbyte planning.Task). Labels are NetBox tags."""
 
     board = models.ForeignKey(
