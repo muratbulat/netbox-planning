@@ -1,0 +1,79 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netbox-planning"
+version = "0.0.1"
+description = "NetBox plugin for planning boards, tasks, milestones, maintenance windows, planned changes and a calendar."
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Murat Bulat" }]
+keywords = ["netbox", "netbox-plugin", "planning", "kanban", "calendar", "maintenance", "change-management"]
+# No runtime dependencies: Django, DRF, strawberry and friends are provided by the host NetBox.
+dependencies = []
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: Django",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Networking",
+]
+
+[project.optional-dependencies]
+# Tooling only; tests run inside a NetBox installation (see docs/development.md).
+dev = [
+    "ruff>=0.17,<0.18",
+    "pre-commit>=4",
+    "build>=1.2",
+    "twine>=6",
+    "coverage>=7",
+    "icalendar>=6",
+]
+
+[project.urls]
+Homepage = "https://github.com/muratbulat/netbox-planning"
+Source = "https://github.com/muratbulat/netbox-planning"
+Issues = "https://github.com/muratbulat/netbox-planning/issues"
+Changelog = "https://github.com/muratbulat/netbox-planning/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["netbox_planning*"]
+
+[tool.setuptools.package-data]
+netbox_planning = [
+    "templates/**/*.html",
+    "static/**/*",
+    "locale/**/*.mo",
+    "locale/**/*.po",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["netbox_planning/migrations", "netbox_planning/static", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "S", "C4", "SIM"]
+ignore = ["S101", "S308", "DJ001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
+"tools/*" = ["S310"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["netbox_planning"]
+known-third-party = [
+    "netbox", "utilities", "core", "extras", "users", "tenancy",
+    "dcim", "ipam", "circuits", "virtualization",
+]
+
+[tool.coverage.run]
+source = ["netbox_planning"]
+omit = ["netbox_planning/migrations/*"]

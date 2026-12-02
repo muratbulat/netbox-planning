@@ -1,0 +1,40 @@
+# Install with: pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: check-json
+      - id: end-of-file-fixer
+        exclude: ^netbox_planning/static/netbox_planning/vendor/
+      - id: trailing-whitespace
+        exclude: ^(netbox_planning/static/netbox_planning/vendor/|.*\.md$)
+      - id: detect-private-key
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+      - id: ruff-format
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: vendor-assets
+        name: vendored assets match lock file
+        entry: python tools/vendor_assets.py verify
+        language: system
+        pass_filenames: false
+        files: ^(tools/vendor\.lock\.json|netbox_planning/static/netbox_planning/vendor/)
+      - id: release-versions
+        name: version metadata consistent
+        entry: python tools/verify_release.py versions
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|netbox_planning/__init__\.py|CHANGELOG\.md)$
