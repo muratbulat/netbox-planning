@@ -1,0 +1,204 @@
+from urllib.parse import urlencode
+
+import django_tables2 as tables
+from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
+from netbox.tables import NetBoxTable, PrimaryModelTable, columns
+
+from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+
+__all__ = (
+    "BoardTable",
+    "MilestoneTable",
+    "TaskObjectTable",
+    "TaskReferenceTable",
+    "TaskStatusTable",
+    "TaskTable",
+)
+
+P = "plugins:netbox_planning"
+
+
+class OpenTaskCountColumn(columns.LinkedCountColumn):
+    """Count of open tasks linked to the task list filtered by ``field`` and ``is_open=True``."""
+
+    def __init__(self, field, **kwargs):
+        self.filter_field = field
+        super().__init__(viewname=f"{P}:task_list", **kwargs)
+
+    def render(self, record, value):
+        if not value:
+            return value
+        query = urlencode({self.filter_field: record.pk, "is_open": "True"})
+        return format_html('<a href="{}?{}">{}</a>', reverse(self.viewname), query, value)
+
+
+class BoardTable(PrimaryModelTable):
+    name = tables.Column(verbose_name=_("Name"), linkify=True)
+    tenant = tables.Column(verbose_name=_("Tenant"), linkify=True)
+    # Counts are annotated from the viewer's restricted querysets (see views.BoardQuerysetMixin).
+    status_count = columns.LinkedCountColumn(
+        viewname=f"{P}:taskstatus_list", url_params={"board_id": "pk"}, verbose_name=_("Statuses")
+    )
+    milestone_count = columns.LinkedCountColumn(
+        viewname=f"{P}:milestone_list", url_params={"board_id": "pk"}, verbose_name=_("Milestones")
+    )
+    task_count = columns.LinkedCountColumn(
+        viewname=f"{P}:task_list", url_params={"board_id": "pk"}, verbose_name=_("Tasks")
+    )
+    open_task_count = OpenTaskCountColumn("board_id", verbose_name=_("Open tasks"))
+    tags = columns.TagColumn(url_name=f"{P}:board_list")
+
+    class Meta(PrimaryModelTable.Meta):
+        model = Board
+        fields = (
+            "pk",
+            "id",
+            "name",
+            "slug",
+            "tenant",
+            "status_count",
+            "milestone_count",
+            "task_count",
+            "open_task_count",
+            "description",
+            "owner",
+            "comments",
+            "tags",
+            "created",
+            "last_updated",
+        )
+        default_columns = ("pk", "name", "tenant", "open_task_count", "task_count", "milestone_count", "description")
+
+
+class TaskStatusTable(NetBoxTable):
+    name = tables.Column(verbose_name=_("Name"), linkify=True)
+    board = tables.Column(verbose_name=_("Board"), linkify=True, default=_("Default (template)"))
+    group = columns.ChoiceFieldColumn(verbose_name=_("Semantic group"))
+    color = columns.ColorColumn(verbose_name=_("Color"))
+    task_count = columns.LinkedCountColumn(
+        viewname=f"{P}:task_list", url_params={"status_id": "pk"}, verbose_name=_("Tasks")
+    )
+    tags = columns.TagColumn(url_name=f"{P}:taskstatus_list")
+
+    class Meta(NetBoxTable.Meta):
+        model = TaskStatus
+        fields = (
+            "pk",
+            "id",
+            "board",
+            "name",
+            "group",
+            "color",
+            "weight",
+            "task_count",
+            "description",
+            "tags",
+            "created",
+            "last_updated",
+        )
+        default_columns = ("pk", "board", "name", "group", "color", "weight", "task_count")
+
+
+class MilestoneTable(NetBoxTable):
+    name = tables.Column(verbose_name=_("Name"), linkify=True)
+    board = tables.Column(verbose_name=_("Board"), linkify=True)
+    due_date = columns.DateColumn(verbose_name=_("Due date"))
+    color = columns.ColorColumn(verbose_name=_("Color"))
+    task_count = columns.LinkedCountColumn(
+        viewname=f"{P}:task_list", url_params={"milestone_id": "pk"}, verbose_name=_("Tasks")
+    )
+    open_task_count = OpenTaskCountColumn("milestone_id", verbose_name=_("Open tasks"))
+    tags = columns.TagColumn(url_name=f"{P}:milestone_list")
+
+    class Meta(NetBoxTable.Meta):
+        model = Milestone
+        fields = (
+            "pk",
+            "id",
+            "board",
+            "name",
+            "due_date",
+            "color",
+            "weight",
+            "task_count",
+            "open_task_count",
+            "description",
+            "tags",
+            "created",
+            "last_updated",
+        )
+        default_columns = ("pk", "board", "name", "due_date", "open_task_count", "task_count")
+
+
+class TaskTable(NetBoxTable):
+    title = tables.Column(verbose_name=_("Title"), linkify=True)
+    board = tables.Column(verbose_name=_("Board"), linkify=True)
+    status = columns.ColoredLabelColumn(verbose_name=_("Status"))
+    status_group = columns.ChoiceFieldColumn(accessor="status__group", verbose_name=_("Status group"), orderable=False)
+    priority = columns.ChoiceFieldColumn(verbose_name=_("Priority"))
+    milestone = tables.Column(verbose_name=_("Milestone"), linkify=True)
+    assignees = columns.ManyToManyColumn(verbose_name=_("Assignees"))
+    team = tables.Column(verbose_name=_("Team"))
+    start_date = columns.DateColumn(verbose_name=_("Start"))
+    due_date = columns.DateColumn(verbose_name=_("Due"))
+    due_time = tables.Column(verbose_name=_("Due time"))
+    created_by = tables.Column(verbose_name=_("Created by"))
+    closed_at = columns.DateTimeColumn(verbose_name=_("Closed"))
+    description = columns.MarkdownColumn(verbose_name=_("Description"))
+    tags = columns.TagColumn(url_name=f"{P}:task_list")
+
+    class Meta(NetBoxTable.Meta):
+        model = Task
+        fields = (
+            "pk",
+            "id",
+            "title",
+            "board",
+            "status",
+            "status_group",
+            "priority",
+            "milestone",
+            "assignees",
+            "team",
+            "start_date",
+            "start_time",
+            "due_date",
+            "due_time",
+            "weight",
+            "created_by",
+            "closed_at",
+            "source",
+            "external_id",
+            "description",
+            "tags",
+            "created",
+            "last_updated",
+        )
+        default_columns = ("pk", "title", "board", "status", "priority", "assignees", "team", "milestone", "due_date")
+
+
+class TaskObjectTable(NetBoxTable):
+    task = tables.Column(verbose_name=_("Task"), linkify=True)
+    object_type = columns.ContentTypeColumn(verbose_name=_("Object type"))
+    # Only links whose target the viewer may see reach this table (TaskObjectQuerySet.restrict).
+    object = tables.Column(verbose_name=_("Object"), linkify=True, orderable=False)
+    actions = columns.ActionsColumn(actions=("edit", "delete"))
+
+    class Meta(NetBoxTable.Meta):
+        model = TaskObject
+        fields = ("pk", "id", "task", "object_type", "object", "note", "created", "last_updated", "actions")
+        default_columns = ("pk", "task", "object_type", "object", "note")
+
+
+class TaskReferenceTable(NetBoxTable):
+    identifier = tables.Column(verbose_name=_("Identifier"), linkify=True)
+    task = tables.Column(verbose_name=_("Task"), linkify=True)
+    scheme = columns.ChoiceFieldColumn(verbose_name=_("Scheme"))
+    link = tables.URLColumn(verbose_name=_("Link"))
+
+    class Meta(NetBoxTable.Meta):
+        model = TaskReference
+        fields = ("pk", "id", "task", "scheme", "identifier", "link", "note", "created", "last_updated")
+        default_columns = ("pk", "task", "scheme", "identifier", "link", "note")

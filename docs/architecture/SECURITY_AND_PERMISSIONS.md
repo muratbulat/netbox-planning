@@ -47,6 +47,9 @@ apply, so approval can be limited, e.g. to changes whose
 | Move a task (drag) | `change_task` on the task, before and after the move |
 | Edit columns | `add/change/delete_taskstatus` |
 | Link an object to a task | `change_task` + `add_taskobject` + **`view` on the target object** (Danbyte: "You can't link an object you can't view.") |
+| See a linked object | `view_taskobject` + **`view` on the target**; links to hidden targets are excluded by `restrict()` everywhere (M1) |
+| Reference a board, status, milestone, user or group | `view` on that object, in forms (restricted selectors) and the REST API (same error as for a missing object) (M1) |
+| Assign users / a team | `users.view_user` / `users.view_group`, constraints allowed (NetBox selector behaviour) (M1) |
 | Record an impact | `add_maintenanceimpact` + `view` on the target |
 | Plan a change | `add_plannedchange` + `view_task` on the task + **`view` on the target** (update) |
 | Approve | `approve_plannedchange`; with `allow_self_approval = False` the approver must differ from `created_by` |

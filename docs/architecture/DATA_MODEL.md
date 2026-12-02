@@ -220,7 +220,7 @@ External identifiers attached to a task (CVE, advisory, ticket).
 | `task` | FK `Task`, `CASCADE` | `related_name="references"` |
 | `scheme` | `CharField(30)`, `TaskReferenceSchemeChoices` | extendable |
 | `identifier` | `CharField(100)` | normalised upper-case for `cve`/`ghsa` |
-| `url` | `URLField` | blank |
+| `link` | `URLField` | blank. Named `link`, not `url`: NetBox serializers reserve `url` for the API hyperlink (M1 implementation note). |
 | `note` | `CharField(200)` | blank |
 
 `UniqueConstraint(task, scheme, identifier)`; `Index(scheme, identifier)`

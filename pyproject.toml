@@ -52,6 +52,7 @@ netbox_planning = [
     "static/**/*",
     "locale/**/*.mo",
     "locale/**/*.po",
+    "tests/query_counts.json",
 ]
 
 [tool.ruff]
