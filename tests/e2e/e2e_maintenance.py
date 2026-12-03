@@ -7,7 +7,11 @@ without maintenance permissions), and provider notice ingestion through the REST
 (create, update by reference, refusal for a user who may not change windows). Synthetic data only.
 """
 
+import json
 import re
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
@@ -146,6 +150,40 @@ with sync_playwright() as pw:
     check("ingest: empty impacts list removes impacts", lambda: (again.get("impacts") == [], again.get("impacts")))
     bad = page.request.post(INGEST, data={**notice, "provider": "nobody"}, headers=headers)
     check("ingest: unknown provider refused (400)", lambda: (bad.status == 400, (bad.status, bad.text()[:150])))
+
+    # Concurrent first notices for one reference (real parallel requests to the server): exactly one creates the
+    # window, the others update it; never a duplicate error or a server error.
+    cookies = {c["name"]: c["value"] for c in ctx.cookies(BASE)}
+    cookie_header = "; ".join(f"{name}={value}" for name, value in cookies.items())
+
+    def post_notice(ref):
+        body = json.dumps({**notice, "external_ref": ref, "impacts": []}).encode()
+        request = urllib.request.Request(
+            INGEST,
+            data=body,
+            method="POST",
+            headers={**headers, "Cookie": cookie_header, "Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.status, json.loads(response.read())["id"]
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()[:120].decode(errors="replace")
+
+    rounds = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for n in range(5):
+            outcome = list(pool.map(post_notice, [f"E2E-RACE-{n}"] * 8))
+            rounds.append(sorted(outcome, key=lambda r: r[0]))
+    summary = [sorted(status for status, _ in outcome) for outcome in rounds]
+    ids = [{value for _, value in outcome} for outcome in rounds]
+    check(
+        "ingest: 8 concurrent first notices x5 -> one 201, seven 200, one window",
+        lambda: (
+            all(s == [200] * 7 + [201] or s == [201] + [200] * 7 for s in summary) and all(len(i) == 1 for i in ids),
+            summary,
+        ),
+    )
     ctx.close()
 
     # ---------------------------------------------------------------- Upcoming maintenance panel, en/tr x light/dark
