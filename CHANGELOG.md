@@ -121,6 +121,7 @@ All notable changes to this project are documented here. The format follows
   `NBP_E2E_STATE`, `NBP_E2E_REDIS_DB`; shared role limit 20); connections do not
   persist (`CONN_MAX_AGE = 0`).
 - User guide: `docs/kanban.md`.
+- Turkish and English catalogs cover all M3 strings.
 
 ### Changed
 - Task ordering inside a column uses weight steps of 100; a move takes the
@@ -133,6 +134,16 @@ All notable changes to this project are documented here. The format follows
 - Cards and the drawer never show names or counts of related objects the
   user cannot view (assignees, team, milestone, maintenance window, links,
   references); filter choices and counts are restricted the same way.
+- Drawer edits are change-logged with the true pre-change state; a write
+  refused by the post-save permission check discards queued events and
+  webhooks. Moves lock the source and target statuses (pk order), then the
+  task; a task whose column changed meanwhile is a conflict.
+- The *Unassigned* filter ignores assignees the viewer cannot see; the drawer
+  names the board and status only if the viewer may view them; REST `move`
+  answers 204 and `quick-add` 201 without a body when the result is not
+  visible to the caller; the column offset is clamped and user, team and tag
+  choice lists are capped at 500 options; the board total counts only tasks
+  in visible columns.
 - Drawer controls exist only for permitted fields; hidden assignees and tags
   survive a save by a user who cannot see them.
 
