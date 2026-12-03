@@ -241,7 +241,8 @@
       from.insertBefore(card, next.nextElementSibling);
     }
     const fresh = await move(card, from, oldIndex, to, body);
-    const focusTarget = (fresh || card).querySelector("[data-testid=kanban-card-menu], .nbp-card-title");
+    const target = fresh || card;
+    const focusTarget = target.querySelector("[data-testid=kanban-card-menu]") || target.querySelector(".nbp-card-title");
     if (focusTarget) focusTarget.focus();
   });
 
@@ -330,14 +331,19 @@
     }
     const holder = document.createElement("div");
     holder.innerHTML = await response.text();
-    const first = holder.firstElementChild;
+    let first = null;
     for (const card of [...holder.children]) {
-      if (!document.querySelector(`.nbp-card[data-pk="${card.dataset.pk}"]`)) container.appendChild(card);
+      if (document.querySelector(`.nbp-card[data-pk="${card.dataset.pk}"]`)) continue; // moved here meanwhile
+      container.appendChild(card);
+      if (!first) first = card;
     }
     if (response.headers.get("X-NBP-Has-More") === "1") {
       const url = new URL(more.dataset.url, window.location.origin);
       url.searchParams.set("offset", response.headers.get("X-NBP-Next-Offset"));
       more.dataset.url = url.pathname + url.search;
+      // The label reads "Show more (N of M shown)": keep N current (number only, so every language works).
+      const label = more.lastChild;
+      label.textContent = label.textContent.replace(/\d+/, String(response.headers.get("X-NBP-Next-Offset")));
     } else {
       more.remove();
     }
