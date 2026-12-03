@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 02:08+0000\n"
+"POT-Creation-Date: 2026-12-03 16:56+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -31,6 +31,29 @@ msgid "You can't link an object you can't view."
 msgstr ""
 
 msgid "You can't record an impact on an object you can't view."
+msgstr ""
+
+msgid "Impacts are given on create; change them through maintenance-impacts/."
+msgstr ""
+
+msgid ""
+"Ingesting notices needs permission to add and change maintenance windows."
+msgstr ""
+
+msgid "Expected a single object."
+msgstr ""
+
+msgid "A provider notice needs its reference."
+msgstr ""
+
+msgid "You can't change the window for this reference."
+msgstr ""
+
+msgid "A provider notice needs its provider."
+msgstr ""
+
+#, python-brace-format
+msgid "Unknown provider: {value}."
 msgstr ""
 
 msgid "Calendar"
@@ -317,7 +340,22 @@ msgstr ""
 msgid "Provider"
 msgstr ""
 
+msgid "Objects"
+msgstr ""
+
+msgid "Choose an object type first."
+msgstr ""
+
+msgid "Impact level"
+msgstr ""
+
 msgid "Window"
+msgstr ""
+
+msgid "Affected objects"
+msgstr ""
+
+msgid "Choose the type of the affected objects."
 msgstr ""
 
 msgid "Kind"
@@ -675,6 +713,21 @@ msgstr ""
 msgid "Overlaps maintenance “{other}” on {objects}."
 msgstr ""
 
+msgid "Impact on an object this token cannot view."
+msgstr ""
+
+msgid "You need permission to add impacts."
+msgstr ""
+
+msgid "You need permission to change impacts."
+msgstr ""
+
+msgid "You need permission to delete impacts."
+msgstr ""
+
+msgid "An object is listed more than once."
+msgstr ""
+
 msgid "Name"
 msgstr ""
 
@@ -740,6 +793,19 @@ msgid "Show dated tasks as a list"
 msgstr ""
 
 msgid "Schedule warnings"
+msgstr ""
+
+msgid "Upcoming maintenance"
+msgstr ""
+
+msgid "Active now"
+msgstr ""
+
+#, python-format
+msgid "%(count)s more"
+msgstr ""
+
+msgid "All maintenance for this object"
 msgstr ""
 
 msgid ""

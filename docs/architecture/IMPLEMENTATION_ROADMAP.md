@@ -90,9 +90,12 @@ filters, search and REST API; `Task.maintenance_window`; and the schedule
 warnings that need only maintenance data (overlapping windows and outages
 on the same objects, `services/conflicts.py`).
 
-Open in M4: the `ingest` action, nested `impacts` on create, the
-upcoming-maintenance panel on object pages, and the `tasks`/`impacts`
-lists in the window representation.
+Also implemented: the `ingest` action (provider notices, upsert by
+provider and reference), affected objects on window create (API `impacts`
+and the form's *Affected objects* fieldset), the upcoming-maintenance panel
+on the `object_tab_models` pages, and the `impacts`/`tasks` lists in the
+window representation. Impact writes go through `services/maintenance.py`.
+M4 is complete apart from the items moved to M6 below.
 
 Moved to M6 (they need `PlannedChange`, its plannable-model resolution and
 state machine): planned changes on the calendar and the three

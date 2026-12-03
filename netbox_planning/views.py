@@ -666,6 +666,8 @@ class MaintenanceWindowEditView(generic.ObjectEditView):
     def alter_object(self, obj, request, url_args, url_kwargs):
         if obj.pk is None and request.user.is_authenticated:
             obj.created_by = request.user
+        # Affected objects on create are checked against this user (forms.MaintenanceWindowForm.save).
+        obj._planning_user = request.user
         return obj
 
 

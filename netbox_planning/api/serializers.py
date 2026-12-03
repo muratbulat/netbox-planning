@@ -1,8 +1,11 @@
 from circuits.api.serializers import ProviderSerializer
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from netbox.api.fields import ChoiceField, ContentTypeField, SerializedPKRelatedField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import (
@@ -34,11 +37,13 @@ from ..models import (
     TaskReference,
     TaskStatus,
 )
+from ..services import maintenance
 from ..utils.object_types import linkable_object_types
 from ..utils.permissions import can_view_object
 
 __all__ = (
     "BoardSerializer",
+    "ImpactSpecSerializer",
     "MaintenanceImpactSerializer",
     "MaintenanceWindowSerializer",
     "MilestoneSerializer",
@@ -150,6 +155,32 @@ class MilestoneSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
         brief_fields = ("id", "url", "display", "name", "due_date")
 
 
+class ImpactSpecSerializer(serializers.Serializer):
+    """One entry of ``impacts`` on window create and ingest (API_SPECIFICATION section 5)."""
+
+    object_type = ContentTypeField(queryset=ContentType.objects.all())
+    object_id = serializers.IntegerField(min_value=0)
+    level = ChoiceField(choices=ImpactLevelChoices, required=False)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["object_type"].queryset = linkable_object_types()
+        return fields
+
+    def to_spec(self, data):
+        return maintenance.ImpactSpec(
+            object_type=data["object_type"],
+            object_id=data["object_id"],
+            level=data.get("level"),
+            note=data.get("note"),
+        )
+
+
+#: Window responses that carry the full ``impacts`` list (single-object reads and writes).
+DETAIL_ACTIONS = {"retrieve", "create", "update", "partial_update", "ingest"}
+
+
 class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
     kind = ChoiceField(choices=MaintenanceKindChoices, required=False)
     status = ChoiceField(choices=MaintenanceStatusChoices, required=False)
@@ -159,6 +190,9 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
     is_open = serializers.BooleanField(read_only=True)
     # Annotated by the viewset with a permission-restricted count.
     impact_count = serializers.IntegerField(read_only=True, default=None)
+    # Write: optional impacts created with the window (create only). Read: see to_representation().
+    impacts = ImpactSpecSerializer(many=True, write_only=True, required=False)
+    tasks = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = MaintenanceWindow
@@ -180,6 +214,8 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
             "change_freeze",
             "is_open",
             "impact_count",
+            "impacts",
+            "tasks",
             "created_by",
             "description",
             "owner",
@@ -190,6 +226,58 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
             "last_updated",
         )
         brief_fields = ("id", "url", "display", "name", "kind", "status", "starts_at")
+
+    def _user(self):
+        return getattr(self.context.get("request"), "user", None)
+
+    @extend_schema_field(OpenApiTypes.OBJECT)
+    def get_tasks(self, obj):
+        """Tasks scheduled in this window that the requester may view (brief)."""
+        tasks = getattr(obj, "visible_tasks", None)
+        if tasks is None:
+            user = self._user()
+            tasks = obj.tasks.restrict(user, "view") if user is not None else obj.tasks.none()
+        return TaskSerializer(tasks, many=True, nested=True, context=self.context).data
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        view = self.context.get("view")
+        if not self.nested and getattr(view, "action", None) in DETAIL_ACTIONS and not getattr(view, "brief", False):
+            user = self._user()
+            impacts = (
+                MaintenanceImpact.objects.restrict(user, "view").filter(window=instance).select_related("object_type")
+                if user is not None
+                else MaintenanceImpact.objects.none()
+            )
+            data["impacts"] = MaintenanceImpactSerializer(
+                impacts,
+                many=True,
+                fields=("id", "url", "display", "object_type", "object_id", "object", "level", "note"),
+                context=self.context,
+            ).data
+        return data
+
+    def validate(self, data):
+        impacts = data.pop("impacts", None)
+        if impacts is not None and self.instance is not None:
+            raise serializers.ValidationError(
+                {"impacts": _("Impacts are given on create; change them through maintenance-impacts/.")}
+            )
+        data = super().validate(data)
+        if impacts is not None:
+            data["impacts"] = impacts
+        return data
+
+    def create(self, validated_data):
+        specs = validated_data.pop("impacts", None)
+        window = super().create(validated_data)
+        if specs:
+            # Runs inside the viewset's transaction: a refusal rolls the window back too.
+            try:
+                maintenance.add_impacts(self._user(), window, [ImpactSpecSerializer().to_spec(spec) for spec in specs])
+            except DjangoValidationError as e:
+                raise serializers.ValidationError({"impacts": e.messages}) from e
+        return window
 
 
 class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):

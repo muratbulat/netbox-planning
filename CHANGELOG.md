@@ -56,9 +56,20 @@ All notable changes to this project are documented here. The format follows
   on the window page. Warnings never reveal windows or objects the user
   cannot view.
 - Week and day views open at 07:00; the whole day stays reachable.
+- Provider notices: `POST /api/plugins/planning/maintenance-windows/ingest/`
+  creates or updates the window for a provider and reference (provider by ID
+  or slug) and can replace its impacts.
+- Affected objects when creating a window: `impacts` in the REST create
+  request and an *Affected objects* fieldset on the add form. Every target
+  must be visible to the user and impact permissions apply; otherwise
+  nothing is saved.
+- Window API responses list the window's tasks and (single-object
+  responses) its impacts, limited to what the caller may view.
+- *Upcoming maintenance* panel on device, site, rack, interface, circuit,
+  prefix, IP address, VLAN and virtual machine pages (configurable with
+  `object_tab_models`).
 - Not yet available: planned changes on the calendar and the planned-change
-  warnings (M6), the maintenance `ingest` endpoint and the
-  upcoming-maintenance panel.
+  warnings (M6).
 
 ### Fixed
 - `just messages` updates only the plugin's own languages; with `--all` it
