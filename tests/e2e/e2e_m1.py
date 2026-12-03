@@ -95,17 +95,19 @@ with sync_playwright() as p:
     go(page, "/plugins/planning/task-objects/add/", "en-light-link-add")
     record("D2 add linked object title", h1(page) == "Add a new linked object", h1(page))
     pick(page, "task", "E2E task", "E2E task one")
-    ct = page.locator("#id_object_0").locator("xpath=following-sibling::div[contains(@class,'ts-wrapper')]").first
     page.screenshot(path=str(OUT / "en-light-link-before-type.png"), full_page=True)
-    ct.locator("input").first.focus()
-    page.keyboard.type("Device", delay=20)
-    page.locator(".ts-dropdown:visible .option", has_text="DCIM > Device").first.click()
+    pick(page, "object_type", "Device", "DCIM > Device")  # M2: one type, then one or more objects
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(800)
-    pick(page, "object_1", "e2e-sw", "e2e-sw1")
+    pick(page, "objects", "e2e-sw", "e2e-sw1")
     submit(page)
-    record("link device to task", "/task-objects/" in page.url and page.locator("text=e2e-sw1").count() >= 1, page.url)
-    page.screenshot(path=str(OUT / "en-light-link-detail.png"), full_page=True)
+    record(
+        "link device to task",
+        "/plugins/planning/tasks/" in page.url and page.locator("text=e2e-sw1").count() >= 1,
+        page.url,
+    )
+    link_detail = page.locator("a[href*='/task-objects/']").first.get_attribute("href")
+    go(page, link_detail, "en-light-link-detail")
     record("D2 linked object detail breadcrumb/title", page.locator("text=Linked Objects").count() >= 1)
 
     # Reference
