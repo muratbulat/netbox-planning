@@ -30,6 +30,9 @@
   document.getElementById("nbp-drawer-confirm-discard").textContent = S.discard;
 
   let current = null; // {pk, opener, options}
+  let lastFocus = null; // the last control focused inside the drawer (focus returns there after "Keep editing")
+  let leaving = false; // a press on the backdrop: the title must not autosave on blur, closing asks first
+  let saving = false; // one save at a time: a second request would carry a stale ETag and report a false conflict
 
   const urlFor = (template, pk, group) =>
     template.replace(config.placeholder, String(pk)).replace("FIELD", group || "");
@@ -90,10 +93,15 @@
     return true;
   }
 
-  function render(html, focusId) {
+  function render(html, focusId, group) {
     body.innerHTML = html; // server-rendered and escaped by Django
     wire();
-    const target = (focusId && document.getElementById(focusId)) || null;
+    // Keep the focus where the user was; a button that has gone (Save description) hands it to the field it saved.
+    let target = (focusId && document.getElementById(focusId)) || null;
+    if (!target && group) {
+      const form = body.querySelector(`.nbp-field-form[data-group="${group}"]`);
+      target = form && !form.hidden ? form.querySelector("input:not([type=hidden]), select, textarea") : body.querySelector(".nbp-description-edit");
+    }
     if (target) target.focus();
   }
 
@@ -130,9 +138,19 @@
   }
 
   function askDiscard() {
+    const before = lastFocus;
     return new Promise((resolve) => {
       confirmDialog.returnValue = "keep";
-      confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "discard"), { once: true });
+      confirmDialog.addEventListener(
+        "close",
+        () => {
+          const discard = confirmDialog.returnValue === "discard";
+          // Keeping the edits puts the focus back where it was (the modal dialog would otherwise take it).
+          if (!discard && before && body.contains(before)) before.focus();
+          resolve(discard);
+        },
+        { once: true },
+      );
       confirmDialog.showModal();
       document.getElementById("nbp-drawer-confirm-keep").focus();
     });
@@ -148,8 +166,18 @@
     event.preventDefault();
     requestClose();
   });
+  dialog.addEventListener("mousedown", (event) => {
+    if (event.target !== dialog) return;
+    leaving = true;
+    setTimeout(() => {
+      leaving = false;
+    }, 500);
+  });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) requestClose(); // the backdrop
+  });
+  body.addEventListener("focusin", (event) => {
+    lastFocus = event.target;
   });
   dialog.addEventListener("close", () => {
     if (!current) return;
@@ -161,34 +189,58 @@
   });
 
   // ---------------------------------------------------------------- saving a property
-  async function save(form) {
-    if (!current) return;
+  // A change made while another save is in flight (typing a title, then choosing a priority) is kept and sent
+  // after it, into the freshly rendered form (the first save changes the ETag, so it cannot go out in parallel).
+  let queued = null; // {group, entries}
+  const SKIP = new Set(["etag", "csrfmiddlewaretoken"]);
+
+  function save(form) {
+    if (!current || !form.isConnected) return Promise.resolve();
+    if (saving) {
+      queued = { group: form.dataset.group, entries: [...new FormData(form).entries()].filter(([k]) => !SKIP.has(k)) };
+      return Promise.resolve();
+    }
+    return send(form, null);
+  }
+
+  async function send(form, entries) {
     const group = form.dataset.group;
     const focusId = document.activeElement && body.contains(document.activeElement) ? document.activeElement.id : "";
+    const payload = new FormData(form);
+    if (entries) {
+      for (const key of new Set([...payload.keys()].filter((k) => !SKIP.has(k)))) payload.delete(key);
+      for (const [key, value] of entries) payload.append(key, value);
+    }
+    saving = true;
     setBusy(true);
     let response;
+    let data = null;
     try {
       response = await fetch(form.action, {
         method: "POST",
         credentials: "same-origin",
         headers: { Accept: "application/json", "X-CSRFToken": config.csrfToken },
-        body: new FormData(form),
+        body: payload,
       });
+      if ((response.headers.get("Content-Type") || "").includes("application/json")) data = await response.json();
     } catch (err) {
+      saving = false;
+      queued = null;
       setBusy(false);
-      showMessage(S.network, "danger");
+      showMessage(response ? S.session : S.network, "danger");
       return;
     }
     setBusy(false);
-    let data = null;
-    if ((response.headers.get("Content-Type") || "").includes("application/json")) {
-      data = await response.json();
-    }
     if (!data) {
+      saving = false;
+      queued = null;
       showMessage(S.session, "danger");
       return;
     }
-    if (data.drawer) render(data.drawer, focusId);
+    // Still "saving" while the drawer is re-rendered: replacing the focused title input fires its blur, which must
+    // not start a second save with the old ETag.
+    if (data.drawer) render(data.drawer, focusId, group);
+    saving = false;
     if (response.ok) {
       showMessage(S.saved, "success");
     } else if (response.status === 409) {
@@ -205,6 +257,12 @@
     }
     if (current && current.options.onChange && (response.ok || response.status === 409)) {
       current.options.onChange({ ...data, id: data.id || current.pk });
+    }
+    const next = queued;
+    queued = null;
+    if (next && response.ok && current) {
+      const target = body.querySelector(`.nbp-field-form[data-group="${next.group}"]`);
+      if (target) await send(target, next.entries);
     }
   }
 
@@ -242,6 +300,7 @@
       });
       title.addEventListener("blur", (event) => {
         // Saving on blur, except when focus moves to the close controls (closing asks about unsaved changes).
+        if (!title.isConnected || saving || leaving) return; // the drawer was re-rendered, closed or is saving
         const next = event.relatedTarget;
         if (next && next.closest && next.closest("[data-nbp-drawer-close]")) return;
         if (!title.value.trim()) title.value = title.dataset.initial;
