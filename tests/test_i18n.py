@@ -157,7 +157,8 @@ class CatalogTest(TestCase):
                     if not msgstr:
                         continue
                     key = f"{context}\x04{msgid}" if context else msgid
-                    self.assertEqual(compiled.get(key, compiled.get((key, 0))), msgstr, f"stale .mo, run `just compilemessages`: {msgid}")
+                    found = compiled.get(key, compiled.get((key, 0)))  # plural entries are keyed (msgid, n)
+                    self.assertEqual(found, msgstr, f"stale .mo, run `just compilemessages`: {msgid}")
 
     def test_placeholders_survive_translation(self):
         entries, _ = read_po(LOCALE / "tr" / "LC_MESSAGES" / "django.po")
