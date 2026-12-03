@@ -1,0 +1,58 @@
+/* netbox-planning task drawer (UI_UX_SPECIFICATION 4.6): a native modal <dialog> on the right, full width on phones. */
+.nbp-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(640px, 100vw);
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--tblr-border-color);
+  background: var(--tblr-bg-surface, var(--tblr-body-bg));
+  color: var(--tblr-body-color);
+  overflow-y: auto;
+}
+.nbp-drawer::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+.nbp-drawer-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+}
+.nbp-drawer-props th {
+  width: 10rem;
+  font-weight: 500;
+  color: var(--tblr-secondary-color);
+  vertical-align: middle;
+}
+.nbp-drawer-props select[multiple] {
+  min-height: 6rem;
+}
+.nbp-drawer .nbp-tone-danger {
+  color: var(--tblr-danger);
+  font-weight: 600;
+}
+.nbp-drawer .nbp-tone-warning {
+  color: var(--tblr-warning-text-emphasis, var(--tblr-warning));
+  font-weight: 600;
+}
+.nbp-drawer .nbp-tone-success {
+  color: var(--tblr-success-text-emphasis, var(--tblr-success));
+}
+.nbp-drawer .nbp-tone-muted {
+  color: var(--tblr-secondary-color);
+}
+.nbp-dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+}
+.nbp-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}

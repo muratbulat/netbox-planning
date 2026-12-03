@@ -7,6 +7,7 @@
 
 {% block head %}
   <link rel="stylesheet" href="{% static 'netbox_planning/css/calendar.css' %}">
+  <link rel="stylesheet" href="{% static 'netbox_planning/css/drawer.css' %}">
 {% endblock head %}
 
 {% block controls %}
@@ -14,6 +15,11 @@
     <span class="badge text-bg-secondary align-self-center" title="{% trans 'Calendar time zone' %}" id="nbp-calendar-timezone">
       <i class="mdi mdi-earth" aria-hidden="true"></i> {{ timezone }}
     </span>
+    {% if board_url %}
+      <a href="{{ board_url }}" class="btn btn-outline-secondary" id="nbp-calendar-board" data-testid="calendar-board">
+        <i class="mdi mdi-view-column-outline" aria-hidden="true"></i> <span>{% trans "Board" %}</span>
+      </a>
+    {% endif %}
     {% if config.addTaskUrl %}
       <a href="{{ config.addTaskUrl }}" class="btn btn-primary" id="nbp-calendar-add">
         <i class="mdi mdi-plus-thick" aria-hidden="true"></i> <span>{% trans "Add task" %}</span>
@@ -98,10 +104,12 @@
   </dialog>
 
   {{ config|json_script:"nbp-calendar-config" }}
+  {% include "netbox_planning/inc/task_drawer_shell.html" %}
 {% endblock content %}
 
 {% block javascript %}
   <script src="{% static 'netbox_planning/vendor/fullcalendar/index.global.min.js' %}"></script>
   <script src="{% static 'netbox_planning/vendor/fullcalendar/locales-all.global.min.js' %}"></script>
+  <script src="{% static 'netbox_planning/js/drawer.js' %}"></script>
   <script src="{% static 'netbox_planning/js/calendar.js' %}"></script>
 {% endblock javascript %}

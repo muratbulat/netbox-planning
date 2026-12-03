@@ -1,0 +1,57 @@
+"""
+Schedule label of a task card (UI_UX_SPECIFICATION 4.3, after Danbyte ``task-card.tsx:76-109``).
+
+Computed on the server in the viewer's calendar time zone (``today``/``now_time`` come from
+services.calendar.local_now). Dates are ISO 8601 (language-independent); the words are translated. A closed task
+never reads as overdue: it shows when it was closed (fixes Danbyte's "4 days overdue" on a Done card).
+"""
+
+from dataclasses import dataclass
+
+from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
+
+__all__ = ("ScheduleLabel", "schedule_label")
+
+
+@dataclass(frozen=True)
+class ScheduleLabel:
+    text: str
+    tone: str  # muted, warning, danger, success
+    overdue: bool = False
+
+
+def schedule_label(task, today, now_time=None, closed_on=None):
+    """
+    The card's schedule label, or None for a task without dates. ``closed_on`` is the local date the task was
+    closed (None when unknown).
+    """
+    if task.is_closed:
+        if closed_on is not None:
+            return ScheduleLabel(_("Done {date}").format(date=closed_on.isoformat()), "success")
+        return ScheduleLabel(_("Done"), "success")
+    due = task.due_date
+    if due is None:
+        start = task.start_date
+        if start is None:
+            return None
+        if start > today:
+            return ScheduleLabel(_("Starts {date}").format(date=start.isoformat()), "muted")
+        return ScheduleLabel(_("Started"), "muted")
+    when = due.isoformat()
+    days = (due - today).days
+    if task.is_overdue(today, now_time):
+        if days < 0:
+            text = ngettext("{n} day overdue · {date}", "{n} days overdue · {date}", -days).format(n=-days, date=when)
+        else:
+            text = _("Overdue · {date}").format(date=when)
+        return ScheduleLabel(text, "danger", overdue=True)
+    if days == 0:
+        return ScheduleLabel(_("Due today · {date}").format(date=when), "warning")
+    if days == 1:
+        return ScheduleLabel(_("Due tomorrow · {date}").format(date=when), "warning")
+    if 2 <= days <= 7:
+        return ScheduleLabel(
+            ngettext("Due in {n} day · {date}", "Due in {n} days · {date}", days).format(n=days, date=when), "muted"
+        )
+    return ScheduleLabel(_("Due {date}").format(date=when), "muted")

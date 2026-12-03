@@ -42,6 +42,8 @@ from ..utils.permissions import can_view_object
 
 __all__ = (
     "BoardSerializer",
+    "TaskMoveSerializer",
+    "TaskQuickAddSerializer",
     "ImpactSpecSerializer",
     "LinkSpecSerializer",
     "MaintenanceImpactSerializer",
@@ -430,6 +432,28 @@ class TaskLinkRequestSerializer(serializers.Serializer):
     """Body of ``POST tasks/{id}/link/``."""
 
     objects = LinkSpecSerializer(many=True, allow_empty=False)
+
+
+class TaskMoveSerializer(serializers.Serializer):
+    """Body of ``POST tasks/{id}/move/`` (kanban drag and drop, services.tasks.move)."""
+
+    status = serializers.IntegerField(help_text="ID of the target column (a status of the task's board).")
+    after = serializers.IntegerField(
+        required=False, allow_null=True, help_text="Place the task directly after this task of the target column."
+    )
+    before = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text="Place the task directly before this task of the target column (used when `after` is not given).",
+    )
+
+
+class TaskQuickAddSerializer(serializers.Serializer):
+    """Body of ``POST tasks/quick-add/`` (services.tasks.quick_add)."""
+
+    board = serializers.IntegerField()
+    status = serializers.IntegerField()
+    title = serializers.CharField(max_length=255)
 
 
 class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):

@@ -21,7 +21,7 @@ from netbox.views import generic
 from utilities.forms.utils import restrict_form_fields
 from utilities.views import ContentTypePermissionRequiredMixin, GetRelatedModelsMixin, ViewTab, register_model_view
 
-from . import filtersets, forms, tables
+from . import filtersets, forms, kanban_views, tables
 from .choices import TaskStatusGroupChoices
 from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from .services import calendar, conflicts
@@ -793,6 +793,24 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
     def get_required_permission(self):
         return "netbox_planning.view_task"
 
+    @staticmethod
+    def _board_url(request):
+        """The kanban board when the calendar shows exactly one board, with the filters both views share."""
+        board_ids = request.GET.getlist("board_id")
+        if len(board_ids) != 1 or not board_ids[0].isdigit():
+            return None
+        board = Board.objects.restrict(request.user, "view").filter(pk=int(board_ids[0])).first()
+        if board is None:
+            return None
+        query = [
+            (name, value)
+            for name in forms.KanbanFilterForm.CALENDAR_PARAMS.values()
+            for value in request.GET.getlist(name)
+            if value.isdigit()
+        ]
+        url = reverse("plugins:netbox_planning:board_kanban", kwargs={"pk": board.pk})
+        return f"{url}?{urlencode(query)}" if query else url
+
     def get(self, request):
         form = forms.CalendarFilterForm(request.GET)
         restrict_form_fields(form, request.user)
@@ -811,6 +829,7 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
         can_add = request.user.has_perm("netbox_planning.add_task")
         config = {
             "eventsUrl": reverse("plugins-api:netbox_planning-api:calendar"),
+            "openTask": request.GET.get("task", ""),
             "locale": translation.get_language() or "en",
             "timeZone": str(calendar.get_timezone(request.user)),
             "now": calendar.local_now(request.user).strftime("%Y-%m-%dT%H:%M:%S"),
@@ -853,6 +872,8 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
             {
                 "form": form,
                 "config": config,
+                "drawer_config": kanban_views.drawer_config(request),
+                "board_url": self._board_url(request),
                 "timezone": config["timeZone"],
                 "unavailable_kinds": [k for k in calendar.KINDS if k not in calendar.AVAILABLE_KINDS],
             },

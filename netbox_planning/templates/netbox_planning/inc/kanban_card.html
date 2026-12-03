@@ -1,0 +1,81 @@
+{% load i18n %}
+{# One kanban card (UI_UX_SPECIFICATION 4.3). Everything on it is visible to the viewer (services.board.decorate). #}
+{% with card=task.card %}
+<div class="card nbp-card{% if not card.editable %} nbp-locked{% endif %}{% if card.schedule.overdue %} nbp-overdue{% endif %}"
+     data-pk="{{ task.pk }}" data-etag="{{ card.etag }}" data-status="{{ task.status_id }}" data-title="{{ task.title }}"
+     data-editable="{{ card.editable|yesno:'true,false' }}" data-testid="kanban-card">
+  <div class="card-body p-2">
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-1 nbp-card-top">
+      {% if card.priority_icon %}
+        <span class="badge text-bg-{{ task.get_priority_color }} nbp-priority" data-priority="{{ task.priority }}">
+          <i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}
+        </span>
+      {% endif %}
+      {% for t in card.tags %}{% tag t %}{% endfor %}
+      {% if card.tags_more %}<span class="badge text-bg-secondary" title="{% trans 'More tags' %}">+{{ card.tags_more }}</span>{% endif %}
+      {% if card.team %}
+        <span class="badge bg-secondary-lt text-secondary-emphasis nbp-team"><i class="mdi mdi-account-group" aria-hidden="true"></i> {{ card.team }}</span>
+      {% endif %}
+      <span class="ms-auto d-flex align-items-center gap-1 nbp-people">
+        {% for initials, name in card.people %}
+          <span class="avatar avatar-xs rounded-circle nbp-avatar" title="{{ name }}" aria-label="{% blocktrans %}Assigned to {{ name }}{% endblocktrans %}">{{ initials }}</span>
+        {% endfor %}
+        {% if card.people_more %}<span class="avatar avatar-xs rounded-circle nbp-avatar" title="{% trans 'More assignees' %}">+{{ card.people_more }}</span>{% endif %}
+        {% if card.assigned_to_me and not card.people %}
+          <span class="text-primary" title="{% trans 'Assigned to you' %}"><i class="mdi mdi-account-check" aria-hidden="true"></i><span class="visually-hidden">{% trans "Assigned to you" %}</span></span>
+        {% endif %}
+      </span>
+    </div>
+    <a href="{{ task.get_absolute_url }}" class="nbp-card-title fw-medium" data-nbp-open="{{ task.pk }}">{{ task.title }}</a>
+    {% if card.chips %}
+      <div class="d-flex flex-wrap gap-1 mt-1 nbp-chips">
+        {% for icon, display, url in card.chips %}
+          {% if url %}<a href="{{ url }}" class="badge bg-blue-lt text-blue-emphasis nbp-chip text-truncate"><i class="mdi {{ icon }}" aria-hidden="true"></i> {{ display }}</a>
+          {% else %}<span class="badge bg-blue-lt text-blue-emphasis nbp-chip text-truncate"><i class="mdi {{ icon }}" aria-hidden="true"></i> {{ display }}</span>{% endif %}
+        {% endfor %}
+        {% if card.chips_more %}<span class="badge text-bg-secondary" title="{% trans 'More linked objects' %}">{% blocktrans with n=card.chips_more %}+{{ n }} more{% endblocktrans %}</span>{% endif %}
+      </div>
+    {% endif %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small nbp-card-footer">
+      {% if card.schedule %}
+        <span class="nbp-schedule nbp-tone-{{ card.schedule.tone }}" data-tone="{{ card.schedule.tone }}">
+          {% if card.schedule.overdue %}<i class="mdi mdi-alert-circle" aria-hidden="true"></i>{% elif card.schedule.tone == "success" %}<i class="mdi mdi-check-circle" aria-hidden="true"></i>{% else %}<i class="mdi mdi-calendar" aria-hidden="true"></i>{% endif %}
+          {{ card.schedule.text }}
+        </span>
+      {% endif %}
+      {% if card.milestone %}
+        <span class="text-secondary nbp-milestone" title="{% trans 'Milestone' %}"><i class="mdi mdi-flag" style="color: #{{ card.milestone.color }}" aria-hidden="true"></i> {{ card.milestone }}</span>
+      {% endif %}
+      {% if card.maintenance_window %}
+        <span class="text-secondary" title="{% trans 'Maintenance window' %}: {{ card.maintenance_window }}"><i class="mdi mdi-wrench" aria-hidden="true"></i><span class="visually-hidden">{% trans "Maintenance window" %}: {{ card.maintenance_window }}</span></span>
+      {% endif %}
+      {% if card.has_description %}
+        <span class="text-secondary" title="{% trans 'Has a description' %}"><i class="mdi mdi-text" aria-hidden="true"></i><span class="visually-hidden">{% trans "Has a description" %}</span></span>
+      {% endif %}
+      {% if card.references %}
+        <span class="text-secondary nbp-references" title="{{ card.references|join:', ' }}"><i class="mdi mdi-bookmark-outline" aria-hidden="true"></i> {{ card.references|length }}<span class="visually-hidden"> {% trans "references" %}: {{ card.references|join:', ' }}</span></span>
+      {% endif %}
+      {% if card.editable and statuses %}
+        <div class="dropdown ms-auto nbp-card-menu">
+          <button type="button" class="btn btn-sm btn-ghost-secondary px-1 py-0" data-bs-toggle="dropdown" aria-expanded="false"
+                  aria-label="{% blocktrans with title=task.title %}Move “{{ title }}”{% endblocktrans %}" data-testid="kanban-card-menu">
+            <i class="mdi mdi-dots-horizontal" aria-hidden="true"></i>
+          </button>
+          <form method="post" action="{% url 'plugins:netbox_planning:task_move' pk=task.pk %}" class="dropdown-menu dropdown-menu-end nbp-move-form">
+            {% csrf_token %}
+            <input type="hidden" name="etag" value="{{ card.etag }}">
+            <input type="hidden" name="return_url" value="{{ return_url }}">
+            <h6 class="dropdown-header">{% trans "Move to" %}</h6>
+            {% for s in statuses %}{% if s.pk != task.status_id %}
+              <button type="submit" class="dropdown-item" name="status" value="{{ s.pk }}" data-move="status">{{ s.name }}</button>
+            {% endif %}{% endfor %}
+            <div class="dropdown-divider"></div>
+            <button type="submit" class="dropdown-item" name="direction" value="up" data-move="up"><i class="mdi mdi-arrow-up" aria-hidden="true"></i> {% trans "Move up" %}</button>
+            <button type="submit" class="dropdown-item" name="direction" value="down" data-move="down"><i class="mdi mdi-arrow-down" aria-hidden="true"></i> {% trans "Move down" %}</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endwith %}

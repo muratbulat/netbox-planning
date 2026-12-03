@@ -1,0 +1,152 @@
+{% extends 'generic/object.html' %}
+{% load static %}
+{% load i18n %}
+{# Kanban board (UI_UX_SPECIFICATION 4; views.kanban_views.BoardKanbanView). Columns, counts and cards contain only #}
+{# what the viewer may view. Without JavaScript the board is readable and the card menus and forms still work. #}
+
+{% block head %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'netbox_planning/css/board.css' %}">
+  <link rel="stylesheet" href="{% static 'netbox_planning/css/drawer.css' %}">
+{% endblock head %}
+
+{% block content %}
+<div class="nbp-board" data-testid="kanban">
+  <div class="card mb-3">
+    <div class="card-body py-2">
+      <form method="get" class="row g-2 align-items-end" id="nbp-board-filters" aria-label="{% trans 'Board filters' %}">
+        <div class="col-12 col-md-4 col-xl-3">
+          <label class="form-label" for="{{ filter_form.q.id_for_label }}">{{ filter_form.q.label }}</label>
+          {{ filter_form.q }}
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+          <label class="form-label" for="{{ filter_form.state.id_for_label }}">{{ filter_form.state.label }}</label>
+          {{ filter_form.state }}
+        </div>
+        {% for name in "priority status_id milestone_id tag assignee_id team_id"|split:" " %}
+          {% for field in filter_form %}{% if field.name == name %}
+            <div class="col-6 col-md-4 col-xl-2">
+              <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </div>
+          {% endif %}{% endfor %}
+        {% endfor %}
+        <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="mine" value="on" id="nbp-filter-mine"{% if filters.mine %} checked{% endif %}>
+            <label class="form-check-label" for="nbp-filter-mine">{{ filter_form.mine.label }}</label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="unassigned" value="on" id="nbp-filter-unassigned"{% if filters.unassigned %} checked{% endif %}>
+            <label class="form-check-label" for="nbp-filter-unassigned">{{ filter_form.unassigned.label }}</label>
+          </div>
+          <span class="badge text-bg-secondary" id="nbp-board-count" data-testid="kanban-count" aria-live="polite">
+            {% if filters.active %}{% blocktrans %}{{ shown }} of {{ total }} tasks{% endblocktrans %}{% else %}{% blocktrans count counter=total %}{{ counter }} task{% plural %}{{ counter }} tasks{% endblocktrans %}{% endif %}
+          </span>
+          <div class="ms-auto btn-list">
+            <a href="{{ calendar_url }}" class="btn btn-outline-secondary" data-testid="kanban-calendar">
+              <i class="mdi mdi-calendar-month" aria-hidden="true"></i> {% trans "Calendar" %}
+            </a>
+            {% if filters.active %}
+              <a href="{{ request.path }}" class="btn btn-outline-danger">
+                <i class="mdi mdi-backspace" aria-hidden="true"></i> {% trans "Reset" %}
+              </a>
+            {% endif %}
+            <button type="submit" class="btn btn-primary">
+              <i class="mdi mdi-filter" aria-hidden="true"></i> {% trans "Apply" %}
+            </button>
+            {% if can_add %}
+              <a href="{{ add_task_url }}" class="btn btn-primary" data-testid="kanban-add-task">
+                <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add task" %}
+              </a>
+            {% endif %}
+          </div>
+        </div>
+        {% if filter_form.errors %}
+          <div class="col-12 text-danger small" role="alert">{% trans "Some filter values are not available to you and were ignored." %}</div>
+        {% endif %}
+        {% if filters.active and can_move %}
+          <p class="col-12 small text-secondary mb-0">{% trans "Filters are on: a card you move is placed next to the visible cards around it; tasks hidden by the filters keep their order." %}</p>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+
+  {% if not columns %}
+    <div class="alert alert-info">{% trans "This board has no columns you can see." %}
+      {% if can_add_column %}{% trans "Add one below." %}{% endif %}</div>
+  {% endif %}
+
+  <div class="nbp-columns" data-testid="kanban-columns">
+    {% for column in columns %}
+      {% with status=column.status %}
+      <section class="nbp-column{% if column.is_closed %} nbp-column-closed{% endif %}" data-status="{{ status.pk }}"
+               data-column-url="{% url 'plugins:netbox_planning:board_column' pk=object.pk status_pk=status.pk %}"
+               aria-labelledby="nbp-column-title-{{ status.pk }}" data-testid="kanban-column">
+        <header class="nbp-column-header d-flex align-items-center gap-2">
+          <span class="badge nbp-status-badge" style="background-color: #{{ status.color }}; color: #{{ status.color|fgcolor }}">
+            <span id="nbp-column-title-{{ status.pk }}">{{ status.name }}</span>
+          </span>
+          {% if column.is_closed %}<i class="mdi mdi-check-circle-outline text-success" title="{% trans 'Completed or cancelled' %}" aria-hidden="true"></i>{% endif %}
+          <span class="badge text-bg-secondary nbp-column-count" data-count="{{ column.count }}" aria-label="{% blocktrans count counter=column.count %}{{ counter }} task{% plural %}{{ counter }} tasks{% endblocktrans %}">{{ column.count }}</span>
+          {% if can_add %}
+            <button type="button" class="btn btn-sm btn-ghost-secondary ms-auto px-1 nbp-quick-add-open" data-status="{{ status.pk }}"
+                    aria-label="{% blocktrans with name=status.name %}Add a task to {{ name }}{% endblocktrans %}" title="{% trans 'Add task' %}">
+              <i class="mdi mdi-plus" aria-hidden="true"></i>
+            </button>
+          {% endif %}
+        </header>
+        <div class="nbp-column-cards" data-status="{{ status.pk }}" aria-label="{% blocktrans with name=status.name %}Tasks in {{ name }}{% endblocktrans %}">
+          {% include "netbox_planning/inc/kanban_cards.html" with cards=column.cards %}
+        </div>
+        <p class="nbp-column-empty text-secondary small text-center my-2"{% if column.cards %} hidden{% endif %}>{% trans "Nothing here yet." %}</p>
+        {% if column.has_more %}
+          <a class="btn btn-sm btn-outline-secondary w-100 nbp-show-more" data-testid="kanban-show-more"
+             data-url="{% url 'plugins:netbox_planning:board_column' pk=object.pk status_pk=status.pk %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}offset={{ column.next_offset }}"
+             href="{% url 'plugins:netbox_planning:task_list' %}?board_id={{ object.pk }}&amp;status_id={{ status.pk }}">
+            {% blocktrans with n=column.count shown=column.next_offset %}Show more ({{ shown }} of {{ n }} shown){% endblocktrans %}
+          </a>
+        {% endif %}
+        {% if can_add %}
+          <form method="post" action="{% url 'plugins:netbox_planning:board_quick_add' pk=object.pk %}" class="nbp-quick-add mt-2" data-status="{{ status.pk }}">
+            {% csrf_token %}
+            <input type="hidden" name="status" value="{{ status.pk }}">
+            <input type="hidden" name="return_url" value="{{ return_url }}">
+            <label class="visually-hidden" for="nbp-quick-add-{{ status.pk }}">{% blocktrans with name=status.name %}New task in {{ name }}{% endblocktrans %}</label>
+            <input type="text" name="title" maxlength="255" class="form-control form-control-sm" id="nbp-quick-add-{{ status.pk }}"
+                   placeholder="{% trans 'Task title — Enter to add' %}" autocomplete="off">
+            <div class="invalid-feedback nbp-quick-add-error" role="alert"></div>
+          </form>
+        {% endif %}
+      </section>
+      {% endwith %}
+    {% endfor %}
+
+    {% if can_add_column %}
+      <section class="nbp-column nbp-add-column" aria-labelledby="nbp-add-column-title">
+        <form method="post" action="{% url 'plugins:netbox_planning:board_add_column' pk=object.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="return_url" value="{{ return_url }}">
+          <label class="form-label" id="nbp-add-column-title" for="nbp-add-column-name">{% trans "Add column" %}</label>
+          <div class="input-group input-group-sm">
+            <input type="text" name="name" maxlength="64" class="form-control" id="nbp-add-column-name" required>
+            <button type="submit" class="btn btn-outline-primary">{% trans "Add" %}</button>
+          </div>
+          <a href="{{ statuses_url }}" class="small d-inline-block mt-2">{% trans "Manage columns" %}</a>
+        </form>
+      </section>
+    {% endif %}
+  </div>
+
+  <div class="nbp-toasts" id="nbp-board-messages" role="status" aria-live="polite" aria-atomic="true"></div>
+</div>
+{% include "netbox_planning/inc/task_drawer_shell.html" %}
+{{ config|json_script:"nbp-board-config" }}
+{% endblock content %}
+
+{% block javascript %}
+  {{ block.super }}
+  <script src="{% static 'netbox_planning/vendor/sortablejs/Sortable.min.js' %}"></script>
+  <script src="{% static 'netbox_planning/js/drawer.js' %}"></script>
+  <script src="{% static 'netbox_planning/js/board.js' %}"></script>
+{% endblock javascript %}

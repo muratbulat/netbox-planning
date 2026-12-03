@@ -1,0 +1,255 @@
+{% load i18n %}
+{# Content of the task drawer (kanban_views.render_drawer). Each editable property is its own small form posting to #}
+{# tasks/<pk>/field/<group>/ (TaskFieldView), with the task's ETag; read-only users see plain values only. #}
+<div class="nbp-drawer-inner" data-pk="{{ task.pk }}" data-etag="{{ etag }}" data-status="{{ task.status_id }}" data-can-change="{{ can_change|yesno:'true,false' }}">
+  <div class="nbp-drawer-top d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+    <span class="text-secondary small text-truncate"><i class="mdi mdi-view-column-outline" aria-hidden="true"></i> {{ task.board }}</span>
+    <a href="{{ full_page_url }}" class="btn btn-sm btn-outline-primary ms-auto" data-testid="drawer-full-page">
+      <i class="mdi mdi-open-in-new" aria-hidden="true"></i> {% trans "Open full page" %}
+    </a>
+    <button type="button" class="btn-close" data-nbp-drawer-close aria-label="{% trans 'Close' %}"></button>
+  </div>
+
+  <div class="p-3">
+    {% if message %}<div class="alert alert-{{ message_level }} py-2" role="alert">{{ message }}</div>{% endif %}
+
+    {% with form=rows.title %}
+    {% if editable.title %}
+      <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='title' %}" class="nbp-field-form mb-3" data-group="title">
+        {% csrf_token %}{{ form.etag }}
+        <label class="visually-hidden" for="nbp-drawer-title-input">{% trans "Title" %}</label>
+        <h2 class="h3 mb-0" id="nbp-drawer-title" tabindex="-1">
+          <input type="text" name="title" id="nbp-drawer-title-input" maxlength="255" required
+                 class="form-control form-control-lg nbp-title-input{% if form.title.errors %} is-invalid{% endif %}"
+                 value="{{ form.title.value|default:'' }}" data-initial="{{ task.title }}" data-testid="drawer-title">
+        </h2>
+        {% for error in form.title.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        <div class="form-text">{% trans "Enter saves, Escape reverts." %}</div>
+      </form>
+    {% else %}
+      <h2 class="h3 mb-3" id="nbp-drawer-title" tabindex="-1" data-testid="drawer-title">{{ task.title }}</h2>
+    {% endif %}
+    {% endwith %}
+
+    <table class="table table-sm nbp-drawer-props mb-3" aria-label="{% trans 'Properties' %}">
+      <tbody>
+        {# Status #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-status">{% trans "Status" %}</label></th>
+          <td>
+            {% if editable.status %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='status' %}" class="nbp-field-form" data-group="status" data-autosave>
+                {% csrf_token %}{{ rows.status.etag }}{{ rows.status.status }}
+                {% for error in rows.status.status.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </form>
+            {% else %}
+              <span class="badge" style="background-color: #{{ task.status.color }}; color: #{{ task.status.color|fgcolor }}">{{ task.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {# Priority #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-priority">{% trans "Priority" %}</label></th>
+          <td>
+            {% if editable.priority %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='priority' %}" class="nbp-field-form" data-group="priority" data-autosave>
+                {% csrf_token %}{{ rows.priority.etag }}{{ rows.priority.priority }}
+                {% for error in rows.priority.priority.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </form>
+            {% else %}
+              {% if card.priority_icon %}<span class="badge text-bg-{{ task.get_priority_color }}"><i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}</span>{% else %}{{ task.get_priority_display }}{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {# Assignees #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-assignees">{% trans "Assignees" %}</label></th>
+          <td>
+            {% if editable.assignees %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='assignees' %}" class="nbp-field-form" data-group="assignees">
+                {% csrf_token %}{{ rows.assignees.etag }}{{ rows.assignees.assignees }}
+                {% for error in rows.assignees.assignees.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                <button type="submit" class="btn btn-sm btn-outline-primary mt-1">{% trans "Save assignees" %}</button>
+              </form>
+            {% else %}
+              {% for person in people %}<span class="badge bg-secondary-lt text-secondary-emphasis me-1">{{ person.get_full_name|default:person.username }}</span>{% empty %}
+                {% if assigned_to_me %}{% trans "Assigned to you" %}{% else %}<span class="text-secondary">—</span>{% endif %}
+              {% endfor %}
+            {% endif %}
+          </td>
+        </tr>
+        {# Team #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-team">{% trans "Team" %}</label></th>
+          <td>
+            {% if editable.team %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='team' %}" class="nbp-field-form" data-group="team" data-autosave>
+                {% csrf_token %}{{ rows.team.etag }}{{ rows.team.team }}
+                {% for error in rows.team.team.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </form>
+            {% else %}
+              {{ team|default:"—" }}
+            {% endif %}
+          </td>
+        </tr>
+        {# Milestone #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-milestone">{% trans "Milestone" %}</label></th>
+          <td>
+            {% if editable.milestone and milestones_visible %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='milestone' %}" class="nbp-field-form" data-group="milestone" data-autosave>
+                {% csrf_token %}{{ rows.milestone.etag }}{{ rows.milestone.milestone }}
+                {% for error in rows.milestone.milestone.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </form>
+            {% elif milestone %}
+              <a href="{{ milestone.get_absolute_url }}"><i class="mdi mdi-flag" style="color: #{{ milestone.color }}" aria-hidden="true"></i> {{ milestone }}</a>
+            {% else %}<span class="text-secondary">—</span>{% endif %}
+          </td>
+        </tr>
+        {# Start and due: a date and an optional time; clearing the date clears its time #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-start_date">{% trans "Start" %}</label></th>
+          <td>
+            {% if editable.start %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='start' %}" class="nbp-field-form d-flex flex-wrap gap-1" data-group="start" data-autosave>
+                {% csrf_token %}{{ rows.start.etag }}
+                {{ rows.start.start_date }}
+                <label class="visually-hidden" for="nbp-drawer-start_time">{% trans "Time (optional)" %}</label>
+                {{ rows.start.start_time }}
+                {% for error in rows.start.non_field_errors %}<div class="invalid-feedback d-block w-100">{{ error }}</div>{% endfor %}
+                {% for error in rows.start.start_date.errors %}<div class="invalid-feedback d-block w-100">{{ error }}</div>{% endfor %}
+                {% for error in rows.start.start_time.errors %}<div class="invalid-feedback d-block w-100">{{ error }}</div>{% endfor %}
+              </form>
+            {% else %}
+              {{ task.start_date|date:"Y-m-d"|default:"—" }}{% if task.start_time %} {{ task.start_time|time:"H:i" }}{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row"><label for="nbp-drawer-due_date">{% trans "Due" %}</label></th>
+          <td>
+            {% if editable.due %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='due' %}" class="nbp-field-form d-flex flex-wrap gap-1" data-group="due" data-autosave>
+                {% csrf_token %}{{ rows.due.etag }}
+                {{ rows.due.due_date }}
+                <label class="visually-hidden" for="nbp-drawer-due_time">{% trans "Time (optional)" %}</label>
+                {{ rows.due.due_time }}
+                {% for error in rows.due.non_field_errors %}<div class="invalid-feedback d-block w-100">{{ error }}</div>{% endfor %}
+                {% for error in rows.due.due_date.errors %}<div class="invalid-feedback d-block w-100">{{ error }}</div>{% endfor %}
+                {% for error in rows.due.due_time.errors %}<div class="invalid-feedback d-block w-100">{{ error }}</div>{% endfor %}
+              </form>
+            {% else %}
+              {{ task.due_date|date:"Y-m-d"|default:"—" }}{% if task.due_time %} {{ task.due_time|time:"H:i" }}{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {# Schedule (read-only) #}
+        <tr>
+          <th scope="row">{% trans "Schedule" %}</th>
+          <td>{% if card.schedule %}<span class="nbp-schedule nbp-tone-{{ card.schedule.tone }}">{{ card.schedule.text }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+        </tr>
+        {# Maintenance window #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-maintenance_window">{% trans "Maintenance window" %}</label></th>
+          <td>
+            {% if editable.maintenance_window and windows_visible %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='maintenance_window' %}" class="nbp-field-form" data-group="maintenance_window" data-autosave>
+                {% csrf_token %}{{ rows.maintenance_window.etag }}{{ rows.maintenance_window.maintenance_window }}
+                {% for error in rows.maintenance_window.maintenance_window.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </form>
+            {% endif %}
+            {% if maintenance_window %}
+              <a href="{{ maintenance_window.get_absolute_url }}" class="small"><i class="mdi mdi-wrench" aria-hidden="true"></i> {{ maintenance_window }}</a>
+            {% elif not editable.maintenance_window or not windows_visible %}<span class="text-secondary">—</span>{% endif %}
+          </td>
+        </tr>
+        {# Tags #}
+        <tr>
+          <th scope="row"><label for="nbp-drawer-tags">{% trans "Tags" %}</label></th>
+          <td>
+            {% if editable.tags %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='tags' %}" class="nbp-field-form" data-group="tags">
+                {% csrf_token %}{{ rows.tags.etag }}{{ rows.tags.tags }}
+                {% for error in rows.tags.tags.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                <button type="submit" class="btn btn-sm btn-outline-primary mt-1">{% trans "Save tags" %}</button>
+              </form>
+            {% else %}
+              {% for t in task.tags.all %}{% tag t %}{% empty %}<span class="text-secondary">—</span>{% endfor %}
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    {# Description #}
+    <section class="mb-3" aria-labelledby="nbp-drawer-description-heading">
+      <div class="d-flex align-items-center mb-1">
+        <h3 class="h5 mb-0" id="nbp-drawer-description-heading">{% trans "Description" %}</h3>
+        {% if editable.description %}
+          <button type="button" class="btn btn-sm btn-ghost-primary ms-auto nbp-description-edit" aria-controls="nbp-drawer-description-form"
+                  {% if rows.description.errors %}hidden{% endif %}>
+            <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit" %}
+          </button>
+        {% endif %}
+      </div>
+      <div class="nbp-description-view"{% if rows.description.errors %} hidden{% endif %}>
+        {% if task.description %}{{ task.description|markdown }}{% else %}<p class="text-secondary mb-0">{% trans "No description." %}</p>{% endif %}
+      </div>
+      {% if editable.description %}
+        <form method="post" action="{% url 'plugins:netbox_planning:task_field' pk=task.pk group='description' %}" class="nbp-field-form" data-group="description"
+              id="nbp-drawer-description-form"{% if not rows.description.errors %} hidden{% endif %}>
+          {% csrf_token %}{{ rows.description.etag }}
+          <label class="visually-hidden" for="nbp-drawer-description">{% trans "Description" %}</label>
+          <textarea name="description" id="nbp-drawer-description" rows="6" class="form-control nbp-description-input"
+                    placeholder="{% trans 'What needs to happen? Markdown works.' %}" data-initial="{{ task.description }}">{{ rows.description.description.value|default:'' }}</textarea>
+          {% for error in rows.description.description.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          <div class="d-flex gap-2 mt-1">
+            <button type="submit" class="btn btn-sm btn-primary">{% trans "Save description" %}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary nbp-description-cancel">{% trans "Cancel" %}</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+
+    {# Linked objects #}
+    <section class="mb-3" aria-labelledby="nbp-drawer-links-heading">
+      <div class="d-flex align-items-center mb-1">
+        <h3 class="h5 mb-0" id="nbp-drawer-links-heading">{% trans "Linked objects" %}</h3>
+        {% if link_url %}<a href="{{ link_url }}" class="btn btn-sm btn-ghost-primary ms-auto"><i class="mdi mdi-link-variant" aria-hidden="true"></i> {% trans "Link objects" %}</a>{% endif %}
+      </div>
+      {% for content_type, items in link_groups %}
+        <h4 class="h6 text-secondary mt-2 mb-1">{{ content_type.model_class|meta:"verbose_name_plural"|bettertitle }}</h4>
+        <ul class="list-unstyled mb-0">
+          {% for link in items %}
+            <li class="d-flex align-items-center gap-2">
+              <a href="{{ link.object.get_absolute_url }}">{{ link.object }}</a>
+              {% if link.note %}<span class="text-secondary small">{{ link.note }}</span>{% endif %}
+              {% if can_delete_links and can_change %}
+                <a href="{% url 'plugins:netbox_planning:taskobject_delete' pk=link.pk %}?return_url={{ return_to|urlencode }}" class="ms-auto text-danger small"
+                   aria-label="{% blocktrans with name=link.object %}Remove the link to {{ name }}{% endblocktrans %}"><i class="mdi mdi-link-variant-off" aria-hidden="true"></i></a>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% empty %}
+        <p class="text-secondary mb-0">{% trans "No linked objects." %}</p>
+      {% endfor %}
+    </section>
+
+    {# References #}
+    <section class="mb-3" aria-labelledby="nbp-drawer-references-heading">
+      <div class="d-flex align-items-center mb-1">
+        <h3 class="h5 mb-0" id="nbp-drawer-references-heading">{% trans "References" %}</h3>
+        {% if reference_url %}<a href="{{ reference_url }}" class="btn btn-sm btn-ghost-primary ms-auto"><i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Add reference" %}</a>{% endif %}
+      </div>
+      <ul class="list-unstyled mb-0">
+        {% for ref in references %}
+          <li><span class="badge text-bg-secondary me-1">{{ ref.get_scheme_display }}</span>
+            {% if ref.link %}<a href="{{ ref.link }}" rel="noopener noreferrer" target="_blank">{{ ref.identifier }}</a>{% else %}{{ ref.identifier }}{% endif %}</li>
+        {% empty %}
+          <li class="text-secondary">{% trans "No references." %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
