@@ -44,8 +44,10 @@ Use **Open full page** for journal comments, links and history.
 
 ## Filters
 
-Filter by assignee, unassigned, team, priority, milestone, tag and search
-text, then apply. The page reloads and the filters stay in the address, so
+Filter by search text, state (all, open, completed), assigned to me,
+unassigned, assignee, team, priority, status (column), milestone and tag,
+then apply. The assignee filter needs permission to view users and the team
+filter permission to view groups; without it the filter is not offered. The page reloads and the filters stay in the address, so
 the view can be bookmarked and shared. The choices offered are limited to
 what you may see.
 
@@ -58,8 +60,8 @@ loads the next batch. Administrators set it in `PLUGINS_CONFIG`
 ## Calendar and task page
 
 - The task page has an **Open on board** link.
-- On the calendar, clicking a task opens the same drawer (Ctrl/Cmd or
-  middle click opens the task page). When exactly one board is visible, a
+- On the calendar, clicking a task opens the same drawer (Ctrl, Cmd, Shift
+  or any non-left mouse button opens the task page). When exactly one board is visible, a
   **Board** button leads to its Kanban tab, keeping the assignee, team and
   status filters you may use.
 
