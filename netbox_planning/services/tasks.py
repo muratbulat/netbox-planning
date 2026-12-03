@@ -17,20 +17,34 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connections, router, transaction
 from django.db.models import Case, Max, Q, Value, When
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from netbox.api.viewsets import ETagMixin
 
 from ..choices import TaskStatusGroupChoices
 from ..constants import WEIGHT_STEP
 from ..models import Board, Task, TaskStatus
 
-__all__ = ("TaskConflict", "default_status", "etag", "lock_source_key", "move", "quick_add")
+NOT_ALLOWED_TO_CHANGE = gettext_noop("You don't have permission to make this change.")
 
-# Translated where raised (gettext at call time).
-NOT_ALLOWED_TO_MOVE = "You don't have permission to move this task."
-NOT_ALLOWED_TO_ADD = "You don't have permission to add tasks to this board."
-OTHER_BOARD = "Status belongs to a different board."
-MOVED_MEANWHILE = "The task was changed by someone else in the meantime. Reload and try again."
-NEIGHBOUR_MOVED = "The board changed in the meantime: the task next to the drop position is no longer there."
+__all__ = (
+    "TaskConflict",
+    "default_status",
+    "etag",
+    "lock_source_key",
+    "move",
+    "neighbour",
+    "quick_add",
+    "update_fields",
+)
+
+# Marked for extraction here, translated where raised (gettext at call time).
+NOT_ALLOWED_TO_MOVE = gettext_noop("You don't have permission to move this task.")
+NOT_ALLOWED_TO_ADD = gettext_noop("You don't have permission to add tasks to this board.")
+OTHER_BOARD = gettext_noop("Status belongs to a different board.")
+MOVED_MEANWHILE = gettext_noop("The task was changed by someone else in the meantime. Reload and try again.")
+NEIGHBOUR_MOVED = gettext_noop(
+    "The board changed in the meantime: the task next to the drop position is no longer there."
+)
 
 
 class TaskConflict(Exception):
@@ -122,6 +136,16 @@ def _neighbours(column, anchor, below):
     return anchor.weight, (upper.weight if upper else None)
 
 
+def neighbour(user, task, direction):
+    """The visible task directly above (``direction="up"``) or below (``"down"``) ``task`` in its column, or None."""
+    column = Task.objects.restrict(user, "view").filter(status_id=task.status_id).exclude(pk=task.pk)
+    if direction == "up":
+        before = Q(weight__lt=task.weight) | Q(weight=task.weight, pk__lt=task.pk)
+        return column.filter(before).order_by("-weight", "-pk").first()
+    after = Q(weight__gt=task.weight) | Q(weight=task.weight, pk__gt=task.pk)
+    return column.filter(after).order_by("weight", "pk").first()
+
+
 def move(user, task, status, *, before=None, after=None, expected_etag=None):
     """
     Move ``task`` to the column ``status`` (on the same board) and place it directly after the task ``after``, or
@@ -140,14 +164,27 @@ def move(user, task, status, *, before=None, after=None, expected_etag=None):
     task_id = task.pk if isinstance(task, Task) else int(task)
     status_id = status.pk if isinstance(status, TaskStatus) else int(status)
     with transaction.atomic(using=router.db_for_write(Task)):
-        # Lock order: the target column first, then the task. Two moves into one column queue on the column; a
-        # renumbering never waits for a task locked by a move into another column.
-        target = TaskStatus.objects.restrict(user, "view").select_for_update(of=("self",)).filter(pk=status_id).first()
+        # Lock order: the source and the target column (both, in primary-key order, FOR NO KEY UPDATE so that a
+        # concurrent save of a task that merely points at the column is not blocked by its foreign-key share
+        # lock), then the task. Two moves between the same columns queue on the columns, whatever their
+        # direction, so renumbering can never wait for rows another move holds.
+        source_id = Task.objects.filter(pk=task_id).values_list("status_id", flat=True).first()
+        if source_id is None:
+            raise Task.DoesNotExist()
+        list(
+            TaskStatus.objects.select_for_update(of=("self",), no_key=True)
+            .filter(pk__in={source_id, status_id})
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        target = TaskStatus.objects.restrict(user, "view").filter(pk=status_id).first()
         if target is None:
             raise ValidationError({"status": _("Select a valid status.")})
         locked = Task.objects.restrict(user, "view").select_for_update(of=("self",)).filter(pk=task_id).first()
         if locked is None:
             raise Task.DoesNotExist()
+        if locked.status_id != source_id:  # moved by someone else between reading the column and locking the task
+            raise TaskConflict(_(MOVED_MEANWHILE), etag(locked), stale=True)
         if not _can(user, "change", task_id):
             raise PermissionDenied(_(NOT_ALLOWED_TO_MOVE))
         expected = [expected_etag] if isinstance(expected_etag, str) else list(expected_etag or [])
@@ -231,3 +268,33 @@ def quick_add(user, board, status, title):
         if not Task.objects.restrict(user, "add").filter(pk=task.pk).exists():
             raise PermissionDenied(_(NOT_ALLOWED_TO_ADD))
     return task
+
+
+def update_fields(user, task, build_form, *, expected_etag=None):
+    """
+    Save one group of a task's fields from a drawer form (the one place that does it). ``build_form(instance)``
+    returns the bound form for the locked instance. The task is locked, checked against ``expected_etag`` and
+    snapshotted *before* the form touches it (a ModelForm writes the new values into its instance while
+    validating), so the change log gets the true pre-change state. Returns ``(task, form)``: when the form is not
+    valid nothing was written and ``form.errors`` says why. Raises Task.DoesNotExist, PermissionDenied (also when
+    the saved task is no longer one the caller may change) and TaskConflict.
+    """
+    if not _active(user):
+        raise PermissionDenied(_(NOT_ALLOWED_TO_CHANGE))
+    task_id = task.pk if isinstance(task, Task) else int(task)
+    with transaction.atomic(using=router.db_for_write(Task)):
+        locked = Task.objects.restrict(user, "view").select_for_update(of=("self",)).filter(pk=task_id).first()
+        if locked is None:
+            raise Task.DoesNotExist()
+        if not _can(user, "change", task_id):
+            raise PermissionDenied(_(NOT_ALLOWED_TO_CHANGE))
+        if expected_etag and expected_etag != etag(locked):
+            raise TaskConflict(_(MOVED_MEANWHILE), etag(locked), stale=True)
+        locked.snapshot()
+        form = build_form(locked)
+        if not form.is_valid():
+            return locked, form
+        locked = form.save()
+        if not _can(user, "change", task_id):
+            raise PermissionDenied(_(NOT_ALLOWED_TO_CHANGE))
+    return locked, form
