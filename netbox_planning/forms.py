@@ -1,6 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from netbox.forms import (
     NetBoxModelBulkEditForm,
     NetBoxModelFilterSetForm,
@@ -141,7 +142,7 @@ class TaskStatusBulkEditForm(NetBoxModelBulkEditForm):
         label=_("Semantic group"), choices=add_blank_choice(TaskStatusGroupChoices), required=False
     )
     color = ColorField(label=_("Color"), required=False)
-    weight = forms.IntegerField(label=_("Weight"), min_value=0, required=False)
+    weight = forms.IntegerField(label=pgettext_lazy("netbox_planning", "Weight"), min_value=0, required=False)
     description = forms.CharField(label=_("Description"), max_length=200, required=False)
 
     model = TaskStatus
@@ -190,7 +191,7 @@ class MilestoneImportForm(ModelDefaultsMixin, NetBoxModelImportForm):
 class MilestoneBulkEditForm(NetBoxModelBulkEditForm):
     due_date = forms.DateField(label=_("Due date"), required=False, widget=DatePicker())
     color = ColorField(label=_("Color"), required=False)
-    weight = forms.IntegerField(label=_("Weight"), min_value=0, required=False)
+    weight = forms.IntegerField(label=pgettext_lazy("netbox_planning", "Weight"), min_value=0, required=False)
     description = forms.CharField(label=_("Description"), max_length=200, required=False)
 
     model = Milestone
@@ -226,7 +227,7 @@ class TaskForm(NetBoxModelForm):
         FieldSet("board", "title", "status", "priority", "milestone", "tags", name=_("Task")),
         # Fields outside a FieldSet are not rendered by NetBox (M1 browser verification, D1).
         FieldSet("description", name=_("Description")),
-        FieldSet("assignees", "team", name=_("Assignment")),
+        FieldSet("assignees", "team", name=pgettext_lazy("netbox_planning", "Assignment")),
         FieldSet("start_date", "start_time", "due_date", "due_time", name=_("Schedule")),
     )
 
@@ -326,7 +327,7 @@ class TaskBulkEditForm(NetBoxModelBulkEditForm):
     model = Task
     fieldsets = (
         FieldSet("board", "status", "priority", "milestone", name=_("Task")),
-        FieldSet("team", "add_assignees", "remove_assignees", name=_("Assignment")),
+        FieldSet("team", "add_assignees", "remove_assignees", name=pgettext_lazy("netbox_planning", "Assignment")),
         FieldSet("start_date", "due_date", name=_("Schedule")),
     )
     nullable_fields = ("milestone", "team", "start_date", "due_date")
@@ -337,7 +338,7 @@ class TaskFilterForm(NetBoxModelFilterSetForm):
     fieldsets = (
         FieldSet("q", "filter_id", "tag"),
         FieldSet("board_id", "status_id", "status_group", "is_open", "priority", "milestone_id", name=_("Task")),
-        FieldSet("assignee_id", "unassigned", "team_id", name=_("Assignment")),
+        FieldSet("assignee_id", "unassigned", "team_id", name=pgettext_lazy("netbox_planning", "Assignment")),
         FieldSet("due_after", "due_before", "has_due_date", name=_("Schedule")),
         FieldSet("tenant_id", "source", name=_("Other")),
     )

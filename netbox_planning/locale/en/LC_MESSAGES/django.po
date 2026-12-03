@@ -1,0 +1,496 @@
+# English translations for netbox-planning.
+# This file is distributed under the same license as the netbox-planning package.
+# English is the source language: an empty msgstr falls back to the msgid.
+msgid ""
+msgstr ""
+"Project-Id-Version: netbox-planning\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 00:01+0000\n"
+"PO-Revision-Date: 2026-12-03 00:00+0000\n"
+"Last-Translator: netbox-planning maintainers\n"
+"Language-Team: English\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Planning"
+msgstr ""
+
+msgid ""
+"Planning boards, tasks, milestones, maintenance windows, planned changes and "
+"a calendar"
+msgstr ""
+
+#, python-brace-format
+msgid "Related object not found using the provided attributes: {id}"
+msgstr ""
+
+msgid "You can't link an object you can't view."
+msgstr ""
+
+msgid "Backlog"
+msgstr ""
+
+msgid "Unstarted"
+msgstr ""
+
+msgid "Started"
+msgstr ""
+
+msgid "Completed"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+msgid "None"
+msgstr ""
+
+msgid "Low"
+msgstr ""
+
+msgid "Medium"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
+msgid "Urgent"
+msgstr ""
+
+msgid "Vendor advisory"
+msgstr ""
+
+msgid "Ticket"
+msgstr ""
+
+msgid "Other"
+msgstr ""
+
+msgid "Board (ID)"
+msgstr ""
+
+msgid "Board (slug)"
+msgstr ""
+
+msgid "Tenant (ID)"
+msgstr ""
+
+msgid "Tenant (slug)"
+msgstr ""
+
+msgid "Default status (no board)"
+msgstr ""
+
+msgid "Status (ID)"
+msgstr ""
+
+msgid "Status group"
+msgstr ""
+
+msgid "Open"
+msgstr ""
+
+msgid "Milestone (ID)"
+msgstr ""
+
+msgid "Assignee (ID)"
+msgstr ""
+
+msgid "Assignee (username)"
+msgstr ""
+
+msgid "Unassigned"
+msgstr ""
+
+msgid "Team (ID)"
+msgstr ""
+
+msgid "Due on or before"
+msgstr ""
+
+msgid "Due on or after"
+msgstr ""
+
+msgid "Has due date"
+msgstr ""
+
+msgid "Source"
+msgstr ""
+
+msgid "Task (ID)"
+msgstr ""
+
+msgid "Object type (ID)"
+msgstr ""
+
+msgid "Tenant"
+msgstr ""
+
+msgid "Board"
+msgstr ""
+
+msgid "Tenancy"
+msgstr ""
+
+msgid "Leave empty to create a default status that is copied to new boards."
+msgstr ""
+
+msgid "Color"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Board slug; leave empty for a default status"
+msgstr ""
+
+msgid "Semantic group"
+msgstr ""
+
+msgctxt "netbox_planning"
+msgid "Weight"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+msgid "Default status"
+msgstr ""
+
+msgid "Milestone"
+msgstr ""
+
+msgid "Due date"
+msgstr ""
+
+msgid "Assignees"
+msgstr ""
+
+msgid "Team"
+msgstr ""
+
+msgid "Task"
+msgstr ""
+
+msgctxt "netbox_planning"
+msgid "Assignment"
+msgstr ""
+
+msgid "Schedule"
+msgstr ""
+
+msgid "Status name on the board"
+msgstr ""
+
+msgid "Priority"
+msgstr ""
+
+msgid "Comma-separated usernames"
+msgstr ""
+
+msgid "Add assignees"
+msgstr ""
+
+msgid "Remove assignees"
+msgstr ""
+
+msgid "Start date"
+msgstr ""
+
+msgid "Assignee"
+msgstr ""
+
+msgid "Object"
+msgstr ""
+
+msgid "Linked object"
+msgstr ""
+
+msgid "You need permission to change this task to link objects to it."
+msgstr ""
+
+msgid "Link"
+msgstr ""
+
+msgid "Object type"
+msgstr ""
+
+msgid "Reference"
+msgstr ""
+
+msgid "Scheme"
+msgstr ""
+
+msgid "name"
+msgstr ""
+
+msgid "slug"
+msgstr ""
+
+msgid "tenant"
+msgstr ""
+
+msgid "board"
+msgstr ""
+
+msgid "boards"
+msgstr ""
+
+msgid "Leave empty to create a default column that is copied to new boards."
+msgstr ""
+
+msgid "semantic group"
+msgstr ""
+
+msgid "Completed and cancelled columns count as closed."
+msgstr ""
+
+msgid "color"
+msgstr ""
+
+msgid "weight"
+msgstr ""
+
+msgid "Lower weights order columns left to right."
+msgstr ""
+
+msgid "description"
+msgstr ""
+
+msgid "task status"
+msgstr ""
+
+msgid "task statuses"
+msgstr ""
+
+msgid "This board already has a status with this name."
+msgstr ""
+
+msgid "A default status with this name already exists."
+msgstr ""
+
+msgid "A status with tasks cannot move to another board."
+msgstr ""
+
+msgid "due date"
+msgstr ""
+
+msgid "milestone"
+msgstr ""
+
+msgid "milestones"
+msgstr ""
+
+msgid "This board already has a milestone with this name."
+msgstr ""
+
+msgid "task"
+msgstr ""
+
+msgid "object type"
+msgstr ""
+
+msgid "object ID"
+msgstr ""
+
+msgid "note"
+msgstr ""
+
+msgid "linked object"
+msgstr ""
+
+msgid "linked objects"
+msgstr ""
+
+msgid "This object is already linked to the task."
+msgstr ""
+
+msgid "Objects of this type cannot be linked to tasks."
+msgstr ""
+
+msgid "Links cannot be retargeted; delete and re-add."
+msgstr ""
+
+msgid "scheme"
+msgstr ""
+
+msgctxt "netbox_planning"
+msgid "identifier"
+msgstr ""
+
+msgid "link"
+msgstr ""
+
+msgid "reference"
+msgstr ""
+
+msgid "references"
+msgstr ""
+
+msgid "The task already has this reference."
+msgstr ""
+
+msgid "status"
+msgstr ""
+
+msgid "title"
+msgstr ""
+
+msgid "What needs to happen? Markdown works."
+msgstr ""
+
+msgid "priority"
+msgstr ""
+
+msgid "assignees"
+msgstr ""
+
+msgid "team"
+msgstr ""
+
+msgid ""
+"Queue the task on a team; members see it as their work until someone is "
+"assigned."
+msgstr ""
+
+msgid "start date"
+msgstr ""
+
+msgid "start time"
+msgstr ""
+
+msgid "due time"
+msgstr ""
+
+msgid "Order within the status column; 0 places the task last."
+msgstr ""
+
+msgid "created by"
+msgstr ""
+
+msgid "closed"
+msgstr ""
+
+msgid "source"
+msgstr ""
+
+msgid "Integration namespace that owns this task, e.g. a plugin name."
+msgstr ""
+
+msgid "external ID"
+msgstr ""
+
+msgid "Identifier within the source."
+msgstr ""
+
+msgid "tasks"
+msgstr ""
+
+msgid "A task with this source and external ID already exists."
+msgstr ""
+
+msgid "Status belongs to a different board."
+msgstr ""
+
+msgid "Milestone belongs to a different board."
+msgstr ""
+
+msgid "Due date is before the start date."
+msgstr ""
+
+msgid "A time needs its date."
+msgstr ""
+
+msgid "Source and external ID are set together."
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+msgid "Work"
+msgstr ""
+
+msgid "Tasks"
+msgstr ""
+
+msgid "Boards"
+msgstr ""
+
+msgid "Milestones"
+msgstr ""
+
+msgid "Configuration"
+msgstr ""
+
+msgid "Statuses"
+msgstr ""
+
+msgid "Linked Objects"
+msgstr ""
+
+msgid "References"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Open tasks"
+msgstr ""
+
+msgid "Default (template)"
+msgstr ""
+
+msgid "Title"
+msgstr ""
+
+msgctxt "netbox_planning"
+msgid "Start"
+msgstr ""
+
+msgid "Due"
+msgstr ""
+
+msgid "Due time"
+msgstr ""
+
+msgid "Created by"
+msgstr ""
+
+msgid "Closed"
+msgstr ""
+
+msgid "Identifier"
+msgstr ""
+
+msgid "Start time"
+msgstr ""
+
+msgid "External ID"
+msgstr ""
+
+msgid "Add task"
+msgstr ""
+
+msgid "Add status"
+msgstr ""
+
+msgid "Add milestone"
+msgstr ""
+
+msgid "Integration"
+msgstr ""
+
+msgid "Linked objects"
+msgstr ""
+
+msgid "Link object"
+msgstr ""
+
+msgid "Add reference"
+msgstr ""

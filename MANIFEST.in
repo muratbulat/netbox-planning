@@ -3,3 +3,4 @@ recursive-include netbox_planning/templates *.html
 recursive-include netbox_planning/static *
 recursive-include tests *.py
 include netbox_planning/tests/query_counts.json
+recursive-include netbox_planning/locale *.po *.mo

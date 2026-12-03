@@ -4,6 +4,7 @@ import django_tables2 as tables
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from netbox.tables import NetBoxTable, PrimaryModelTable, columns
 
 from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
@@ -141,7 +142,7 @@ class TaskTable(NetBoxTable):
     milestone = tables.Column(verbose_name=_("Milestone"), linkify=True)
     assignees = columns.ManyToManyColumn(verbose_name=_("Assignees"))
     team = tables.Column(verbose_name=_("Team"))
-    start_date = columns.DateColumn(verbose_name=_("Start"))
+    start_date = columns.DateColumn(verbose_name=pgettext_lazy("netbox_planning", "Start"))
     due_date = columns.DateColumn(verbose_name=_("Due"))
     due_time = tables.Column(verbose_name=_("Due time"))
     created_by = tables.Column(verbose_name=_("Created by"))

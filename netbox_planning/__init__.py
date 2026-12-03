@@ -1,5 +1,6 @@
 """NetBox Planning: planning boards, tasks, maintenance windows, planned changes and a calendar for NetBox."""
 
+from django.utils.translation import gettext_lazy as _
 from netbox.plugins import PluginConfig
 
 __version__ = "0.0.1"
@@ -7,8 +8,8 @@ __version__ = "0.0.1"
 
 class NetBoxPlanningConfig(PluginConfig):
     name = "netbox_planning"
-    verbose_name = "Planning"
-    description = "Planning boards, tasks, milestones, maintenance windows, planned changes and a calendar"
+    verbose_name = _("Planning")
+    description = _("Planning boards, tasks, milestones, maintenance windows, planned changes and a calendar")
     version = __version__
     author = "Murat Bulat"
     base_url = "planning"

@@ -1,3 +1,4 @@
+from django.utils.translation import gettext as _
 from netbox.api.viewsets import NetBoxModelViewSet
 from rest_framework.routers import APIRootView
 
@@ -8,7 +9,7 @@ from . import serializers
 
 class NetBoxPlanningRootView(APIRootView):
     def get_view_name(self):
-        return "Planning"
+        return _("Planning")
 
 
 class BoardViewSet(NetBoxModelViewSet):

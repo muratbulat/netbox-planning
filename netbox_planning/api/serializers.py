@@ -1,6 +1,7 @@
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from netbox.api.fields import ChoiceField, ContentTypeField, SerializedPKRelatedField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import (
@@ -28,8 +29,9 @@ __all__ = (
     "TaskStatusSerializer",
 )
 
-NOT_FOUND = "Related object not found using the provided attributes: {id}"
-CANNOT_LINK = "You can't link an object you can't view."
+# Marked for extraction here and translated when raised, so the constants stay language-independent.
+NOT_FOUND = gettext_noop("Related object not found using the provided attributes: {id}")
+CANNOT_LINK = gettext_noop("You can't link an object you can't view.")
 
 
 class ReferenceAccessMixin:
