@@ -99,7 +99,42 @@ All notable changes to this project are documented here. The format follows
   the unit tests connect as dedicated roles with connection limits (12 and 16)
   that own only their test databases; a preflight refuses to start without
   enough free connection slots; a sampler checks the live NetBox while tests
-  run; stopping waits until every test connection is closed.
+  run; stopping waits until every test connection is closed. Parallel slots (M3) are listed below.
+
+- M3 Kanban board (*Kanban* tab and button on a board): columns from the
+  board's statuses with permission-aware counts and server-side column
+  pagination (plugin setting `column_page_size`, default 100); cards with
+  priority, assignees, team, tags, milestone, schedule label, linked-object
+  indicators and an overdue marker; drag and drop between and inside columns
+  (SortableJS, vendored); a card *⋯* menu as the keyboard and no-JavaScript
+  alternative; quick add per column; add column; filters kept in the URL.
+- Task drawer (native modal dialog) with per-field editors, conflict
+  handling, unsaved-changes confirmation and a link to the full page; opens
+  from cards, `?task=<id>` and calendar task events. *Open on board* link on
+  the task page and a *Board* button on the calendar.
+- REST `POST /api/plugins/planning/tasks/{id}/move/` (optional `If-Match`;
+  200 with `ETag`, 400, 403, 404, 409, 412) and
+  `POST /api/plugins/planning/tasks/quick-add/`.
+- Test infrastructure for parallel work: `tools/lab_test.sh <slot>` (own test
+  database and Redis per slot, at most two concurrent runs, role limit 24) and
+  several browser-test instances (`NBP_E2E_DB`, `NBP_E2E_PORT`,
+  `NBP_E2E_STATE`, `NBP_E2E_REDIS_DB`; shared role limit 20); connections do not
+  persist (`CONN_MAX_AGE = 0`).
+- User guide: `docs/kanban.md`.
+
+### Changed
+- Task ordering inside a column uses weight steps of 100; a move takes the
+  midpoint between its visible neighbours, and a full column is renumbered
+  without change-log entries and without changing other cards' ETags.
+
+### Security
+- Moves and quick add re-check the user's permissions and constraints after
+  the save and roll back otherwise; stale moves are refused (409/412).
+- Cards and the drawer never show names or counts of related objects the
+  user cannot view (assignees, team, milestone, maintenance window, links,
+  references); filter choices and counts are restricted the same way.
+- Drawer controls exist only for permitted fields; hidden assignees and tags
+  survive a save by a user who cannot see them.
 
 ### Fixed
 - Creating the first link to an object type (UI or REST) failed with

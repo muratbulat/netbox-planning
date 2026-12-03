@@ -181,6 +181,12 @@ leaves its tasks (FK on Task is `SET_NULL`).
   (idempotent upserts by other plugins).
 - Indexes: `(board, status, weight)`, `(due_date)`, `(source, external_id)`.
 - Ordering `("weight", "pk")`.
+- Column ordering (M3): weights step by 100 (`WEIGHT_STEP`; new tasks go to
+  the bottom). A move takes the midpoint between the *visible* neighbours.
+  When no gap remains, the column is renumbered in one `UPDATE` that is not
+  change-logged and does not touch `last_updated`, so other cards' ETags
+  stay valid. Tasks the user cannot see keep their relative order. A task
+  moves only inside its board.
 - `clean()` messages reuse Danbyte's wording
   (`planning/serializers.py:213-243`):
   "Status belongs to a different board.", "Milestone belongs to a

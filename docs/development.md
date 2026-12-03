@@ -78,6 +78,12 @@ with `CONNECTION LIMIT 16` that owns only the test database; point a configurati
 samples the server and the live NetBox during the run, and fails if a test connection stays open. The test runner
 runs serially (no `--parallel`); the concurrency tests open at most nine connections.
 
+Parallel work (several agents or terminals at once): use `tools/lab_test.sh <slot> <labels>` instead of calling
+the runner directly. Each slot has its own database (`test_nbp_<slot>`, cloned from `test_netbox_planning`) and
+Redis pair; at most two runs execute at once; `netbox_planning_test` (`CONNECTION LIMIT 24`) is the global cap;
+every run goes through `db_budget.sh run` with `DB_BUDGET_DB` set to the slot's database. See
+[TEST_STRATEGY §6.1](architecture/TEST_STRATEGY.md).
+
 What the suite covers beyond NetBox's generic view, API and GraphQL test cases: object permissions with
 constraints on every entry point (`test_permissions`, `test_m2_*`), the integration API including concurrent
 calls on separate connections (`test_m2_integration`, a `TransactionTestCase`), deletion cleanup on every delete
@@ -89,7 +95,7 @@ counts are measured on the test runner; they say nothing about production throug
 ### Browser tests
 
 `tests/e2e/` holds Playwright suites (core flows, calendar, maintenance, object integration) that run against a separate NetBox server
-on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refuse any other database or server. See
+on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refuse any other database or server. Several instances can run side by side with `NBP_E2E_DB`, `NBP_E2E_PORT`, `NBP_E2E_STATE` and `NBP_E2E_REDIS_DB` (never port 8000); they share the role `netbox_planning_e2e` (limit 20) and one password file (`NBP_E2E_PWFILE`), and use `CONN_MAX_AGE = 0`. See
 [tests/e2e/README.md](../tests/e2e/README.md) for setup, safety rules and teardown; `just e2e` runs all of them.
 
 ## 4. Frontend assets
