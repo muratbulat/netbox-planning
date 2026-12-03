@@ -1,3 +1,4 @@
+from circuits.api.serializers import ProviderSerializer
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.utils.translation import gettext as _
@@ -15,13 +16,31 @@ from tenancy.api.serializers import TenantSerializer
 from users.api.serializers import GroupSerializer, UserSerializer
 from users.models import User
 
-from ..choices import TaskPriorityChoices, TaskReferenceSchemeChoices, TaskStatusGroupChoices
-from ..models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from ..choices import (
+    ImpactLevelChoices,
+    MaintenanceKindChoices,
+    MaintenanceStatusChoices,
+    TaskPriorityChoices,
+    TaskReferenceSchemeChoices,
+    TaskStatusGroupChoices,
+)
+from ..models import (
+    Board,
+    MaintenanceImpact,
+    MaintenanceWindow,
+    Milestone,
+    Task,
+    TaskObject,
+    TaskReference,
+    TaskStatus,
+)
 from ..utils.object_types import linkable_object_types
 from ..utils.permissions import can_view_object
 
 __all__ = (
     "BoardSerializer",
+    "MaintenanceImpactSerializer",
+    "MaintenanceWindowSerializer",
     "MilestoneSerializer",
     "TaskObjectSerializer",
     "TaskReferenceSerializer",
@@ -32,6 +51,7 @@ __all__ = (
 # Marked for extraction here and translated when raised, so the constants stay language-independent.
 NOT_FOUND = gettext_noop("Related object not found using the provided attributes: {id}")
 CANNOT_LINK = gettext_noop("You can't link an object you can't view.")
+CANNOT_IMPACT = gettext_noop("You can't record an impact on an object you can't view.")
 
 
 class ReferenceAccessMixin:
@@ -130,6 +150,48 @@ class MilestoneSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
         brief_fields = ("id", "url", "display", "name", "due_date")
 
 
+class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
+    kind = ChoiceField(choices=MaintenanceKindChoices, required=False)
+    status = ChoiceField(choices=MaintenanceStatusChoices, required=False)
+    provider = ProviderSerializer(nested=True, required=False, allow_null=True, default=None)
+    tenant = TenantSerializer(nested=True, required=False, allow_null=True, default=None)
+    created_by = UserSerializer(nested=True, read_only=True)
+    is_open = serializers.BooleanField(read_only=True)
+    # Annotated by the viewset with a permission-restricted count.
+    impact_count = serializers.IntegerField(read_only=True, default=None)
+
+    class Meta:
+        model = MaintenanceWindow
+        fields = (
+            "id",
+            "url",
+            "display_url",
+            "display",
+            "name",
+            "kind",
+            "status",
+            "starts_at",
+            "ends_at",
+            "etr",
+            "provider",
+            "external_ref",
+            "tenant",
+            "raw_notification",
+            "change_freeze",
+            "is_open",
+            "impact_count",
+            "created_by",
+            "description",
+            "owner",
+            "comments",
+            "tags",
+            "custom_fields",
+            "created",
+            "last_updated",
+        )
+        brief_fields = ("id", "url", "display", "name", "kind", "status", "starts_at")
+
+
 class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
     board = BoardSerializer(nested=True)
     status = TaskStatusSerializer(nested=True)
@@ -139,6 +201,7 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
         queryset=User.objects.all(), serializer=UserSerializer, nested=True, required=False, many=True
     )
     team = GroupSerializer(nested=True, required=False, allow_null=True, default=None)
+    maintenance_window = MaintenanceWindowSerializer(nested=True, required=False, allow_null=True, default=None)
     created_by = UserSerializer(nested=True, read_only=True)
     is_closed = serializers.BooleanField(read_only=True)
 
@@ -157,6 +220,7 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
             "milestone",
             "assignees",
             "team",
+            "maintenance_window",
             "start_date",
             "start_time",
             "due_date",
@@ -244,3 +308,49 @@ class TaskReferenceSerializer(ReferenceAccessMixin, ChangeLogMessageSerializer, 
             "last_updated",
         )
         brief_fields = ("id", "url", "display", "scheme", "identifier")
+
+
+class MaintenanceImpactSerializer(ReferenceAccessMixin, ChangeLogMessageSerializer, ValidatedModelSerializer):
+    window = MaintenanceWindowSerializer(nested=True)
+    object_type = ContentTypeField(queryset=ContentType.objects.all())
+    # Only impacts whose target the requester may view are ever serialized (MaintenanceImpactQuerySet.restrict).
+    object = GFKSerializerField(read_only=True, allow_missing_serializer=True)
+    level = ChoiceField(choices=ImpactLevelChoices, required=False)
+
+    class Meta:
+        model = MaintenanceImpact
+        fields = (
+            "id",
+            "url",
+            "display_url",
+            "display",
+            "window",
+            "object_type",
+            "object_id",
+            "object",
+            "level",
+            "note",
+            "created",
+            "last_updated",
+        )
+        brief_fields = ("id", "url", "display", "object_type", "object_id", "level")
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["object_type"].queryset = linkable_object_types()
+        if isinstance(self.instance, MaintenanceImpact):
+            # Impacts are immutable apart from level and note (remove and re-add to retarget).
+            for name in ("window", "object_type", "object_id"):
+                fields[name].read_only = True
+        return fields
+
+    def validate(self, data):
+        user = getattr(self.context.get("request"), "user", None)
+        object_type, object_id = data.get("object_type"), data.get("object_id")
+        if object_type is not None and object_id is not None:
+            model = object_type.model_class()
+            target = model.objects.filter(pk=object_id).first() if model is not None else None
+            # Missing and invisible targets get the same message.
+            if target is None or user is None or not can_view_object(user, target):
+                raise serializers.ValidationError({"object_id": _(CANNOT_IMPACT)})
+        return super().validate(data)

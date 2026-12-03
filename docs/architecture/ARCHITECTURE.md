@@ -180,10 +180,19 @@ plus the subset the user may `change` (per-event `editable`). The REST
 endpoint renders it as the documented JSON or as FullCalendar events; the
 calendar page only loads the endpoint. The ICS feed (M5) will reuse it.
 
-Implemented in M4 (calendar part): dated tasks and milestones. Planned
-changes (M6) and maintenance windows/outages (M4 maintenance part) have no
-models yet: the `change` and `maintenance` kinds are accepted, always empty,
-and listed in the response's `unavailable_kinds`.
+Implemented in M4: dated tasks, milestones, and maintenance windows and
+outages (`kind=maintenance`). Planned changes (M6) have no model yet: the
+`change` kind is accepted, always empty, and listed in the response's
+`unavailable_kinds`.
+
+Maintenance windows overlap the range by `[starts_at, effective_end)`
+(`MaintenanceWindowQuerySet.overlapping`, effective end `ends_at`, else
+`etr`, else start + 1 h); the range bounds are midnights in the calendar
+time zone and times are converted to it (DST-aware). Windows belong to no
+board and have no assignee, team or task status, so a filter on any of
+those leaves them out. Each window carries its schedule warnings, computed
+by `services.conflicts.window_conflicts(user, windows)`; the page only
+displays them. Windows are read-only on the calendar.
 
 Dates and times. Ranges are half-open `[start, end)`. A task spans its start
 date to its due date, both inclusive (a single date occupies that day);
@@ -283,6 +292,22 @@ reminders.
 | **Overlapping plans** (extension) | Plan, preview, approve | Other `planned`/`approved` changes on the same object touching the same keys; listed with their tasks. Warning, not a block. |
 | **Schedule** (extension) | Preview, calendar | Effective date outside the task's maintenance window; target object impacted by another open window overlapping the date; effective date inside a `change_freeze` window; effective date in the past. Warning. |
 | **Gone target** | Apply | Target deleted → apply fails closed ("The target object no longer exists."). |
+
+**As implemented (M4).** `services/conflicts.py` computes the maintenance
+part of the schedule checks, used by the calendar feed and the window page
+(*Schedule warnings* panel):
+
+- `maintenance_overlap`: two open windows overlap in time and impact the
+  same object.
+- `outage_overlap`: as above, and at least one of them is an outage.
+
+Only windows and impacts the user may view are compared, so a warning never
+reveals a hidden window or object. Closed windows (§3 of the data model)
+never conflict; intervals are half-open, so back-to-back windows do not.
+Messages are translated when rendered. The planned-change checks
+(`planned_change_in_window`, `planned_change_in_freeze`,
+`planned_change_overlap`) need M6 and are listed as
+`conflicts.UNAVAILABLE_CHECKS`.
 
 ## 7. Configuration
 

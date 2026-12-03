@@ -59,9 +59,9 @@
         </div>
       </form>
       <p class="text-secondary small mt-2 mb-0">
-        {% trans "Assignee, team and status filters apply to tasks only; milestones are hidden while one of them is set." %}
+        {% trans "Assignee, team and status filters apply to tasks only: milestones, maintenance windows and outages are hidden while one of them is set. A board filter hides maintenance windows and outages, which belong to no board." %}
         {% if unavailable_kinds %}
-          {% trans "Maintenance windows, outages and planned changes will appear here once those features are available." %}
+          {% trans "Planned changes will appear here once that feature is available." %}
         {% endif %}
       </p>
     </div>
@@ -77,6 +77,11 @@
         </p>
       </noscript>
     </div>
+  </div>
+
+  <div class="card mt-3" id="nbp-calendar-warnings" hidden>
+    <h2 class="card-header">{% trans "Schedule warnings" %}</h2>
+    <ul class="list-group list-group-flush" data-testid="calendar-warnings"></ul>
   </div>
 
   <div class="nbp-toasts" id="nbp-calendar-messages" role="status" aria-live="polite" aria-atomic="true"></div>

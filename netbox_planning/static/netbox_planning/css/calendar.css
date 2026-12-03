@@ -71,3 +71,13 @@
 .nbp-dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
+.nbp-calendar .fc-event.nbp-window .fc-event-title,
+.nbp-calendar .fc-event.nbp-window .fc-event-time {
+  color: var(--tblr-emphasis-color, var(--tblr-body-color));
+}
+.nbp-calendar .fc-event.nbp-has-warning {
+  box-shadow: 0 0 0 2px var(--tblr-warning);
+}
+.nbp-calendar .nbp-event-icon {
+  margin-right: 0.2rem;
+}

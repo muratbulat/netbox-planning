@@ -286,9 +286,19 @@ class FeedTest(CalendarBase):
         data = self.feed().json()
         self.assertEqual(
             set(data),
-            {"start", "end", "timezone", "tasks", "milestones", "changes", "maintenance", "unavailable_kinds"},
+            {
+                "start",
+                "end",
+                "timezone",
+                "tasks",
+                "milestones",
+                "changes",
+                "maintenance",
+                "unavailable_kinds",
+                "unavailable_checks",
+            },
         )
-        self.assertEqual(data["unavailable_kinds"], ["change", "maintenance"])
+        self.assertEqual(data["unavailable_kinds"], ["change"])
         self.assertEqual((data["changes"], data["maintenance"]), ([], []))
         task = next(t for t in data["tasks"] if t["title"] == "timed")
         for field in (
@@ -388,7 +398,7 @@ class FeedTest(CalendarBase):
             ]
         )
         client = self.api()
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             client.get(reverse(FEED), {"start": "2026-03-01", "end": "2026-04-01"})
 
 

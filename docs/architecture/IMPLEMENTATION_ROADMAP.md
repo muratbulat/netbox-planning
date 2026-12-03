@@ -82,12 +82,24 @@ Exit: Danbyte workflows W2, W4, W5 reproduced (see
   list views; drag to reschedule; board and kind filters; timezone user
   preference.
 
-Status: the calendar part is implemented (tasks and milestones; board,
-status, assignee, team and kind filters; confirmed drag/resize with
-If-Match conflict detection; en/tr). Open: MaintenanceWindow and
-MaintenanceImpact models, views, API, `ingest`, the upcoming-maintenance
-panel, maintenance/outage events on the calendar, and schedule warnings
-(they need maintenance windows, freezes and planned changes).
+Status: implemented: the calendar (tasks, milestones, maintenance windows
+and outages; board, status, assignee, team and kind filters; confirmed
+drag/resize with If-Match conflict detection; week/day views open at
+07:00; en/tr); MaintenanceWindow and MaintenanceImpact with standard views,
+filters, search and REST API; `Task.maintenance_window`; and the schedule
+warnings that need only maintenance data (overlapping windows and outages
+on the same objects, `services/conflicts.py`).
+
+Open in M4: the `ingest` action, nested `impacts` on create, the
+upcoming-maintenance panel on object pages, and the `tasks`/`impacts`
+lists in the window representation.
+
+Moved to M6 (they need `PlannedChange`, its plannable-model resolution and
+state machine): planned changes on the calendar and the three
+planned-change warnings (inside/outside the task's maintenance window,
+inside a `change_freeze` window, overlapping changes on the same object).
+The calendar and feed list them as `unavailable_kinds: ["change"]` and
+`unavailable_checks`.
 
 ## M5 — My work, notifications, feeds
 

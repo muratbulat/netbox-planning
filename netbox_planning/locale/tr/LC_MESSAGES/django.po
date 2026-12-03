@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:06+0000\n"
+"POT-Creation-Date: 2026-12-03 02:08+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -30,6 +30,9 @@ msgstr "Belirtilen özniteliklerle ilgili nesne bulunamadı: {id}"
 
 msgid "You can't link an object you can't view."
 msgstr "Görüntüleyemediğiniz bir nesneyi bağlayamazsınız."
+
+msgid "You can't record an impact on an object you can't view."
+msgstr "Görüntüleyemediğiniz bir nesne üzerinde etki kaydedemezsiniz."
 
 msgid "Calendar"
 msgstr "Takvim"
@@ -76,6 +79,48 @@ msgstr "Talep kaydı"
 msgid "Other"
 msgstr "Diğer"
 
+msgid "Maintenance"
+msgstr "Bakım"
+
+msgid "Outage"
+msgstr "Kesinti"
+
+msgid "Tentative"
+msgstr "Kesinleşmemiş"
+
+msgid "Confirmed"
+msgstr "Onaylandı"
+
+msgid "In progress"
+msgstr "Devam ediyor"
+
+msgid "Rescheduled"
+msgstr "Yeniden planlandı"
+
+msgid "Reported"
+msgstr "Bildirildi"
+
+msgid "Investigating"
+msgstr "İnceleniyor"
+
+msgid "Identified"
+msgstr "Tespit edildi"
+
+msgid "Monitoring"
+msgstr "İzleniyor"
+
+msgid "Resolved"
+msgstr "Çözüldü"
+
+msgid "No impact"
+msgstr "Etki yok"
+
+msgid "Reduced redundancy"
+msgstr "Azaltılmış yedeklilik"
+
+msgid "Degraded"
+msgstr "Düşük performans"
+
 msgid "Board (ID)"
 msgstr "Pano (ID)"
 
@@ -102,6 +147,9 @@ msgstr "Açık"
 
 msgid "Milestone (ID)"
 msgstr "Kilometre taşı (ID)"
+
+msgid "Maintenance window (ID)"
+msgstr "Bakım penceresi (ID)"
 
 msgid "Assignee (ID)"
 msgstr "Atanan kişi (ID)"
@@ -132,6 +180,27 @@ msgstr "Görev (ID)"
 
 msgid "Object type (ID)"
 msgstr "Nesne türü (ID)"
+
+msgid "Provider (ID)"
+msgstr "Sağlayıcı (ID)"
+
+msgid "Provider (slug)"
+msgstr "Sağlayıcı (kısa ad)"
+
+msgid "Internal"
+msgstr "Dahili"
+
+msgid "Impacted object type"
+msgstr "Etkilenen nesne türü"
+
+msgid "Impacted object ID"
+msgstr "Etkilenen nesne kimliği"
+
+msgid "Active at"
+msgstr "Etkin olduğu an"
+
+msgid "Window (ID)"
+msgstr "Pencere (ID)"
 
 msgid "Tenant"
 msgstr "Kiracı"
@@ -179,6 +248,9 @@ msgstr "Atanan kişiler"
 
 msgid "Team"
 msgstr "Ekip"
+
+msgid "Maintenance window"
+msgstr "Bakım penceresi"
 
 msgid "Task"
 msgstr "Görev"
@@ -238,8 +310,35 @@ msgstr "Görevler"
 msgid "Milestones"
 msgstr "Kilometre Taşları"
 
+msgid "Maintenance and outages"
+msgstr "Bakım ve kesintiler"
+
 msgid "Show"
 msgstr "Göster"
+
+msgid "Provider"
+msgstr "Sağlayıcı"
+
+msgid "Window"
+msgstr "Pencere"
+
+msgid "Kind"
+msgstr "Tür"
+
+msgid "Change freeze"
+msgstr "Değişiklik dondurma"
+
+msgid "Starts on or after"
+msgstr "Başlangıç en erken"
+
+msgid "Starts on or before"
+msgstr "Başlangıç en geç"
+
+msgid "Impact"
+msgstr "Etki"
+
+msgid "Level"
+msgstr "Düzey"
 
 msgid "name"
 msgstr "ad"
@@ -351,8 +450,88 @@ msgstr "referanslar"
 msgid "The task already has this reference."
 msgstr "Görevde bu referans zaten var."
 
+msgid "kind"
+msgstr "tür"
+
 msgid "status"
 msgstr "durum"
+
+msgid "starts at"
+msgstr "başlangıç zamanı"
+
+msgid "ends at"
+msgstr "bitiş zamanı"
+
+msgid "estimated restoration"
+msgstr "tahmini düzelme"
+
+msgid "Outages only."
+msgstr "Yalnızca kesintiler için."
+
+msgid "provider"
+msgstr "sağlayıcı"
+
+msgid "Leave empty for internal work."
+msgstr "Dahili çalışmalar için boş bırakın."
+
+msgid "provider reference"
+msgstr "sağlayıcı referansı"
+
+msgid "The provider's ticket ID."
+msgstr "Sağlayıcının kayıt numarası."
+
+msgid "raw notification"
+msgstr "ham bildirim"
+
+msgid "change freeze"
+msgstr "değişiklik dondurma"
+
+msgid "No planned change should take effect inside this window."
+msgstr "Bu pencere içinde hiçbir planlı değişiklik yürürlüğe girmemelidir."
+
+msgid "created by"
+msgstr "oluşturan"
+
+msgid "maintenance window"
+msgstr "bakım penceresi"
+
+msgid "maintenance windows"
+msgstr "bakım pencereleri"
+
+msgid "This provider already has a window with this reference."
+msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
+
+msgid "A maintenance window needs an end."
+msgstr "Bir bakım penceresinin bitişi olmalıdır."
+
+msgid "ETR belongs to outages; maintenance has ends_at."
+msgstr ""
+"Tahmini düzelme (ETR) kesintilere aittir; bakımın bitiş zamanı (ends_at) "
+"vardır."
+
+msgid "Ends before it starts."
+msgstr "Başlamadan önce bitiyor."
+
+msgid "window"
+msgstr "pencere"
+
+msgid "level"
+msgstr "düzey"
+
+msgid "impact"
+msgstr "etki"
+
+msgid "impacts"
+msgstr "etkiler"
+
+msgid "This object is already impacted by the window."
+msgstr "Bu nesne zaten bu pencereden etkileniyor."
+
+msgid "Objects of this type cannot be impacted."
+msgstr "Bu türdeki nesneler etkilenemez."
+
+msgid "An impact can't be retargeted - remove and re-add."
+msgstr "Bir etkinin hedefi değiştirilemez - kaldırıp yeniden ekleyin."
 
 msgid "title"
 msgstr "başlık"
@@ -376,6 +555,9 @@ msgstr ""
 "Görevi bir ekibin kuyruğuna alın; biri atanana kadar ekip üyeleri onu kendi "
 "işi olarak görür."
 
+msgid "The window the work runs in."
+msgstr "Çalışmanın yapıldığı pencere."
+
 msgid "start date"
 msgstr "başlangıç tarihi"
 
@@ -387,9 +569,6 @@ msgstr "bitiş saati"
 
 msgid "Order within the status column; 0 places the task last."
 msgstr "Durum sütunundaki sıra; 0 görevi en sona koyar."
-
-msgid "created by"
-msgstr "oluşturan"
 
 msgid "closed"
 msgstr "kapalı"
@@ -439,6 +618,12 @@ msgstr "İş"
 msgid "Boards"
 msgstr "Panolar"
 
+msgid "Maintenance Windows"
+msgstr "Bakım Pencereleri"
+
+msgid "Impacts"
+msgstr "Etkiler"
+
 msgid "Configuration"
 msgstr "Yapılandırma"
 
@@ -487,6 +672,18 @@ msgstr "Bilinmeyen tür: {kind}."
 msgid "Expected a list of IDs."
 msgstr "Bir kimlik listesi bekleniyor."
 
+#, python-brace-format
+msgid "{names} and {count} more"
+msgstr "{names} ve {count} tane daha"
+
+#, python-brace-format
+msgid "Outage overlap with “{other}” on {objects}."
+msgstr "{objects} üzerinde “{other}” ile kesinti çakışması."
+
+#, python-brace-format
+msgid "Overlaps maintenance “{other}” on {objects}."
+msgstr "“{other}” bakımıyla {objects} üzerinde çakışıyor."
+
 msgid "Name"
 msgstr "İsim"
 
@@ -518,6 +715,15 @@ msgstr "Kapalı"
 msgid "Identifier"
 msgstr "Tanımlayıcı"
 
+msgid "Starts"
+msgstr "Başlangıç"
+
+msgid "Ends"
+msgstr "Bitiş"
+
+msgid "ETR"
+msgstr "ETR"
+
 msgid "Add task"
 msgstr "Görev ekle"
 
@@ -528,18 +734,18 @@ msgid "Apply"
 msgstr "Uygula"
 
 msgid ""
-"Assignee, team and status filters apply to tasks only; milestones are hidden "
-"while one of them is set."
+"Assignee, team and status filters apply to tasks only: milestones, "
+"maintenance windows and outages are hidden while one of them is set. A board "
+"filter hides maintenance windows and outages, which belong to no board."
 msgstr ""
-"Atanan kişi, ekip ve durum filtreleri yalnızca görevlere uygulanır; "
-"bunlardan biri ayarlıyken kilometre taşları gizlenir."
+"Atanan kişi, ekip ve durum filtreleri yalnızca görevlere uygulanır: "
+"bunlardan biri ayarlıyken kilometre taşları, bakım pencereleri ve kesintiler "
+"gizlenir. Pano filtresi, hiçbir panoya ait olmayan bakım pencerelerini ve "
+"kesintileri gizler."
 
-msgid ""
-"Maintenance windows, outages and planned changes will appear here once those "
-"features are available."
+msgid "Planned changes will appear here once that feature is available."
 msgstr ""
-"Bakım pencereleri, kesintiler ve planlı değişiklikler bu özellikler "
-"kullanıma sunulduğunda burada görünecek."
+"Planlı değişiklikler, bu özellik kullanıma sunulduğunda burada görünecek."
 
 msgid "The calendar needs JavaScript."
 msgstr "Takvim için JavaScript gereklidir."
@@ -547,8 +753,24 @@ msgstr "Takvim için JavaScript gereklidir."
 msgid "Show dated tasks as a list"
 msgstr "Tarihli görevleri liste olarak göster"
 
+msgid "Schedule warnings"
+msgstr "Zamanlama uyarıları"
+
+msgid ""
+"Planned-change checks (maintenance windows and change freezes) become "
+"available with planned changes."
+msgstr ""
+"Planlı değişiklik denetimleri (bakım pencereleri ve değişiklik dondurmaları) "
+"planlı değişikliklerle birlikte kullanılabilir olacak."
+
 msgid "Start time"
 msgstr "Başlangıç saati"
+
+msgid "Estimated restoration"
+msgstr "Tahmini düzelme"
+
+msgid "Provider reference"
+msgstr "Sağlayıcı referansı"
 
 msgid "External ID"
 msgstr "Harici kimlik"
@@ -570,6 +792,9 @@ msgstr "Nesne bağla"
 
 msgid "Add reference"
 msgstr "Referans ekle"
+
+msgid "Add impact"
+msgstr "Etki ekle"
 
 msgid "Agenda"
 msgstr "Ajanda"
@@ -635,5 +860,9 @@ msgid "Add task due {date}"
 msgstr "{date} teslimli görev ekle"
 
 #, python-brace-format
-msgid "Tasks: {tasks} · Milestones: {milestones}"
-msgstr "Görevler: {tasks} · Kilometre taşları: {milestones}"
+msgid ""
+"Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · "
+"Warnings: {warnings}"
+msgstr ""
+"Görevler: {tasks} · Kilometre taşları: {milestones} · Bakım: {maintenance} · "
+"Uyarılar: {warnings}"

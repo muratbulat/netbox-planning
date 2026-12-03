@@ -16,8 +16,8 @@ from utilities.views import ContentTypePermissionRequiredMixin, GetRelatedModels
 
 from . import filtersets, forms, tables
 from .choices import TaskStatusGroupChoices
-from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
-from .services import calendar
+from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .services import calendar, conflicts
 from .utils.permissions import restricted_count
 
 CLOSED = {"status__group__in": TaskStatusGroupChoices.CLOSED}
@@ -59,6 +59,7 @@ class TaskPanel(panels.ObjectAttributesPanel):
     milestone = attrs.RelatedObjectAttr("milestone", linkify=True, colored=True)
     assignees = attrs.RelatedObjectListAttr("assignees", label=_("Assignees"))
     team = attrs.RelatedObjectAttr("team")
+    maintenance_window = attrs.RelatedObjectAttr("maintenance_window", linkify=True, label=_("Maintenance window"))
 
 
 class TaskSchedulePanel(panels.ObjectAttributesPanel):
@@ -68,6 +69,52 @@ class TaskSchedulePanel(panels.ObjectAttributesPanel):
     due_time = attrs.TextAttr("due_time", label=_("Due time"))
     closed_at = attrs.DateTimeAttr("closed_at", spec="minutes", label=_("Closed"))
     created_by = attrs.TextAttr("created_by", label=_("Created by"))
+
+
+class MaintenanceWindowPanel(panels.ObjectAttributesPanel):
+    kind = attrs.ChoiceAttr("kind")
+    status = attrs.ChoiceAttr("status")
+    name = attrs.TextAttr("name")
+    change_freeze = attrs.BooleanAttr("change_freeze", label=_("Change freeze"))
+    tenant = attrs.RelatedObjectAttr("tenant", linkify=True)
+    description = attrs.TextAttr("description")
+
+
+class MaintenanceSchedulePanel(panels.ObjectAttributesPanel):
+    starts_at = attrs.DateTimeAttr("starts_at", spec="minutes", label=_("Starts"))
+    ends_at = attrs.DateTimeAttr("ends_at", spec="minutes", label=_("Ends"))
+    etr = attrs.DateTimeAttr("etr", spec="minutes", label=_("Estimated restoration"))
+    created_by = attrs.TextAttr("created_by", label=_("Created by"))
+
+
+class MaintenanceProviderPanel(panels.ObjectAttributesPanel):
+    provider = attrs.RelatedObjectAttr("provider", linkify=True)
+    external_ref = attrs.TextAttr("external_ref", label=_("Provider reference"))
+
+
+class MaintenanceImpactPanel(panels.ObjectAttributesPanel):
+    window = attrs.RelatedObjectAttr("window", linkify=True)
+    object_type = attrs.TextAttr("object_type", label=_("Object type"))
+    object = attrs.GenericForeignKeyAttr("object", linkify=True, label=_("Object"))
+    level = attrs.ChoiceAttr("level")
+    note = attrs.TextAttr("note")
+
+
+class ScheduleWarningsPanel(panels.Panel):
+    """Schedule conflicts of the window (services.conflicts); rendered only when there are any."""
+
+    template_name = "netbox_planning/panels/schedule_warnings.html"
+    title = _("Schedule warnings")
+
+    def get_context(self, context):
+        ctx = super().get_context(context)
+        window = ctx["object"]
+        ctx["conflicts"] = conflicts.window_conflicts(ctx["request"].user, [window]).get(window.pk, [])
+        ctx["unavailable_checks"] = conflicts.UNAVAILABLE_CHECKS
+        return ctx
+
+    def should_render(self, context):
+        return bool(context["conflicts"])
 
 
 class TaskIntegrationPanel(panels.ObjectAttributesPanel):
@@ -349,9 +396,9 @@ class MilestoneBulkDeleteView(MilestoneQuerysetMixin, generic.BulkDeleteView):
 # Tasks
 #
 
-TASK_QUERYSET = Task.objects.select_related("board", "status", "milestone", "team", "created_by").prefetch_related(
-    "assignees", "tags"
-)
+TASK_QUERYSET = Task.objects.select_related(
+    "board", "status", "milestone", "team", "created_by", "maintenance_window"
+).prefetch_related("assignees", "tags")
 
 
 @register_model_view(Task, "list", path="", detail=False)
@@ -548,6 +595,157 @@ class TaskReferenceBulkDeleteView(generic.BulkDeleteView):
 
 
 #
+# Maintenance windows
+#
+
+
+class MaintenanceWindowQuerysetMixin:
+    def get_queryset(self, request):
+        user = request.user
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(
+                impact_count=restricted_count(MaintenanceImpact, "window", user),
+                task_count=restricted_count(Task, "maintenance_window", user),
+            )
+        )
+
+
+@register_model_view(MaintenanceWindow, "list", path="", detail=False)
+class MaintenanceWindowListView(MaintenanceWindowQuerysetMixin, generic.ObjectListView):
+    queryset = MaintenanceWindow.objects.select_related("provider", "tenant")
+    filterset = filtersets.MaintenanceWindowFilterSet
+    filterset_form = forms.MaintenanceWindowFilterForm
+    table = tables.MaintenanceWindowTable
+
+
+@register_model_view(MaintenanceWindow)
+class MaintenanceWindowView(GetRelatedModelsMixin, generic.ObjectView):
+    queryset = MaintenanceWindow.objects.select_related("provider", "tenant", "created_by")
+    template_name = "generic/object.html"
+    layout = layout.SimpleLayout(
+        left_panels=[MaintenanceWindowPanel(title=_("Window")), ScheduleWarningsPanel(), TagsPanel()],
+        right_panels=[
+            MaintenanceSchedulePanel(title=_("Schedule")),
+            MaintenanceProviderPanel(title=_("Provider")),
+            panels.RelatedObjectsPanel(),
+            CustomFieldsPanel(),
+            panels.CommentsPanel(),
+        ],
+        bottom_panels=[
+            panels.ObjectsTablePanel(
+                "netbox_planning.maintenanceimpact",
+                filters={"window_id": _pk},
+                title=_("Impacts"),
+                exclude_columns=["window"],
+                actions=[
+                    actions.AddObject(
+                        "netbox_planning.maintenanceimpact", url_params={"window": _pk}, label=_("Add impact")
+                    )
+                ],
+            ),
+            panels.ObjectsTablePanel(
+                "netbox_planning.task",
+                filters={"maintenance_window_id": _pk},
+                title=_("Tasks"),
+            ),
+        ],
+    )
+
+    def get_extra_context(self, request, instance):
+        return {"related_models": self.get_related_models(request, instance)}
+
+
+@register_model_view(MaintenanceWindow, "add", detail=False)
+@register_model_view(MaintenanceWindow, "edit")
+class MaintenanceWindowEditView(generic.ObjectEditView):
+    queryset = MaintenanceWindow.objects.all()
+    form = forms.MaintenanceWindowForm
+
+    def alter_object(self, obj, request, url_args, url_kwargs):
+        if obj.pk is None and request.user.is_authenticated:
+            obj.created_by = request.user
+        return obj
+
+
+@register_model_view(MaintenanceWindow, "delete")
+class MaintenanceWindowDeleteView(generic.ObjectDeleteView):
+    queryset = MaintenanceWindow.objects.all()
+
+
+@register_model_view(MaintenanceWindow, "bulk_import", path="import", detail=False)
+class MaintenanceWindowBulkImportView(generic.BulkImportView):
+    queryset = MaintenanceWindow.objects.all()
+    model_form = forms.MaintenanceWindowImportForm
+
+    def save_object(self, object_form, request):
+        if object_form.instance.pk is None and request.user.is_authenticated:
+            object_form.instance.created_by = request.user
+        return super().save_object(object_form, request)
+
+
+@register_model_view(MaintenanceWindow, "bulk_edit", path="edit", detail=False)
+class MaintenanceWindowBulkEditView(MaintenanceWindowQuerysetMixin, generic.BulkEditView):
+    queryset = MaintenanceWindow.objects.select_related("provider", "tenant")
+    filterset = filtersets.MaintenanceWindowFilterSet
+    table = tables.MaintenanceWindowTable
+    form = forms.MaintenanceWindowBulkEditForm
+
+
+@register_model_view(MaintenanceWindow, "bulk_delete", path="delete", detail=False)
+class MaintenanceWindowBulkDeleteView(MaintenanceWindowQuerysetMixin, generic.BulkDeleteView):
+    queryset = MaintenanceWindow.objects.select_related("provider", "tenant")
+    filterset = filtersets.MaintenanceWindowFilterSet
+    table = tables.MaintenanceWindowTable
+
+
+#
+# Impacts (MaintenanceImpactQuerySet.restrict hides impacts on objects the user cannot view)
+#
+
+
+@register_model_view(MaintenanceImpact, "list", path="", detail=False)
+class MaintenanceImpactListView(generic.ObjectListView):
+    queryset = MaintenanceImpact.objects.select_related("window", "object_type").prefetch_related("object")
+    filterset = filtersets.MaintenanceImpactFilterSet
+    filterset_form = forms.MaintenanceImpactFilterForm
+    table = tables.MaintenanceImpactTable
+    actions = (AddObject, BulkExport, BulkDelete)
+
+
+@register_model_view(MaintenanceImpact)
+class MaintenanceImpactView(generic.ObjectView):
+    queryset = MaintenanceImpact.objects.select_related("window", "object_type")
+    template_name = "generic/object.html"
+    layout = layout.SimpleLayout(left_panels=[MaintenanceImpactPanel()], right_panels=[])
+
+
+@register_model_view(MaintenanceImpact, "add", detail=False)
+@register_model_view(MaintenanceImpact, "edit")
+class MaintenanceImpactEditView(generic.ObjectEditView):
+    queryset = MaintenanceImpact.objects.all()
+    form = forms.MaintenanceImpactForm
+
+    def alter_object(self, obj, request, url_args, url_kwargs):
+        # The form refuses targets the user cannot view (forms.MaintenanceImpactForm.clean).
+        obj._planning_user = request.user
+        return obj
+
+
+@register_model_view(MaintenanceImpact, "delete")
+class MaintenanceImpactDeleteView(generic.ObjectDeleteView):
+    queryset = MaintenanceImpact.objects.all()
+
+
+@register_model_view(MaintenanceImpact, "bulk_delete", path="delete", detail=False)
+class MaintenanceImpactBulkDeleteView(generic.BulkDeleteView):
+    queryset = MaintenanceImpact.objects.all()
+    filterset = filtersets.MaintenanceImpactFilterSet
+    table = tables.MaintenanceImpactTable
+
+
+#
 # Calendar
 #
 
@@ -610,7 +808,10 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
                 "loadFailed": gettext("Calendar events could not be loaded."),
                 "readOnly": gettext("Read-only: you can't change this item."),
                 "addTaskOn": gettext("Add task due {date}"),
-                "counts": gettext("Tasks: {tasks} · Milestones: {milestones}"),
+                "counts": gettext(
+                    "Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · Warnings: {warnings}"
+                ),
+                "changeFreeze": gettext("Change freeze"),
             },
         }
         return render(

@@ -9,6 +9,10 @@
  * offset and FullCalendar runs in "UTC" mode, so they are displayed exactly as entered, with no
  * daylight-saving shifts. "Now" is the server's wall-clock time in the user's calendar time zone.
  *
+ * Maintenance windows and outages are read-only here (edited on their own page). Schedule warnings
+ * are calculated by the server (services/conflicts.py) and arrive with the events; this file only
+ * displays their localized messages.
+ *
  * Rescheduling uses the normal REST endpoints (PATCH tasks/{id}/, milestones/{id}/) with an
  * If-Match header carrying the event's ETag: NetBox checks it under a row lock and answers 412
  * if the record changed since the calendar loaded it. Every failure reverts the event.
@@ -186,6 +190,18 @@
     calendar.refetchEvents();
   }
 
+  // ---------------------------------------------------------------- time-grid height and initial scroll
+  // FullCalendar ignores view-specific heights, and scrollTime has no effect on an auto-height grid.
+  const SCROLL_TIME = "07:00:00";
+  const TIME_GRID_HEIGHT = 640;
+  const heightFor = (type) => (type.startsWith("timeGrid") ? TIME_GRID_HEIGHT : "auto");
+  function fitHeight(view) {
+    const wanted = heightFor(view.type);
+    if (calendar.getOption("contentHeight") === wanted) return;
+    calendar.setOption("contentHeight", wanted);
+    if (wanted !== "auto") calendar.scrollToTime(SCROLL_TIME);
+  }
+
   // ---------------------------------------------------------------- URL state and filters
   const pageParams = new URLSearchParams(window.location.search);
   function syncUrl(view) {
@@ -209,16 +225,67 @@
     fetch(`${config.eventsUrl}?${params}`, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r)))
       .then((events) => {
-        const tasks = events.filter((e) => e.extendedProps.kind === "task").length;
+        const count = (kind) => events.filter((e) => e.extendedProps.kind === kind).length;
+        const warned = events.filter((e) => (e.extendedProps.warnings || []).length);
         document.getElementById("nbp-calendar-counts").textContent = fmt(S.counts, {
-          tasks, milestones: events.length - tasks,
+          tasks: count("task"),
+          milestones: count("milestone"),
+          maintenance: count("maintenance"),
+          warnings: warned.reduce((n, e) => n + e.extendedProps.warnings.length, 0),
         });
+        showWarnings(warned);
         success(events);
       })
       .catch((err) => {
         notify(S.loadFailed, "danger");
         failure(err);
       });
+  }
+
+  // ---------------------------------------------------------------- schedule warnings (server-calculated)
+  const warningsBox = document.getElementById("nbp-calendar-warnings");
+  function showWarnings(events) {
+    const list = warningsBox.querySelector("ul");
+    list.replaceChildren();
+    for (const event of events) {
+      for (const warning of event.extendedProps.warnings) {
+        const li = document.createElement("li");
+        li.className = "list-group-item";
+        li.dataset.code = warning.code;
+        li.dataset.window = event.extendedProps.id;
+        const link = document.createElement("a");
+        link.href = event.url;
+        link.textContent = event.title;
+        const icon = document.createElement("i");
+        icon.className = "mdi mdi-alert text-warning me-1";
+        icon.setAttribute("aria-hidden", "true");
+        li.append(icon, link, document.createTextNode(`: ${warning.message}`));
+        list.appendChild(li);
+      }
+    }
+    warningsBox.hidden = list.children.length === 0;
+  }
+
+  function windowTooltip(p) {
+    const parts = [p.kind_label, p.status_label];
+    if (p.provider_name) parts.push(p.provider_name);
+    if (p.change_freeze) parts.push(S.changeFreeze);
+    return [parts.join(" · "), ...(p.warnings || []).map((w) => `⚠ ${w.message}`)].join("\n");
+  }
+
+  function decorate(el, p) {
+    if (p.kind !== "maintenance") return;
+    const icons = [p.window_kind === "outage" ? "mdi-flash" : "mdi-wrench"];
+    if (p.change_freeze) icons.push("mdi-snowflake");
+    if ((p.warnings || []).length) icons.push("mdi-alert");
+    const title = el.querySelector(".fc-event-title, .fc-list-event-title a");
+    if (!title) return;
+    for (const name of icons.reverse()) {
+      const i = document.createElement("i");
+      i.className = `mdi ${name} nbp-event-icon`;
+      i.setAttribute("aria-hidden", "true");
+      title.prepend(i);
+    }
   }
 
   // ---------------------------------------------------------------- add task with the selected day
@@ -247,21 +314,33 @@
     nowIndicator: true,
     navLinks: true,
     dayMaxEvents: true,
-    scrollTime: "07:00:00",
-    height: "auto",
+    // Week and day views scroll inside a fixed-height grid (fitHeight) so the working day (07:00) is shown
+    // first while all 24 hours stay reachable; month and agenda grow with their content.
+    scrollTime: SCROLL_TIME,
+    scrollTimeReset: false,
+    contentHeight: heightFor(config.initialView),
     editable: false,
     eventResizableFromStart: false,
     headerToolbar: { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay,listWeek" },
     buttonText: { list: S.agenda },
     events: eventsSource,
-    datesSet: (info) => syncUrl(info.view),
+    datesSet: (info) => {
+      fitHeight(info.view);
+      syncUrl(info.view);
+    },
     dateClick: (info) => selectDay(isoDate(info.date)),
     eventDrop: (info) => reschedule(info, false),
     eventResize: (info) => reschedule(info, true),
     eventDidMount: (info) => {
       const p = info.event.extendedProps;
-      const detail = p.kind === "task" ? `${p.board_name} · ${p.status_name}` : p.board_name;
-      info.el.setAttribute("title", p.editable ? detail : `${detail} · ${S.readOnly}`);
+      if (p.kind === "maintenance") {
+        info.el.setAttribute("title", windowTooltip(p));
+        info.el.dataset.warnings = String((p.warnings || []).length);
+      } else {
+        const detail = p.kind === "task" ? `${p.board_name} · ${p.status_name}` : p.board_name;
+        info.el.setAttribute("title", p.editable ? detail : `${detail} · ${S.readOnly}`);
+      }
+      decorate(info.el, p);
       info.el.dataset.kind = p.kind;
       info.el.dataset.pk = p.id;
       info.el.dataset.editable = p.editable ? "true" : "false";

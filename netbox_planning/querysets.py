@@ -1,11 +1,16 @@
+import datetime
+
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q
+from django.db.models import DateTimeField, ExpressionWrapper, F, Q
 from django.db.models.functions import Coalesce
 from utilities.querysets import RestrictedQuerySet
 
-from .choices import TaskStatusGroupChoices
+from .choices import MaintenanceStatusChoices, TaskStatusGroupChoices
 
-__all__ = ("TaskObjectQuerySet", "TaskQuerySet")
+__all__ = ("MaintenanceImpactQuerySet", "MaintenanceWindowQuerySet", "TaskObjectQuerySet", "TaskQuerySet")
+
+#: Display length of a window without an end or ETR (DATA_MODEL 4.8 ``effective_end``).
+DEFAULT_WINDOW_LENGTH = datetime.timedelta(hours=1)
 
 
 class TaskQuerySet(RestrictedQuerySet):
@@ -58,12 +63,10 @@ class TaskQuerySet(RestrictedQuerySet):
         )
 
 
-class TaskObjectQuerySet(RestrictedQuerySet):
+class VisibleTargetQuerySet(RestrictedQuerySet):
     """
-    Links are only visible together with their target: restrict() additionally drops links
-    whose target object the user may not view. Every NetBox code path (list, detail, edit,
-    bulk, export, REST API, related-object counts, table panels) filters through restrict(),
-    so no path can disclose that a hidden object exists or is linked to a task.
+    Rows pointing at a generic target (object_type/object_id) are only visible together with
+    their target: restrict() additionally drops rows whose target the user may not view.
     """
 
     def restrict(self, user, action="view"):
@@ -82,3 +85,34 @@ class TaskObjectQuerySet(RestrictedQuerySet):
             visible = model.objects.restrict(user, "view").values("pk")
             query |= Q(object_type=content_type, object_id__in=visible)
         return query
+
+
+class TaskObjectQuerySet(VisibleTargetQuerySet):
+    """
+    Links are only visible together with their target. Every NetBox code path (list, detail, edit,
+    bulk, export, REST API, related-object counts, table panels) filters through restrict(), so no
+    path can disclose that a hidden object exists or is linked to a task.
+    """
+
+
+class MaintenanceImpactQuerySet(VisibleTargetQuerySet):
+    """Impacts are only visible together with their target object (as task links)."""
+
+
+class MaintenanceWindowQuerySet(RestrictedQuerySet):
+    def open(self):
+        return self.exclude(status__in=MaintenanceStatusChoices.CLOSED)
+
+    def with_effective_end(self):
+        """Annotate ``_effective_end`` = ends_at, else ETR, else starts_at + 1 hour (DATA_MODEL 4.8)."""
+        fallback = ExpressionWrapper(F("starts_at") + DEFAULT_WINDOW_LENGTH, output_field=DateTimeField())
+        return self.annotate(_effective_end=Coalesce("ends_at", "etr", fallback))
+
+    def overlapping(self, start, end):
+        """
+        Windows whose span [starts_at, effective end) overlaps the half-open range [start, end). A
+        zero-length window (ends_at == starts_at) counts at its start instant.
+        """
+        return self.with_effective_end().filter(
+            Q(_effective_end__gt=start) | Q(starts_at__gte=start), starts_at__lt=end
+        )

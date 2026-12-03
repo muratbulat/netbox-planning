@@ -50,6 +50,15 @@ class Task(NoModelDocsMixin, NetBoxModel):
         null=True,
         verbose_name=_("milestone"),
     )
+    maintenance_window = models.ForeignKey(
+        to="netbox_planning.MaintenanceWindow",
+        on_delete=models.SET_NULL,
+        related_name="tasks",
+        blank=True,
+        null=True,
+        verbose_name=_("maintenance window"),
+        help_text=_("The window the work runs in."),
+    )
     start_date = models.DateField(verbose_name=_("start date"), blank=True, null=True)
     start_time = models.TimeField(verbose_name=_("start time"), blank=True, null=True)
     due_date = models.DateField(verbose_name=_("due date"), blank=True, null=True)
