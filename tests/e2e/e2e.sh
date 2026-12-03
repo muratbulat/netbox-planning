@@ -66,7 +66,7 @@ case ${1:-} in
     manage migrate --no-input -v 0
     echo "ready: database $NBP_E2E_DB, package $PKG"
     ;;
-  seed) manage shell < "$HERE/seed.py" 2>/dev/null | grep -E '^SEED ' ;;
+  seed) NBP_E2E_SEED_DIR=$HERE manage shell < "$HERE/seed.py" 2>/dev/null | grep -E '^SEED ' ;;
   shell) manage shell 2>/dev/null ;;
   sessions) cat "$NBP_E2E_STATE/sessions.json" ;;
   serve) exec "$PY" manage.py runserver --noreload --insecure "127.0.0.1:$NBP_E2E_PORT" ;;
