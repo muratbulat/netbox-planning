@@ -205,6 +205,40 @@ reminders.
 - Dark mode via NetBox's Bootstrap CSS variables; no hard-coded colours
   except data-driven status/milestone colours with computed contrast.
 
+### 5.1 Internationalization
+
+- The plugin follows the NetBox interface language and has no language
+  setting of its own. NetBox 4.7.6 activates the language with Django's
+  `LocaleMiddleware`: the `django_language` cookie, which NetBox sets from
+  the user's `locale.language` preference at login, otherwise the browser's
+  `Accept-Language`, otherwise `DEFAULT_LANGUAGE`. Only languages in
+  NetBox's `LANGUAGES` can be active.
+- Django's gettext catalogs live in `netbox_planning/locale/<lang>/LC_MESSAGES/`.
+  English is the source language (`en` has empty translations, which fall
+  back to the msgid). Turkish (`tr`) is complete. The compiled `.mo` files are
+  committed and shipped in the wheel and sdist, so installs need no gettext
+  tools (air-gapped installs included).
+- Python code uses `gettext_lazy` for declarations (models, forms, tables,
+  filters, menu, choices), `gettext` at request time, and `gettext_noop` for
+  module constants translated when raised. Plugin templates use `{% trans %}`
+  / `{% blocktrans %}`; plugin JavaScript gets its strings from the server
+  (localised data attributes or JSON), not from hard-coded literals.
+- NetBox's own catalog (`LOCALE_PATHS`) takes precedence over plugin
+  catalogs for identical msgids. Where NetBox's translation is wrong in a
+  planning context (e.g. "Assignment" → "Ödev"), the plugin uses
+  `pgettext_lazy("netbox_planning", …)` so its own entry applies.
+- Stored values stay language-independent: choice values, API field names,
+  URL paths, and the names of seeded default statuses ("Backlog", "To do",
+  "In progress", "Done", which are user-editable data).
+- Adding a language: `mkdir -p netbox_planning/locale/<lang>/LC_MESSAGES`,
+  run `just messages`, translate the new `django.po`, run
+  `just compilemessages`, and add `<lang>` to the catalog lists in
+  `tests/test_i18n.py` and `tools/verify_release.py`. The language must also
+  be one NetBox offers. No code changes are needed.
+- `just compilemessages` calls `msgfmt` on the plugin catalogs only; Django's
+  `compilemessages` would also recompile NetBox's catalogs under
+  `LOCALE_PATHS`.
+
 ## 6. Conflict detection
 
 | Check | When | Result |

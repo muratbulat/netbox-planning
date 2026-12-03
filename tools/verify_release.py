@@ -93,6 +93,11 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/navigation.py",
     "netbox_planning/search.py",
     "netbox_planning/tests/query_counts.json",
+    # Translation catalogs: sources and compiled files (Django loads only the .mo).
+    "netbox_planning/locale/en/LC_MESSAGES/django.po",
+    "netbox_planning/locale/en/LC_MESSAGES/django.mo",
+    "netbox_planning/locale/tr/LC_MESSAGES/django.po",
+    "netbox_planning/locale/tr/LC_MESSAGES/django.mo",
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]

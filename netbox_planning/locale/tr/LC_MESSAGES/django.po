@@ -1,0 +1,501 @@
+# Turkish translations for netbox-planning.
+# This file is distributed under the same license as the netbox-planning package.
+msgid ""
+msgstr ""
+"Project-Id-Version: netbox-planning\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 00:01+0000\n"
+"PO-Revision-Date: 2026-12-03 00:00+0000\n"
+"Last-Translator: netbox-planning maintainers\n"
+"Language-Team: Turkish\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Planning"
+msgstr "Planlama"
+
+msgid ""
+"Planning boards, tasks, milestones, maintenance windows, planned changes and "
+"a calendar"
+msgstr ""
+"Planlama panoları, görevler, kilometre taşları, bakım pencereleri, planlı "
+"değişiklikler ve takvim"
+
+#, python-brace-format
+msgid "Related object not found using the provided attributes: {id}"
+msgstr "Belirtilen özniteliklerle ilgili nesne bulunamadı: {id}"
+
+msgid "You can't link an object you can't view."
+msgstr "Görüntüleyemediğiniz bir nesneyi bağlayamazsınız."
+
+msgid "Backlog"
+msgstr "Bekleyen işler"
+
+msgid "Unstarted"
+msgstr "Başlanmadı"
+
+msgid "Started"
+msgstr "Başladı"
+
+msgid "Completed"
+msgstr "Tamamlandı"
+
+msgid "Cancelled"
+msgstr "İptal Edildi"
+
+msgid "None"
+msgstr "Yok"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "Medium"
+msgstr "Orta"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "Urgent"
+msgstr "Acil"
+
+msgid "Vendor advisory"
+msgstr "Üretici bülteni"
+
+msgid "Ticket"
+msgstr "Talep kaydı"
+
+msgid "Other"
+msgstr "Diğer"
+
+msgid "Board (ID)"
+msgstr "Pano (ID)"
+
+msgid "Board (slug)"
+msgstr "Pano (kısa ad)"
+
+msgid "Tenant (ID)"
+msgstr "Kiracı (ID)"
+
+msgid "Tenant (slug)"
+msgstr "Kiracı (kısa ad)"
+
+msgid "Default status (no board)"
+msgstr "Varsayılan durum (panosuz)"
+
+msgid "Status (ID)"
+msgstr "Durum (ID)"
+
+msgid "Status group"
+msgstr "Durum grubu"
+
+msgid "Open"
+msgstr "Açık"
+
+msgid "Milestone (ID)"
+msgstr "Kilometre taşı (ID)"
+
+msgid "Assignee (ID)"
+msgstr "Atanan kişi (ID)"
+
+msgid "Assignee (username)"
+msgstr "Atanan kişi (kullanıcı adı)"
+
+msgid "Unassigned"
+msgstr "Atanmamış"
+
+msgid "Team (ID)"
+msgstr "Ekip (ID)"
+
+msgid "Due on or before"
+msgstr "Bitiş tarihi en geç"
+
+msgid "Due on or after"
+msgstr "Bitiş tarihi en erken"
+
+msgid "Has due date"
+msgstr "Bitiş tarihi var"
+
+msgid "Source"
+msgstr "Kaynak"
+
+msgid "Task (ID)"
+msgstr "Görev (ID)"
+
+msgid "Object type (ID)"
+msgstr "Nesne türü (ID)"
+
+msgid "Tenant"
+msgstr "Kiracı"
+
+msgid "Board"
+msgstr "Pano"
+
+msgid "Tenancy"
+msgstr "Kiracılık"
+
+msgid "Leave empty to create a default status that is copied to new boards."
+msgstr ""
+"Yeni panolara kopyalanan varsayılan bir durum oluşturmak için boş bırakın."
+
+msgid "Color"
+msgstr "Renk"
+
+msgid "Status"
+msgstr "Durum"
+
+msgid "Board slug; leave empty for a default status"
+msgstr "Pano kısa adı; varsayılan durum için boş bırakın"
+
+msgid "Semantic group"
+msgstr "Anlamsal grup"
+
+msgctxt "netbox_planning"
+msgid "Weight"
+msgstr "Ağırlık"
+
+msgid "Description"
+msgstr "Açıklama"
+
+msgid "Default status"
+msgstr "Varsayılan durum"
+
+msgid "Milestone"
+msgstr "Kilometre taşı"
+
+msgid "Due date"
+msgstr "Bitiş tarihi"
+
+msgid "Assignees"
+msgstr "Atanan kişiler"
+
+msgid "Team"
+msgstr "Ekip"
+
+msgid "Task"
+msgstr "Görev"
+
+msgctxt "netbox_planning"
+msgid "Assignment"
+msgstr "Atama"
+
+msgid "Schedule"
+msgstr "Zamanlama"
+
+msgid "Status name on the board"
+msgstr "Panodaki durum adı"
+
+msgid "Priority"
+msgstr "Öncelik"
+
+msgid "Comma-separated usernames"
+msgstr "Virgülle ayrılmış kullanıcı adları"
+
+msgid "Add assignees"
+msgstr "Atanan kişi ekle"
+
+msgid "Remove assignees"
+msgstr "Atanan kişileri kaldır"
+
+msgid "Start date"
+msgstr "Başlangıç tarihi"
+
+msgid "Assignee"
+msgstr "Atanan kişi"
+
+msgid "Object"
+msgstr "Nesne"
+
+msgid "Linked object"
+msgstr "Bağlı nesne"
+
+msgid "You need permission to change this task to link objects to it."
+msgstr "Bu göreve nesne bağlamak için görevi değiştirme izniniz olmalıdır."
+
+msgid "Link"
+msgstr "Bağlantı"
+
+msgid "Object type"
+msgstr "Nesne türü"
+
+msgid "Reference"
+msgstr "Referans"
+
+msgid "Scheme"
+msgstr "Şema"
+
+msgid "name"
+msgstr "ad"
+
+msgid "slug"
+msgstr "kısa ad"
+
+msgid "tenant"
+msgstr "kiracı"
+
+msgid "board"
+msgstr "pano"
+
+msgid "boards"
+msgstr "panolar"
+
+msgid "Leave empty to create a default column that is copied to new boards."
+msgstr ""
+"Yeni panolara kopyalanan varsayılan bir sütun oluşturmak için boş bırakın."
+
+msgid "semantic group"
+msgstr "anlamsal grup"
+
+msgid "Completed and cancelled columns count as closed."
+msgstr "Tamamlandı ve İptal Edildi sütunları kapalı sayılır."
+
+msgid "color"
+msgstr "renk"
+
+msgid "weight"
+msgstr "ağırlık"
+
+msgid "Lower weights order columns left to right."
+msgstr "Düşük ağırlıklı sütunlar solda yer alır."
+
+msgid "description"
+msgstr "açıklama"
+
+msgid "task status"
+msgstr "görev durumu"
+
+msgid "task statuses"
+msgstr "görev durumları"
+
+msgid "This board already has a status with this name."
+msgstr "Bu panoda bu adda bir durum zaten var."
+
+msgid "A default status with this name already exists."
+msgstr "Bu adda bir varsayılan durum zaten var."
+
+msgid "A status with tasks cannot move to another board."
+msgstr "Görevleri olan bir durum başka bir panoya taşınamaz."
+
+msgid "due date"
+msgstr "bitiş tarihi"
+
+msgid "milestone"
+msgstr "kilometre taşı"
+
+msgid "milestones"
+msgstr "kilometre taşları"
+
+msgid "This board already has a milestone with this name."
+msgstr "Bu panoda bu adda bir kilometre taşı zaten var."
+
+msgid "task"
+msgstr "görev"
+
+msgid "object type"
+msgstr "nesne türü"
+
+msgid "object ID"
+msgstr "nesne kimliği"
+
+msgid "note"
+msgstr "not"
+
+msgid "linked object"
+msgstr "bağlı nesne"
+
+msgid "linked objects"
+msgstr "bağlı nesneler"
+
+msgid "This object is already linked to the task."
+msgstr "Bu nesne göreve zaten bağlı."
+
+msgid "Objects of this type cannot be linked to tasks."
+msgstr "Bu türdeki nesneler görevlere bağlanamaz."
+
+msgid "Links cannot be retargeted; delete and re-add."
+msgstr "Bağlantıların hedefi değiştirilemez; silip yeniden ekleyin."
+
+msgid "scheme"
+msgstr "şema"
+
+msgctxt "netbox_planning"
+msgid "identifier"
+msgstr "tanımlayıcı"
+
+msgid "link"
+msgstr "bağlantı"
+
+msgid "reference"
+msgstr "referans"
+
+msgid "references"
+msgstr "referanslar"
+
+msgid "The task already has this reference."
+msgstr "Görevde bu referans zaten var."
+
+msgid "status"
+msgstr "durum"
+
+msgid "title"
+msgstr "başlık"
+
+msgid "What needs to happen? Markdown works."
+msgstr "Ne yapılması gerekiyor? Markdown kullanılabilir."
+
+msgid "priority"
+msgstr "öncelik"
+
+msgid "assignees"
+msgstr "atanan kişiler"
+
+msgid "team"
+msgstr "ekip"
+
+msgid ""
+"Queue the task on a team; members see it as their work until someone is "
+"assigned."
+msgstr ""
+"Görevi bir ekibin kuyruğuna alın; biri atanana kadar ekip üyeleri onu kendi "
+"işi olarak görür."
+
+msgid "start date"
+msgstr "başlangıç tarihi"
+
+msgid "start time"
+msgstr "başlangıç saati"
+
+msgid "due time"
+msgstr "bitiş saati"
+
+msgid "Order within the status column; 0 places the task last."
+msgstr "Durum sütunundaki sıra; 0 görevi en sona koyar."
+
+msgid "created by"
+msgstr "oluşturan"
+
+msgid "closed"
+msgstr "kapalı"
+
+msgid "source"
+msgstr "kaynak"
+
+msgid "Integration namespace that owns this task, e.g. a plugin name."
+msgstr "Bu görevin sahibi olan entegrasyon ad alanı, ör. bir eklenti adı."
+
+msgid "external ID"
+msgstr "harici kimlik"
+
+msgid "Identifier within the source."
+msgstr "Kaynak içindeki tanımlayıcı."
+
+msgid "tasks"
+msgstr "görevler"
+
+msgid "A task with this source and external ID already exists."
+msgstr "Bu kaynak ve harici kimliğe sahip bir görev zaten var."
+
+msgid "Status belongs to a different board."
+msgstr "Durum başka bir panoya ait."
+
+msgid "Milestone belongs to a different board."
+msgstr "Kilometre taşı başka bir panoya ait."
+
+msgid "Due date is before the start date."
+msgstr "Bitiş tarihi başlangıç tarihinden önce."
+
+msgid "A time needs its date."
+msgstr "Saat, tarihiyle birlikte girilmelidir."
+
+msgid "Source and external ID are set together."
+msgstr "Kaynak ve harici kimlik birlikte girilmelidir."
+
+msgid "Add"
+msgstr "Ekle"
+
+msgid "Import"
+msgstr "İçe aktar"
+
+msgid "Work"
+msgstr "İş"
+
+msgid "Tasks"
+msgstr "Görevler"
+
+msgid "Boards"
+msgstr "Panolar"
+
+msgid "Milestones"
+msgstr "Kilometre Taşları"
+
+msgid "Configuration"
+msgstr "Yapılandırma"
+
+msgid "Statuses"
+msgstr "Durumlar"
+
+msgid "Linked Objects"
+msgstr "Bağlı Nesneler"
+
+msgid "References"
+msgstr "Referanslar"
+
+msgid "Name"
+msgstr "İsim"
+
+msgid "Open tasks"
+msgstr "Açık görevler"
+
+msgid "Default (template)"
+msgstr "Varsayılan (şablon)"
+
+msgid "Title"
+msgstr "Başlık"
+
+msgctxt "netbox_planning"
+msgid "Start"
+msgstr "Başlangıç"
+
+msgid "Due"
+msgstr "Bitiş"
+
+msgid "Due time"
+msgstr "Bitiş saati"
+
+msgid "Created by"
+msgstr "Tarafından oluşturuldu"
+
+msgid "Closed"
+msgstr "Kapalı"
+
+msgid "Identifier"
+msgstr "Tanımlayıcı"
+
+msgid "Start time"
+msgstr "Başlangıç saati"
+
+msgid "External ID"
+msgstr "Harici kimlik"
+
+msgid "Add task"
+msgstr "Görev ekle"
+
+msgid "Add status"
+msgstr "Durum ekle"
+
+msgid "Add milestone"
+msgstr "Kilometre taşı ekle"
+
+msgid "Integration"
+msgstr "Entegrasyon"
+
+msgid "Linked objects"
+msgstr "Bağlı nesneler"
+
+msgid "Link object"
+msgstr "Nesne bağla"
+
+msgid "Add reference"
+msgstr "Referans ekle"

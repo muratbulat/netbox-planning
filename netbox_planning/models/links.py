@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from netbox.models import ChangeLoggedModel
 
 from ..choices import TaskReferenceSchemeChoices
@@ -77,7 +78,7 @@ class TaskReference(ChangeLoggedModel):
         to="netbox_planning.Task", on_delete=models.CASCADE, related_name="references", verbose_name=_("task")
     )
     scheme = models.CharField(verbose_name=_("scheme"), max_length=30, choices=TaskReferenceSchemeChoices)
-    identifier = models.CharField(verbose_name=_("identifier"), max_length=100)
+    identifier = models.CharField(verbose_name=pgettext_lazy("netbox_planning", "identifier"), max_length=100)
     link = models.URLField(verbose_name=_("link"), max_length=500, blank=True)
     note = models.CharField(verbose_name=_("note"), max_length=200, blank=True)
 

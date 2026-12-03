@@ -21,6 +21,16 @@ test:
 migrations-check:
     cd "{{netbox_root}}" && python manage.py makemigrations netbox_planning --check --dry-run
 
+# Extract translatable strings into every catalog under netbox_planning/locale.
+# English is the source language. Needs GNU gettext and the NetBox settings.
+messages:
+    cd netbox_planning && DJANGO_SETTINGS_MODULE=netbox.settings PYTHONPATH="{{netbox_root}}:{{justfile_directory()}}" python -m django makemessages --all --no-location --ignore "tests/*" --ignore "migrations/*"
+
+# Compile the plugin catalogs only. Django's compilemessages also recompiles the catalogs
+# in NetBox's LOCALE_PATHS, so msgfmt is called directly, as compilemessages does.
+compilemessages:
+    for po in netbox_planning/locale/*/LC_MESSAGES/django.po; do msgfmt --check-format -o "${po%.po}.mo" "$po"; done
+
 check: lint test migrations-check
 
 # Release gate: versions, build, package contents

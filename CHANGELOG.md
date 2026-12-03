@@ -22,3 +22,17 @@ All notable changes to this project are documented here. The format follows
 - Permission enforcement: object permissions with constraints (e.g. per
   tenant), restricted selectors and API references, counts and exports that
   never include hidden objects, and links only to objects the user can view.
+- Internationalization: the plugin follows the NetBox interface language
+  (Django `LocaleMiddleware`: the user's NetBox language preference, otherwise
+  the browser's language). Catalogs for English (source) and Turkish under
+  `netbox_planning/locale/`, compiled `.mo` files shipped in the wheel and sdist.
+
+### Fixed
+- Task add and edit forms now show the Description field (M1 browser
+  verification, D1).
+- Linked objects and references are titled as in the navigation menu
+  ("Linked Objects", "References") instead of "Task Objects" and "Task
+  References" (D2). Only display names changed; models, API and URLs are
+  unchanged and no migration is needed (NetBox ignores verbose-name changes).
+- Edit forms no longer show a Help button that led to a 404: the plugin ships
+  no NetBox model documentation (D3).
