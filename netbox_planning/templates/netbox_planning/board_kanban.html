@@ -1,6 +1,7 @@
 {% extends 'generic/object.html' %}
 {% load static %}
 {% load i18n %}
+{% load nbp_colors %}
 {# Kanban board (UI_UX_SPECIFICATION 4; views.kanban_views.BoardKanbanView). Columns, counts and cards contain only #}
 {# what the viewer may view. Without JavaScript the board is readable and the card menus and forms still work. #}
 
@@ -84,7 +85,7 @@
                data-column-url="{% url 'plugins:netbox_planning:board_column' pk=object.pk status_pk=status.pk %}"
                aria-labelledby="nbp-column-title-{{ status.pk }}" data-testid="kanban-column">
         <header class="nbp-column-header d-flex align-items-center gap-2">
-          <span class="badge nbp-status-badge" style="background-color: #{{ status.color }}; color: {{ status.color|fgcolor }}">
+          <span class="badge nbp-status-badge" style="background-color: #{{ status.color }}; color: {{ status.color|nbp_fgcolor }}">
             <span id="nbp-column-title-{{ status.pk }}">{{ status.name }}</span>
           </span>
           {% if column.is_closed %}<i class="mdi mdi-check-circle-outline text-success" title="{% trans 'Completed or cancelled' %}" aria-hidden="true"></i>{% endif %}

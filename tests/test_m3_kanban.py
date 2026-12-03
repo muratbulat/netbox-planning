@@ -984,3 +984,18 @@ class ReviewFixesTest(PermissionMixin, BoardFixture, TestCase):
         response = self.client.get(url + "?offset=99999999999999999999999")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["X-NBP-Has-More"], "0")
+
+
+class StatusBadgeContrastTest(TestCase):
+    """Column and drawer status badges use the text colour with the higher WCAG contrast (not NetBox's threshold)."""
+
+    def test_contrast_text(self):
+        from netbox_planning.templatetags.nbp_colors import contrast_text
+
+        self.assertEqual(contrast_text("10b981"), "#000000")  # NetBox's fgcolor gives white here (2.5:1)
+        self.assertEqual(contrast_text("#3b82f6"), "#000000")  # 5.8:1 black vs 3.7:1 white
+        self.assertEqual(contrast_text("1d4ed8"), "#ffffff")
+        self.assertEqual(contrast_text("f59e0b"), "#000000")
+        self.assertEqual(contrast_text("ffffff"), "#000000")
+        self.assertEqual(contrast_text("000000"), "#ffffff")
+        self.assertEqual(contrast_text("nope"), "")
