@@ -1,0 +1,44 @@
+{% load i18n %}
+{# Upcoming maintenance on an object page (template_content.UpcomingMaintenancePanel). #}
+<div class="card" data-testid="upcoming-maintenance">
+  <h2 class="card-header">
+    {% trans "Upcoming maintenance" %}
+    <span class="badge text-bg-secondary ms-1">{{ total }}</span>
+  </h2>
+  <ul class="list-group list-group-flush">
+    {% for row in rows %}
+      {% with window=row.window %}
+        <li class="list-group-item" data-window="{{ window.pk }}">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <i class="mdi {% if window.is_outage %}mdi-flash text-danger{% else %}mdi-wrench text-warning{% endif %}" aria-hidden="true"></i>
+              <a href="{{ window.get_absolute_url }}">{{ window.name }}</a>
+              {% if window.change_freeze %}
+                <i class="mdi mdi-snowflake text-info" title="{% trans "Change freeze" %}"></i>
+              {% endif %}
+              {% if row.warnings %}
+                <i class="mdi mdi-alert text-warning" data-testid="upcoming-warning" title="{{ row.warnings|join:" " }}"></i>
+              {% endif %}
+              <div class="small text-secondary">
+                {{ window.starts_at|isodatetime:"minutes" }} – {{ window.effective_end|isodatetime:"minutes" }}
+                {% if window.provider %}· {{ window.provider }}{% endif %}
+              </div>
+            </div>
+            <div class="text-end text-nowrap">
+              {% if row.active %}
+                <span class="badge text-bg-danger" data-testid="active-now">{% trans "Active now" %}</span>
+              {% endif %}
+              <span class="badge text-bg-{{ window.get_status_color }}">{{ window.get_status_display }}</span>
+              <div class="small text-secondary">{{ row.impact.get_level_display }}</div>
+            </div>
+          </div>
+        </li>
+      {% endwith %}
+    {% endfor %}
+  </ul>
+  <div class="card-footer text-end">
+    <a href="{% url 'plugins:netbox_planning:maintenancewindow_list' %}?{{ filter_query }}">
+      {% if more %}{% blocktrans with count=more %}{{ count }} more{% endblocktrans %} · {% endif %}{% trans "All maintenance for this object" %}
+    </a>
+  </div>
+</div>

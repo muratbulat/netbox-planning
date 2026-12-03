@@ -277,7 +277,17 @@ the page shows the same data as a grouped list.
   adds *Maintenance and outages*; a board, status, assignee or team filter
   hides windows.
 - Maintenance windows have standard list, detail, edit, import, bulk edit
-  and delete pages (menu Planning › Maintenance). The detail page shows a
+  and delete pages (menu Planning › Maintenance). The add form has an
+  *Affected objects* fieldset: choose an object type (the objects selector
+  is rebuilt for it), the objects and one impact level; the impacts are
+  saved with the window or the whole save is refused (hidden object,
+  missing impact permission). Edits change impacts on the window page.
+- *Upcoming maintenance* panel (right column) on the object types in
+  `object_tab_models`: open windows and outages impacting the object that
+  have not ended, soonest first (at most 5, then a link to the filtered
+  list), with kind icon, freeze and warning icons, times, provider, status,
+  impact level and an *Active now* badge. Shown only to users who may view
+  windows, and only when there is something to show. The detail page shows a
   *Schedule warnings* panel when there are any, the impacts (*Add impact*)
   and the window's tasks. Detail and list pages show times in NetBox's
   `TIME_ZONE`, like the rest of NetBox; the calendar uses the user's

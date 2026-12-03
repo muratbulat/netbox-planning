@@ -1,6 +1,6 @@
 from circuits.models import Provider
 from django import forms
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from netbox.forms import (
@@ -16,10 +16,12 @@ from netbox.forms import (
 from netbox.forms.mixins import ChangelogMessageMixin
 from tenancy.models import Tenant
 from users.models import Group, User
+from utilities.exceptions import AbortRequest
 from utilities.forms import BOOLEAN_WITH_BLANK_CHOICES, add_blank_choice
 from utilities.forms.fields import (
     ColorField,
     CommentField,
+    ContentTypeChoiceField,
     CSVChoiceField,
     CSVModelChoiceField,
     CSVModelMultipleChoiceField,
@@ -32,7 +34,7 @@ from utilities.forms.fields import (
 from utilities.forms.forms import CSVModelForm
 from utilities.forms.mixins import GenericObjectFormMixin
 from utilities.forms.rendering import FieldSet
-from utilities.forms.widgets import DatePicker, DateTimePicker, TimePicker
+from utilities.forms.widgets import DatePicker, DateTimePicker, HTMXSelect, TimePicker
 
 from .choices import (
     ImpactLevelChoices,
@@ -52,6 +54,7 @@ from .models import (
     TaskReference,
     TaskStatus,
 )
+from .services import maintenance as maintenance_service
 from .utils.object_types import linkable_object_types
 from .utils.permissions import can_view_object
 
@@ -516,14 +519,43 @@ class CalendarFilterForm(forms.Form):
 #
 
 
+AFFECTED_FIELDSET_ID = "maintenance-affected"
+AFFECTED_FIELDS = ("impact_object_type", "impact_objects", "impact_level")
+
+
 class MaintenanceWindowForm(PrimaryModelForm):
+    """
+    Window form. On create, an *Affected objects* fieldset records impacts in the same transaction: pick an object
+    type (the objects selector is rebuilt for it over HTMX), then the objects and their impact level. Impacts are
+    written by services.maintenance (view permission on each target, add permission and constraints); edits use
+    the window's impact table instead.
+    """
+
     provider = DynamicModelChoiceField(label=_("Provider"), queryset=Provider.objects.all(), required=False)
     tenant = DynamicModelChoiceField(label=_("Tenant"), queryset=Tenant.objects.all(), required=False)
+    impact_object_type = ContentTypeChoiceField(
+        label=_("Object type"),
+        queryset=linkable_object_types(),
+        required=False,
+        widget=HTMXSelect(hx_target_id=AFFECTED_FIELDSET_ID),
+    )
+    impact_objects = DynamicModelMultipleChoiceField(
+        label=_("Objects"),
+        # Placeholder until an object type is chosen (see __init__).
+        queryset=MaintenanceWindow.objects.none(),
+        required=False,
+        disabled=True,
+        help_text=_("Choose an object type first."),
+    )
+    impact_level = forms.ChoiceField(
+        label=_("Impact level"), choices=ImpactLevelChoices, initial=ImpactLevelChoices.OUTAGE, required=False
+    )
 
     fieldsets = (
         FieldSet("kind", "status", "name", "description", "change_freeze", "tags", name=_("Window")),
         FieldSet("starts_at", "ends_at", "etr", name=_("Schedule")),
         FieldSet("provider", "external_ref", "raw_notification", name=_("Provider")),
+        FieldSet(*AFFECTED_FIELDS, name=_("Affected objects"), html_id=AFFECTED_FIELDSET_ID),
         FieldSet("tenant", name=_("Tenancy")),
     )
 
@@ -547,6 +579,58 @@ class MaintenanceWindowForm(PrimaryModelForm):
             "tags",
         )
         widgets = {"starts_at": DateTimePicker(), "ends_at": DateTimePicker(), "etr": DateTimePicker()}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            for name in AFFECTED_FIELDS:
+                del self.fields[name]
+            self.fieldsets = [fs for fs in self.fieldsets if getattr(fs, "html_id", None) != AFFECTED_FIELDSET_ID]
+            return
+        self.fields["impact_object_type"].queryset = linkable_object_types()
+        object_type = self._impact_object_type()
+        if object_type is not None:
+            field = self.fields["impact_objects"]
+            field.queryset = object_type.model_class().objects.all()
+            field.disabled = False
+            field.help_text = ""
+
+    def _impact_object_type(self):
+        value = self.data.get("impact_object_type") if self.is_bound else self.initial.get("impact_object_type")
+        try:
+            return linkable_object_types().get(pk=int(value))
+        except (TypeError, ValueError, linkable_object_types().model.DoesNotExist):
+            return None
+
+    def clean(self):
+        super().clean()
+        if self.instance.pk is None and self.cleaned_data.get("impact_objects") and not self._impact_object_type():
+            raise ValidationError({"impact_object_type": _("Choose the type of the affected objects.")})
+        return self.cleaned_data
+
+    def save(self, *args, **kwargs):
+        creating = self.instance.pk is None
+        window = super().save(*args, **kwargs)
+        objects = self.cleaned_data.get("impact_objects") if creating else None
+        if objects:
+            object_type = self._impact_object_type()
+            level = self.cleaned_data.get("impact_level") or None
+            specs = [
+                maintenance_service.ImpactSpec(object_type=object_type, object_id=obj.pk, level=level)
+                for obj in objects
+            ]
+            try:
+                # Runs inside the edit view's transaction: a refusal also rolls back the window.
+                maintenance_service.add_impacts(
+                    getattr(self.instance, "_planning_user", None),
+                    window,
+                    specs,
+                    message="You can't record an impact on an object you can't view.",
+                )
+            except (PermissionDenied, ValidationError) as e:
+                messages = e.messages if isinstance(e, ValidationError) else [str(e)]
+                raise AbortRequest(" ".join(messages)) from e
+        return window
 
 
 class MaintenanceWindowImportForm(PrimaryModelImportForm):

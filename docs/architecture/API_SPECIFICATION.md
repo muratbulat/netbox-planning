@@ -256,8 +256,28 @@ Actions:
   `object_type`/`object_id` consider only impacts the caller may view.
   Tasks gain `maintenance_window` (brief) and the `maintenance_window_id`
   filter.
-- Not yet: `ingest`, nested `impacts` on create, and the `impacts`/`tasks`
-  lists in the window representation.
+- Representation: `tasks` (brief, only tasks the caller may view) on every
+  response except `brief`; `impacts` (`id`, `url`, `display`,
+  `object_type`, `object_id`, `object`, `level`, `note`; only impacts on
+  objects the caller may view) on single-object responses (retrieve,
+  create, update, ingest).
+- Nested `impacts` on create (single and bulk): needs
+  `add_maintenanceimpact` (403 "You need permission to add impacts.") and
+  `view` on every target (403 "Impact on an object this token cannot
+  view.", also for missing objects); constraints are checked on the saved
+  impacts. Any refusal rolls back the whole create. Duplicates or
+  non-linkable types: 400 on `impacts`. `impacts` on update: 400 (use
+  `maintenance-impacts/`).
+- `POST maintenance-windows/ingest/`: `provider` (ID, slug, or
+  `{"id"}`/`{"slug"}`) and `external_ref` are required (400 "Unknown
+  provider: {value}." / "A provider notice needs its provider." / "A
+  provider notice needs its reference."). Other fields as on create;
+  unknown `kind`/`status` → 400, model validation as in DATA_MODEL §4.8. A
+  match is updated in place (row-locked, change-logged) if the caller may
+  `change` it, else 403. `impacts` present replaces the impacts the caller
+  can see (add, change level/note, remove; each needs the matching impact
+  permission); impacts on objects the caller cannot view are kept. 201 when
+  created, 200 when updated; the response is the window with `impacts`.
 
 ## 6. Calendar JSON feed
 

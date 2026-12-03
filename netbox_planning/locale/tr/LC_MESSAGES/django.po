@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 02:08+0000\n"
+"POT-Creation-Date: 2026-12-03 16:56+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -33,6 +33,33 @@ msgstr "Görüntüleyemediğiniz bir nesneyi bağlayamazsınız."
 
 msgid "You can't record an impact on an object you can't view."
 msgstr "Görüntüleyemediğiniz bir nesne üzerinde etki kaydedemezsiniz."
+
+msgid "Impacts are given on create; change them through maintenance-impacts/."
+msgstr ""
+"Etkiler oluşturma sırasında verilir; değiştirmek için maintenance-impacts/ "
+"kullanın."
+
+msgid ""
+"Ingesting notices needs permission to add and change maintenance windows."
+msgstr ""
+"Bildirimleri içe almak için bakım pencerelerini ekleme ve değiştirme izni "
+"gerekir."
+
+msgid "Expected a single object."
+msgstr "Tek bir nesne bekleniyor."
+
+msgid "A provider notice needs its reference."
+msgstr "Bir sağlayıcı bildiriminin referansı olmalıdır."
+
+msgid "You can't change the window for this reference."
+msgstr "Bu referansa ait pencereyi değiştiremezsiniz."
+
+msgid "A provider notice needs its provider."
+msgstr "Bir sağlayıcı bildiriminin sağlayıcısı olmalıdır."
+
+#, python-brace-format
+msgid "Unknown provider: {value}."
+msgstr "Bilinmeyen sağlayıcı: {value}."
 
 msgid "Calendar"
 msgstr "Takvim"
@@ -319,8 +346,23 @@ msgstr "Göster"
 msgid "Provider"
 msgstr "Sağlayıcı"
 
+msgid "Objects"
+msgstr "Nesneler"
+
+msgid "Choose an object type first."
+msgstr "Önce bir nesne türü seçin."
+
+msgid "Impact level"
+msgstr "Etki düzeyi"
+
 msgid "Window"
 msgstr "Pencere"
+
+msgid "Affected objects"
+msgstr "Etkilenen nesneler"
+
+msgid "Choose the type of the affected objects."
+msgstr "Etkilenen nesnelerin türünü seçin."
 
 msgid "Kind"
 msgstr "Tür"
@@ -684,6 +726,21 @@ msgstr "{objects} üzerinde “{other}” ile kesinti çakışması."
 msgid "Overlaps maintenance “{other}” on {objects}."
 msgstr "“{other}” bakımıyla {objects} üzerinde çakışıyor."
 
+msgid "Impact on an object this token cannot view."
+msgstr "Bu belirtecin görüntüleyemediği bir nesne üzerinde etki."
+
+msgid "You need permission to add impacts."
+msgstr "Etki eklemek için izniniz olmalıdır."
+
+msgid "You need permission to change impacts."
+msgstr "Etkileri değiştirmek için izniniz olmalıdır."
+
+msgid "You need permission to delete impacts."
+msgstr "Etkileri silmek için izniniz olmalıdır."
+
+msgid "An object is listed more than once."
+msgstr "Bir nesne birden fazla kez listelenmiş."
+
 msgid "Name"
 msgstr "İsim"
 
@@ -755,6 +812,19 @@ msgstr "Tarihli görevleri liste olarak göster"
 
 msgid "Schedule warnings"
 msgstr "Zamanlama uyarıları"
+
+msgid "Upcoming maintenance"
+msgstr "Yaklaşan bakım"
+
+msgid "Active now"
+msgstr "Şu anda etkin"
+
+#, python-format
+msgid "%(count)s more"
+msgstr "%(count)s tane daha"
+
+msgid "All maintenance for this object"
+msgstr "Bu nesnenin tüm bakımları"
 
 msgid ""
 "Planned-change checks (maintenance windows and change freezes) become "
