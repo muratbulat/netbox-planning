@@ -5,7 +5,30 @@ and CHANGELOG, and a local commit series. Nothing is pushed or published
 until the maintainer authorises it.
 
 Milestone ids match the *MS* column of the
-[feature parity matrix](../research/FEATURE_PARITY_MATRIX.md).
+[feature parity matrix](../research/FEATURE_PARITY_MATRIX.md), which also
+carries the per-feature implementation status.
+
+## Status (reconciled 2026-12-03)
+
+Checked against the source, the unit/integration tests (601), the browser
+suites in `tests/e2e/` and the git history up to `c4bc1cb`. Terms:
+*tested* = implemented with automated tests; *implemented* = present
+without a test of its own (mostly inherited from NetBox); *partial*;
+*not implemented*; *deferred*.
+
+| Milestone | Status | In short |
+|---|---|---|
+| M0 Scaffold | Implemented; CI never executed | Package, tooling, docs, vendoring present; GitHub workflows exist but nothing has been pushed, so they have never run |
+| M1 Core models and generic UI | Tested | Plus TaskObject/TaskReference pulled forward from M2 |
+| M2 Linking, object tabs, GraphQL | Partial (models only) | Link/reference models and single-object link form done (in M1); tabs, multi-select, `link`/`upsert`, task link filters, GraphQL, integration API missing |
+| M3 Kanban | Not implemented | Only groundwork: `Task.weight` ordering and assignee/board filters |
+| M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
+| M5 My work, notifications, feeds | Not implemented (querysets only) | `for_user` and `overdue` querysets tested |
+| M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
+| M7 Hardening, 0.1.0 RC | Partial | List query-count baselines, en/tr, light/dark browser checks, 800-day calendar timing; the rest open |
+
+The roadmap below kept its original order, but M4 was built before M2 and
+M3 at the maintainer's request.
 
 ## M0 — Scaffold (this change set)
 
@@ -20,6 +43,15 @@ Milestone ids match the *MS* column of the
 
 Exit: `python manage.py check` passes with the plugin enabled on NetBox
 4.7.6; smoke test green in CI.
+
+**Status (reconciled 2026-12-03): implemented; CI not yet executed.**
+Package, `pyproject.toml`, ruff, pre-commit, `justfile`, test runner,
+smoke tests (`tests/test_plugin.py`), the four workflows (`ci`,
+`netbox-matrix`, `security`, `publish-pypi`), the project documents and the
+vendoring tool (`tools/vendor_assets.py verify`, run by `just lint`) are
+present. `manage.py check` passes on NetBox 4.7.6 (NetBox-Lab). The
+repository has no remote and nothing has been pushed, so no workflow has
+run: "green in CI" is unverified, and only NetBox 4.7.6 has been tested.
 
 ## M1 — Core models and generic UI
 
@@ -63,6 +95,23 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 - Integration API v1.0 draft: `ensure_task`, `link_objects`,
   `add_reference`, `find_tasks`.
 
+**Status (reconciled 2026-12-03): partial — models only.**
+
+- Tested (delivered with M1): `TaskObject` and `TaskReference` models,
+  single-object link form, REST CRUD for both, `TaskObject` filters
+  `object_type`/`object_id`, the `linkable_models` setting, links to
+  objects the user cannot view hidden everywhere.
+- Implemented, not fully tested: Task `source` filter (the
+  `source`/`external_id` rules are tested, the filter is not); links whose
+  target was deleted are hidden by `restrict()` by construction, without a
+  dedicated test.
+- Not implemented: multi-select link form; target-delete cleanup; *Tasks*
+  tab and *Add task* button on core models (no
+  `register_model_view(..., "tasks")`); REST `link` and `upsert`; Task
+  filters `object_type`/`object_id` and `reference`; GraphQL (no
+  `graphql_schema`); Integration API draft (`ensure_task`, `link_objects`,
+  `add_reference`, `find_tasks`).
+
 ## M3 — Kanban board
 
 - Board view: columns, cards, schedule labels, filter chips.
@@ -73,6 +122,16 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 
 Exit: Danbyte workflows W2, W4, W5 reproduced (see
 [USER_WORKFLOWS.md](../research/USER_WORKFLOWS.md)).
+
+**Status (reconciled 2026-12-03): not implemented.** No board view,
+cards, SortableJS, `move` endpoint, quick-add, add column, drawer,
+inline editors or column pagination exist; the exit workflows are not
+reproduced. Groundwork that exists and is tested: `Task.weight` with
+default ordering (`weight`, `pk`), the `(board, status, weight)` index and
+new tasks appended to their column; task list/API filters `board_id`,
+`status_id`, `assignee`, `unassigned`, `team_id` (what the board's filter
+chips would use); the calendar's board filter. Task drag and drop exists
+only on the calendar (dates, not status).
 
 ## M4 — Calendar and maintenance
 
@@ -113,6 +172,11 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
 - Daily reminder system job.
 - Calendar feed tokens and RFC 5545 ICS endpoint.
 
+**Status (reconciled 2026-12-03): not implemented** beyond the
+`TaskQuerySet.for_user` ("my work" rule) and `overdue` querysets, which are
+tested, and the `email_notifications`/`reminder_lookahead_days` settings,
+which nothing reads yet.
+
 ## M6 — Planned changes
 
 - PlannedChange model, plannable-model resolution, diff engine, secret
@@ -127,6 +191,10 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
 Exit: Danbyte workflows W7, W8 reproduced with explicit approval and
 confirmation.
 
+**Status (reconciled 2026-12-03): not implemented.** The calendar and its
+feed report planned changes as `unavailable_kinds`/`unavailable_checks`;
+`services/conflicts.py` holds only the maintenance warnings.
+
 ## M7 — Hardening and 0.1.0 release candidate
 
 - Integration API 1.0 frozen, signals, documentation for plugin authors.
@@ -137,6 +205,17 @@ confirmation.
   settings), screenshots of netbox-planning itself.
 - Release checklist; PyPI publication only after explicit authorisation.
 
+**Status (reconciled 2026-12-03): partial.** Done early: query-count
+baselines for the list pages and list endpoints of seven models
+(`netbox_planning/tests/query_counts.json`), plus constant-query tests for
+the calendar feed and the upcoming-maintenance panel; the calendar's
+800-day range measured (0.87 s for 2 000 tasks and 300 windows on the
+development server); English/Turkish and light/dark checked in the browser
+suites; offline install, wheel/sdist and `twine check` verified. Open:
+Integration API 1.0 and signals, accessibility pass, mobile layout, the
+2 000-task board (needs M3), user and admin guides, screenshots, release
+checklist.
+
 ## Post-1.0 candidates
 
 - Subtasks (single-level `parent`), bulk/scheduled apply jobs,
@@ -146,7 +225,12 @@ confirmation.
 
 ## Recommended next milestone
 
-**M1 — Core models and generic UI.** It has no frontend risk, exercises the
-whole packaging and CI chain with real migrations, and every later
-milestone depends on its models. Start with `TaskStatus` seeding and
-`Task.clean()` tests ported from Danbyte's `planning/tests.py`.
+**M2 — Linking, object tabs, GraphQL** (as of 2026-12-03). Its models
+already exist and are tested, so what remains is mostly NetBox extension
+points with little frontend risk: the *Tasks* tab and *Add task* button,
+the multi-select link form, REST `link`/`upsert` and the missing task
+filters, GraphQL types, and the Integration API draft that other plugins
+(such as netbox_vulnerabilities) need to create remediation tasks. M3
+(Kanban) follows: it adds the vendored SortableJS, the `move` endpoint and
+HTMX drawer, and its *Add task from an object* and card chips build on
+M2's links. M5 and M6 stay after M3.
