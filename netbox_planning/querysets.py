@@ -1,5 +1,6 @@
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from utilities.querysets import RestrictedQuerySet
 
 from .choices import TaskStatusGroupChoices
@@ -37,6 +38,24 @@ class TaskQuerySet(RestrictedQuerySet):
         if now_time is not None:
             query |= Q(due_date=today, due_time__isnull=False, due_time__lte=now_time)
         return self.open().filter(query)
+
+    def scheduled(self):
+        """Tasks with a start date or a due date (undated tasks never appear on the calendar)."""
+        return self.filter(Q(start_date__isnull=False) | Q(due_date__isnull=False))
+
+    def in_range(self, start, end):
+        """
+        Tasks whose scheduled span overlaps the half-open date range [start, end) (Danbyte calendar
+        overlap rule). The span runs from the start date to the due date, both inclusive; a task with
+        only one of the two dates occupies that single day.
+        """
+        span_start = Coalesce("start_date", "due_date")
+        span_end = Coalesce("due_date", "start_date")
+        return (
+            self.scheduled()
+            .annotate(_span_start=span_start, _span_end=span_end)
+            .filter(_span_start__lt=end, _span_end__gte=start)
+        )
 
 
 class TaskObjectQuerySet(RestrictedQuerySet):

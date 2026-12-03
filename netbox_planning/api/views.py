@@ -1,9 +1,19 @@
+from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
 from netbox.api.viewsets import NetBoxModelViewSet
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.negotiation import DefaultContentNegotiation
+from rest_framework.renderers import JSONRenderer
+from rest_framework.response import Response
 from rest_framework.routers import APIRootView
+from rest_framework.views import APIView
 
 from .. import filtersets
 from ..models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from ..services import calendar
 from . import serializers
 
 
@@ -57,3 +67,51 @@ class TaskReferenceViewSet(NetBoxModelViewSet):
     queryset = TaskReference.objects.all()
     serializer_class = serializers.TaskReferenceSerializer
     filterset_class = filtersets.TaskReferenceFilterSet
+
+
+class CalendarContentNegotiation(DefaultContentNegotiation):
+    """``format`` selects DRF renderers; ``?format=fullcalendar`` is the documented event-list variant (JSON)."""
+
+    def select_renderer(self, request, renderers, format_suffix=None):
+        if request.query_params.get(self.settings.URL_FORMAT_OVERRIDE) == "fullcalendar":
+            renderer = JSONRenderer()
+            return renderer, renderer.media_type
+        return super().select_renderer(request, renderers, format_suffix)
+
+
+class CalendarView(APIView):
+    """
+    Calendar JSON feed (API_SPECIFICATION.md section 6): dated tasks and milestones in ``[start, end)``,
+    each source restricted by the caller's own view permission. Business logic lives in services.calendar.
+    """
+
+    permission_classes = [IsAuthenticatedOrLoginNotRequired]
+    content_negotiation_class = CalendarContentNegotiation
+
+    def get_view_name(self):
+        return _("Calendar")
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("start", OpenApiTypes.DATE, required=True, description="First day (inclusive)."),
+            OpenApiParameter("end", OpenApiTypes.DATE, required=True, description="Last day (exclusive)."),
+            OpenApiParameter("kind", OpenApiTypes.STR, many=True, enum=calendar.KINDS),
+            OpenApiParameter("board_id", OpenApiTypes.INT, many=True),
+            OpenApiParameter("assignee_id", OpenApiTypes.INT, many=True),
+            OpenApiParameter("team_id", OpenApiTypes.INT, many=True),
+            OpenApiParameter("status_id", OpenApiTypes.INT, many=True),
+            OpenApiParameter("format", OpenApiTypes.STR, enum=["json", "fullcalendar"]),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        if not request.user.has_perm("netbox_planning.view_task"):
+            raise PermissionDenied(_("You need permission to view tasks."))
+        try:
+            query = calendar.parse_query(request.query_params)
+        except ValidationError as error:
+            return Response(error.message_dict, status=400)
+        data = calendar.collect(request.user, query)
+        if request.query_params.get("format") == "fullcalendar":
+            return Response(calendar.fullcalendar_events(data))
+        return Response(calendar.json_feed(data))

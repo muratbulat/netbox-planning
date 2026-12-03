@@ -28,7 +28,17 @@ menu = PluginMenu(
     label=_("Planning"),
     icon_class="mdi mdi-calendar-check",
     groups=(
-        (_("Work"), (item("task", _("Tasks")), item("board", _("Boards")), item("milestone", _("Milestones")))),
+        (
+            _("Work"),
+            (
+                item("task", _("Tasks")),
+                PluginMenuItem(
+                    link=f"{P}:calendar", link_text=_("Calendar"), permissions=[f"{APP}.view_task"], buttons=()
+                ),
+                item("board", _("Boards")),
+                item("milestone", _("Milestones")),
+            ),
+        ),
         (
             _("Configuration"),
             (

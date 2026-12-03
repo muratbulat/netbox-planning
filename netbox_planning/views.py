@@ -1,13 +1,23 @@
+import datetime
+
+from django.middleware.csrf import get_token
+from django.shortcuts import render
+from django.urls import reverse
+from django.utils import translation
+from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
+from django.views.generic import View
 from extras.ui.panels import CustomFieldsPanel, TagsPanel
 from netbox.object_actions import AddObject, BulkDelete, BulkExport, BulkImport
 from netbox.ui import actions, attrs, layout, panels
 from netbox.views import generic
-from utilities.views import GetRelatedModelsMixin, register_model_view
+from utilities.forms.utils import restrict_form_fields
+from utilities.views import ContentTypePermissionRequiredMixin, GetRelatedModelsMixin, register_model_view
 
 from . import filtersets, forms, tables
 from .choices import TaskStatusGroupChoices
 from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .services import calendar
 from .utils.permissions import restricted_count
 
 CLOSED = {"status__group__in": TaskStatusGroupChoices.CLOSED}
@@ -535,3 +545,81 @@ class TaskReferenceBulkDeleteView(generic.BulkDeleteView):
     queryset = TaskReference.objects.all()
     filterset = filtersets.TaskReferenceFilterSet
     table = tables.TaskReferenceTable
+
+
+#
+# Calendar
+#
+
+
+class CalendarView(ContentTypePermissionRequiredMixin, View):
+    """Month/week/day/agenda calendar of dated tasks and milestones (UI_UX_SPECIFICATION.md section 7)."""
+
+    template_name = "netbox_planning/calendar.html"
+    VIEWS = ("dayGridMonth", "timeGridWeek", "timeGridDay", "listWeek")
+    FILTER_PERMISSIONS = {"assignee_id": "users.view_user", "team_id": "users.view_group"}
+
+    def get_required_permission(self):
+        return "netbox_planning.view_task"
+
+    def get(self, request):
+        form = forms.CalendarFilterForm(request.GET)
+        restrict_form_fields(form, request.user)
+        for name, permission in self.FILTER_PERMISSIONS.items():
+            if not request.user.has_perm(permission):
+                del form.fields[name]
+
+        initial_view = request.GET.get("view")
+        if initial_view not in self.VIEWS:
+            initial_view = self.VIEWS[0]
+        try:
+            initial_date = datetime.date.fromisoformat(request.GET.get("date", "")).isoformat()
+        except ValueError:
+            initial_date = None
+
+        can_add = request.user.has_perm("netbox_planning.add_task")
+        config = {
+            "eventsUrl": reverse("plugins-api:netbox_planning-api:calendar"),
+            "locale": translation.get_language() or "en",
+            "timeZone": str(calendar.get_timezone(request.user)),
+            "now": calendar.local_now(request.user).strftime("%Y-%m-%dT%H:%M:%S"),
+            "initialView": initial_view,
+            "initialDate": initial_date,
+            "addTaskUrl": reverse("plugins:netbox_planning:task_add") if can_add else None,
+            "csrfToken": get_token(request),
+            "filterParams": ["board_id", "status_id", "assignee_id", "team_id", "kind"],
+            "strings": {
+                "agenda": gettext("Agenda"),
+                "confirmTitle": gettext("Reschedule?"),
+                "confirmBody": gettext("Move “{title}” to {when}?"),
+                "confirmOk": gettext("Reschedule"),
+                "confirmCancel": gettext("Cancel"),
+                "saved": gettext("Rescheduled “{title}” to {when}."),
+                "cancelled": gettext("Rescheduling cancelled; nothing was changed."),
+                "conflict": gettext(
+                    "“{title}” was changed by someone else in the meantime. The calendar has been refreshed; "
+                    "check the new dates and try again."
+                ),
+                "forbidden": gettext("You don't have permission to change “{title}”. Nothing was changed."),
+                "gone": gettext("“{title}” no longer exists or is no longer visible to you."),
+                "invalid": gettext("“{title}” could not be rescheduled: {errors}"),
+                "allDaySwitch": gettext(
+                    "Moving between all-day and timed slots is not supported. Edit the task instead."
+                ),
+                "network": gettext("The server could not be reached. Nothing was changed."),
+                "loadFailed": gettext("Calendar events could not be loaded."),
+                "readOnly": gettext("Read-only: you can't change this item."),
+                "addTaskOn": gettext("Add task due {date}"),
+                "counts": gettext("Tasks: {tasks} · Milestones: {milestones}"),
+            },
+        }
+        return render(
+            request,
+            self.template_name,
+            {
+                "form": form,
+                "config": config,
+                "timezone": config["timeZone"],
+                "unavailable_kinds": [k for k in calendar.KINDS if k not in calendar.AVAILABLE_KINDS],
+            },
+        )

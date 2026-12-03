@@ -5,7 +5,9 @@ from . import views  # noqa: F401  (registers the model views)
 
 app_name = "netbox_planning"
 
-urlpatterns = []
+urlpatterns = [
+    path("calendar/", views.CalendarView.as_view(), name="calendar"),
+]
 for prefix, model in (
     ("boards", "board"),
     ("statuses", "taskstatus"),

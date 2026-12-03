@@ -173,11 +173,39 @@ midpoint; when no gap remains the column is renumbered in one transaction.
 
 ### 4.3 Calendar
 
-`services.calendar.collect(user, start, end, boards, kinds)` returns the
-four Danbyte sources (dated tasks, milestones, open planned changes by
-effective date, maintenance windows/outages), each queryset restricted with
-`.restrict(user, "view")`. The same function feeds the calendar page JSON,
-the REST endpoint and the ICS feed.
+`services.calendar.parse_query(params)` validates the request and
+`services.calendar.collect(user, query)` returns the Danbyte sources, each
+queryset restricted with `.restrict(user, "view")` (constraints included),
+plus the subset the user may `change` (per-event `editable`). The REST
+endpoint renders it as the documented JSON or as FullCalendar events; the
+calendar page only loads the endpoint. The ICS feed (M5) will reuse it.
+
+Implemented in M4 (calendar part): dated tasks and milestones. Planned
+changes (M6) and maintenance windows/outages (M4 maintenance part) have no
+models yet: the `change` and `maintenance` kinds are accepted, always empty,
+and listed in the response's `unavailable_kinds`.
+
+Dates and times. Ranges are half-open `[start, end)`. A task spans its start
+date to its due date, both inclusive (a single date occupies that day);
+all-day FullCalendar events get the exclusive end `due + 1 day`. A task is
+timed only when the time of each date it has is set; resizing needs both
+dates. Task dates and times are wall-clock values (`DateField`/`TimeField`
+without a zone): they are sent without an offset and FullCalendar runs in
+`UTC` mode so they display exactly as entered, unaffected by time zones and
+DST. The calendar time zone (user preference `timezone`, else NetBox
+`TIME_ZONE`) decides "today" and "now".
+
+Rescheduling. Drag and resize call the normal `PATCH tasks/{id}/` and
+`PATCH milestones/{id}/` endpoints with `If-Match` set to the event's
+`etag` (NetBox's weak ETag from `last_updated`). NetBox re-checks the
+object permission and its constraints, validates the model (`clean()`),
+checks the ETag under a row lock (412 on a concurrent change) and records
+the change in the change log as any API edit. The page asks for
+confirmation first and restores the event on cancel or any error, with a
+localized message for 400, 403, 404, 412 and network errors.
+
+Schedule warnings (section 6) need maintenance windows, change freezes and
+planned changes; none exists yet, so the calendar shows no warnings.
 
 ### 4.4 Notifications and reminders
 
@@ -237,7 +265,15 @@ reminders.
   be one NetBox offers. No code changes are needed.
 - `just compilemessages` calls `msgfmt` on the plugin catalogs only; Django's
   `compilemessages` would also recompile NetBox's catalogs under
-  `LOCALE_PATHS`.
+  `LOCALE_PATHS`. Likewise `just messages` passes one `-l` per existing
+  plugin language: `makemessages --all` would also create plugin catalogs
+  for every language in `LOCALE_PATHS`.
+- Calendar (M4): `calendar.js` reads all its messages from the page's JSON
+  config (`json_script`, translated with `gettext` in the view).
+  FullCalendar's own labels (month names, toolbar buttons, week numbers)
+  come from the vendored `locales-all.global.min.js`, selected with the
+  active NetBox language code, so a new NetBox language needs no calendar
+  code either (unknown codes fall back to English).
 
 ## 6. Conflict detection
 

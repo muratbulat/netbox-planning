@@ -1,4 +1,32 @@
 {
-  "_comment": "Pinned third-party frontend assets. Empty until M3 (SortableJS 1.15.x) and M4 (FullCalendar 6.1.x standard bundle). See tools/vendor_assets.py.",
-  "assets": []
+  "_comment": "Pinned third-party frontend assets (see tools/vendor_assets.py). FullCalendar 6.1.22 standard bundle and its locale bundle (M4); SortableJS arrives in M3. Digests were checked against the npm registry's sha512 integrity values before pinning.",
+  "assets": [
+    {
+      "package": "fullcalendar",
+      "version": "6.1.22",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/fullcalendar/-/fullcalendar-6.1.22.tgz",
+      "member": "package/index.global.min.js",
+      "dest": "fullcalendar/index.global.min.js",
+      "sha256": "65f927f1802cb35428b9c5e2a8d2276633880a89ee5ea5f9a7727f79892786ea"
+    },
+    {
+      "package": "fullcalendar",
+      "version": "6.1.22",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/fullcalendar/-/fullcalendar-6.1.22.tgz",
+      "member": "package/LICENSE.md",
+      "dest": "fullcalendar/LICENSE.md",
+      "sha256": "4c0b0dae26c99e3b11be70b990a703be4deb75e21884104582e0e217786d3209"
+    },
+    {
+      "package": "@fullcalendar/core",
+      "version": "6.1.22",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@fullcalendar/core/-/core-6.1.22.tgz",
+      "member": "package/locales-all.global.min.js",
+      "dest": "fullcalendar/locales-all.global.min.js",
+      "sha256": "8689b78fe8d49aef0ad93c183a46976b276677ecbe7e28d6506053ed9c4229e7"
+    }
+  ]
 }
