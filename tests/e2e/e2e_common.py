@@ -1,0 +1,179 @@
+"""
+Shared helpers for the browser suites (tests/e2e/README.md).
+
+Safety: the suites only talk to the isolated server started by ``e2e.sh`` on 127.0.0.1:$NBP_E2E_PORT. Before any
+browser starts, ``guard()`` checks that the server answers with the isolated configuration's cookie names (a live
+NetBox sets the default names) and refuses port 8000. Sessions exist only for the synthetic users of the isolated
+database; they are read from the state directory outside the repository and never written to the outputs.
+"""
+
+import json
+import os
+import platform
+import re
+import shlex
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+E2E_DIR = Path(__file__).resolve().parent
+PORT = int(os.environ.get("NBP_E2E_PORT", "8010"))
+BASE = f"http://127.0.0.1:{PORT}"
+OUTPUT = Path(os.environ.get("NBP_E2E_OUT", E2E_DIR / "output"))
+HEADLESS = "--headed" not in sys.argv
+COOKIE = "nbp_e2e_sessionid"
+CSRF_COOKIE = "nbp_e2e_csrftoken"
+
+results, console_errors, failed_requests = [], [], []
+
+
+# ------------------------------------------------------------------ shell access to the isolated instance
+def _shell_prefix():
+    if os.environ.get("NBP_E2E_SHELL"):
+        return shlex.split(os.environ["NBP_E2E_SHELL"])
+    if platform.system() == "Windows":
+        return ["wsl.exe", "-d", os.environ.get("NBP_E2E_DISTRO", "NetBox-Lab"), "--"]
+    return []
+
+
+def _shell_path(path):
+    """The driver's path as seen by the shell that runs it (WSL path when the browser runs on Windows)."""
+    text = str(path)
+    if platform.system() == "Windows" and not os.environ.get("NBP_E2E_SHELL"):
+        drive, rest = text[0].lower(), text[2:].replace("\\", "/")
+        return f"/mnt/{drive}{rest}"
+    return text
+
+
+def e2e(*args, stdin=None):
+    """Run ``e2e.sh <args>`` and return its stdout."""
+    env_names = ("NBP_E2E_DB", "NBP_E2E_PORT", "NBP_E2E_STATE", "NBP_PKG", "NETBOX_ROOT")
+    env = [f"{n}={os.environ[n]}" for n in env_names if os.environ.get(n)]
+    command = [*_shell_prefix(), "env", *env, "bash", _shell_path(E2E_DIR / "e2e.sh"), *args]
+    return subprocess.run(command, input=stdin, capture_output=True, text=True, check=True).stdout
+
+
+def shell(code):
+    """Run Django shell code on the isolated database (the overlay refuses any other database)."""
+    return e2e("shell", stdin=code)
+
+
+def seed():
+    return json.loads(re.search(r"^SEED (\{.*\})$", e2e("seed"), re.M).group(1))
+
+
+def sessions():
+    return json.loads(e2e("sessions"))
+
+
+def guard():
+    """Refuse to run against anything but the isolated server."""
+    if PORT in (80, 443, 8000):
+        raise SystemExit(f"refusing port {PORT}")
+    with urllib.request.urlopen(f"{BASE}/login/", timeout=10) as response:
+        cookies = " ".join(response.headers.get_all("Set-Cookie") or [])
+    if f"{CSRF_COOKIE}=" not in cookies:
+        raise SystemExit(f"{BASE} is not the isolated e2e server (no {CSRF_COOKIE} cookie); start it with e2e.sh start")
+
+
+# ------------------------------------------------------------------ results
+def record(name, ok, detail=""):
+    results.append({"check": name, "ok": bool(ok), "detail": str(detail)[:300]})
+    print(("PASS " if ok else "FAIL ") + name + (f"  [{str(detail)[:200]}]" if detail else ""), flush=True)
+
+
+def check(name, fn):
+    try:
+        ok, detail = fn()
+    except Exception as e:  # noqa: BLE001
+        ok, detail = False, f"{type(e).__name__}: {e}"
+    record(name, ok, detail)
+
+
+def output_dir(suite):
+    path = OUTPUT / suite
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def finish(suite, expected_console=()):
+    """Write results JSON and exit non-zero on any failed check or unexpected console error."""
+    unexpected = [e for e in console_errors if not any(p in e for p in expected_console)]
+    summary = {
+        "results": results,
+        "console_errors": console_errors,
+        "unexpected_console_errors": unexpected,
+        "failed_requests": failed_requests,
+    }
+    (output_dir(suite) / "results.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), "utf-8")
+    passed = sum(r["ok"] for r in results)
+    print(
+        f"\n{suite}: {passed}/{len(results)} passed; console errors {len(console_errors)} "
+        f"({len(unexpected)} unexpected); failed requests {len(failed_requests)}"
+    )
+    for line in unexpected + failed_requests:
+        print("  ", line)
+    sys.exit(0 if passed == len(results) and not unexpected and not failed_requests else 1)
+
+
+# ------------------------------------------------------------------ browser
+def launch(playwright):
+    return playwright.chromium.launch(executable_path=os.environ.get("NBP_E2E_CHROMIUM") or None, headless=HEADLESS)
+
+
+def new_context(browser, session, who, language="en", theme="light", viewport=(1440, 1000)):
+    """A fresh browser context logged in as an isolated user, with NetBox language and colour mode set."""
+    ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US")
+    ctx.add_cookies(
+        [
+            {"name": session["cookie"], "value": session[who], "url": BASE},
+            {"name": "django_language", "value": language, "url": BASE},
+        ]
+    )
+    ctx.add_init_script(f"localStorage.setItem('netbox-color-mode', '{theme}')")
+    page = ctx.new_page()
+    tag = f"[{who}/{language}/{theme}]"
+    page.on("console", lambda m: m.type == "error" and console_errors.append(f"{tag} {page.url} :: {m.text}"))
+    page.on("pageerror", lambda e: console_errors.append(f"{tag} {page.url} :: pageerror {e}"))
+
+    def on_response(r):
+        if r.status >= 500 or (r.status >= 400 and "/static/" in r.url):
+            failed_requests.append(f"{tag} {r.request.method} {r.url} :: {r.status}")
+
+    page.on("response", on_response)
+    return ctx, page
+
+
+def pick(page, field, text, option_text=None):
+    """Choose an option in a NetBox TomSelect field by typing and clicking the matching option."""
+    wrapper = page.locator(f"#id_{field}").locator("xpath=following-sibling::div[contains(@class,'ts-wrapper')]").first
+    wrapper.locator("input").first.focus()
+    page.keyboard.type(text, delay=20)
+    option = page.locator(".ts-dropdown:visible .option", has_text=option_text or text).first
+    option.wait_for(timeout=8000)
+    option.click()
+    page.keyboard.press("Escape")
+    page.locator("h1.page-title").first.click()  # close any open dropdown
+    page.wait_for_timeout(300)
+
+
+def submit(page):
+    page.keyboard.press("Escape")  # close a date picker popup that can overlay the sticky submit bar
+    button = page.locator(
+        "button[type=submit][name='_create']:visible, button[type=submit][name='_update']:visible"
+    ).first
+    try:
+        button.click(timeout=5000)
+    except Exception:  # noqa: BLE001
+        button.evaluate("b => b.click()")
+    page.wait_for_load_state("networkidle")
+
+
+def h1(page):
+    return page.locator("h1.page-title").first.inner_text().strip()
+
+
+def csrf_headers(page):
+    token = next(c["value"] for c in page.context.cookies(BASE) if c["name"] == CSRF_COOKIE)
+    return {"X-CSRFToken": token, "Referer": BASE + "/"}

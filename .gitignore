@@ -38,3 +38,4 @@ scratch/
 
 # Machine-local notes (environment, backups); never committed
 .local/
+tests/e2e/output/

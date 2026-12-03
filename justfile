@@ -35,6 +35,16 @@ compilemessages:
 
 check: lint test migrations-check
 
+# Browser suites against an isolated server and database (tests/e2e/README.md); needs Playwright
+e2e:
+    tests/e2e/e2e.sh setup
+    tests/e2e/e2e.sh start
+    python3 tests/e2e/e2e_m1.py; m1=$?; python3 tests/e2e/e2e_calendar.py; cal=$?; python3 tests/e2e/e2e_maintenance.py; mw=$?; tests/e2e/e2e.sh stop; exit $((m1 | cal | mw))
+
+# Drop the isolated browser-test database and state
+e2e-teardown:
+    tests/e2e/e2e.sh teardown
+
 # Release gate: versions, build, package contents
 verify: check
     python3 tools/verify_release.py versions
