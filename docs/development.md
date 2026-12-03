@@ -70,6 +70,14 @@ DJANGO_SETTINGS_MODULE=netbox.settings PYTHONPATH=. \
 
 Add `--keepdb` to reuse the test database between runs.
 
+On a NetBox server that also serves real users, run the tests as a dedicated role, not the installation's:
+`tools/db_budget.sh provision netbox_planning_test 16 test_netbox_planning <password-file>` creates a login role
+with `CONNECTION LIMIT 16` that owns only the test database; point a configuration overlay's `DATABASE` (`USER`,
+`PASSWORD`, `NAME` and `TEST.NAME` = `test_netbox_planning`, `CONN_MAX_AGE` = 0) at it and run with
+`--keepdb`. `tools/db_budget.sh run netbox_planning_test -- <test command>` checks the connection budget first,
+samples the server and the live NetBox during the run, and fails if a test connection stays open. The test runner
+runs serially (no `--parallel`); the concurrency tests open at most nine connections.
+
 What the suite covers beyond NetBox's generic view, API and GraphQL test cases: object permissions with
 constraints on every entry point (`test_permissions`, `test_m2_*`), the integration API including concurrent
 calls on separate connections (`test_m2_integration`, a `TransactionTestCase`), deletion cleanup on every delete

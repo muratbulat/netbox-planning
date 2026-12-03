@@ -95,6 +95,11 @@ All notable changes to this project are documented here. The format follows
   links are removed, change-logged, and the task gets a journal entry that
   does not name the object. The task and its other links and references are
   kept. Maintenance impacts of deleted objects are retained (hidden).
+- Test environment safety (`tools/db_budget.sh`): the browser test server and
+  the unit tests connect as dedicated roles with connection limits (12 and 16)
+  that own only their test databases; a preflight refuses to start without
+  enough free connection slots; a sampler checks the live NetBox while tests
+  run; stopping waits until every test connection is closed.
 
 ### Fixed
 - Creating the first link to an object type (UI or REST) failed with

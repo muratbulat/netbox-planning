@@ -4,7 +4,10 @@ NetBox configuration overlay for the isolated browser test server (tests/e2e/e2e
 Imports the base installation's configuration (``NBP_E2E_BASE_CONFIGURATION``, default ``netbox.configuration``)
 so no credentials are stored here, then moves every stateful resource away from it:
 
-- its own PostgreSQL database (``NBP_E2E_DB``, must end in ``_e2e`` and differ from the base database);
+- its own PostgreSQL database (``NBP_E2E_DB``, must end in ``_e2e`` and differ from the base database), reached
+  through its own role (``NBP_E2E_DB_USER``, default ``netbox_planning_e2e``) with a connection limit, so the
+  server can never take more than that many of the connection slots it shares with the installation (e2e.sh setup
+  creates the role; its password lives in the state directory, mode 0600);
 - other Redis database numbers for tasks and caching;
 - its own session and CSRF cookie names and a secret key derived from (not equal to) the base one, so sessions
   of the two instances are never interchangeable;
@@ -31,7 +34,16 @@ if not _name.endswith("_e2e") or _name == _base_db.get("NAME"):
     raise E2EConfigurationError(f"Refusing database {_name!r}: it must end in '_e2e' and not be the base database.")
 # runserver handles each request in a new thread; with persistent connections (the base CONN_MAX_AGE) every thread
 # would leave one open, and a long suite run would exhaust the PostgreSQL server it shares with the installation.
-_e2e_db = {**_base_db, "NAME": _name, "CONN_MAX_AGE": 0}
+_user = os.environ.get("NBP_E2E_DB_USER", "netbox_planning_e2e")
+if _user == _base_db.get("USER") or not _user.endswith("_e2e"):
+    raise E2EConfigurationError(f"Refusing role {_user!r}: use the dedicated '*_e2e' role, not the installation's.")
+_password_file = os.path.join(os.environ.get("NBP_E2E_STATE", ""), "db_password")
+try:
+    with open(_password_file, encoding="utf-8") as _file:
+        _password = _file.read().strip()
+except OSError as e:
+    raise E2EConfigurationError(f"No password for role {_user!r} ({_password_file}); run 'e2e.sh setup'.") from e
+_e2e_db = {**_base_db, "NAME": _name, "USER": _user, "PASSWORD": _password, "CONN_MAX_AGE": 0}
 if hasattr(_base, "DATABASES"):  # NetBox accepts one of the two forms, not both
     DATABASES = {**_base.DATABASES, "default": _e2e_db}
 else:
