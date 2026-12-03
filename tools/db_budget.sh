@@ -20,9 +20,14 @@
 #   db_budget.sh summary <logfile>
 #       Peak connections, lowest free slots and the live NetBox's worst response from a watch log.
 #
+# DB_BUDGET_DB=<database>: several runs may share one role (parallel agents, each with its own database). The
+# role's CONNECTION LIMIT stays the global cap for all of them; preflight, wait-closed and the role counts in
+# watch then look only at that database's connections of the role, so one run never waits for another.
+#
 # Needs `sudo -n -u postgres`. Never raises max_connections and never terminates a connection.
 set -euo pipefail
 
+[[ -z ${DB_BUDGET_DB:-} || ${DB_BUDGET_DB} =~ ^[a-z][a-z0-9_]{2,62}$ ]] || { echo "db_budget: invalid DB_BUDGET_DB" >&2; exit 1; }
 psql_su() { sudo -n -u postgres psql -X -At -v ON_ERROR_STOP=1 "$@"; }
 die() { echo "db_budget: $*" >&2; exit 1; }
 valid_name() { [[ $1 =~ ^[a-z][a-z0-9_]{2,62}$ ]] || die "invalid name '$1'"; }
@@ -34,7 +39,12 @@ server_slots() {
                      - coalesce(nullif(current_setting('reserved_connections', true), '')::int, 0)"
 }
 client_count() { psql_su -c "select count(*) from pg_stat_activity where backend_type = 'client backend'"; }
-role_count() { psql_su -c "select count(*) from pg_stat_activity where usename = '$1'"; }
+role_count() {
+  # The role's connections, to DB_BUDGET_DB only when set (checked at the top of this script).
+  local only=""; [[ -n ${DB_BUDGET_DB:-} ]] && only=" and datname = '$DB_BUDGET_DB'"
+  psql_su -c "select count(*) from pg_stat_activity where usename = '$1'$only"
+}
+role_total() { psql_su -c "select count(*) from pg_stat_activity where usename = '$1'"; }
 role_limit() { psql_su -c "select rolconnlimit from pg_roles where rolname = '$1'"; }
 
 scram_verifier() {
@@ -89,11 +99,13 @@ case ${1:-} in
     role=${2:?role}; margin=${3:-20}
     limit=$(role_limit "$role"); [[ -n $limit ]] || die "role $role does not exist (provision it first)"
     [[ $limit -ge 0 ]] || die "role $role has no connection limit"
-    slots=$(server_slots); used=$(client_count); mine=$(role_count "$role")
+    slots=$(server_slots); used=$(client_count); mine=$(role_count "$role"); total=$(role_total "$role")
     free=$((slots - used))
-    echo "preflight: server slots $slots, in use $used, free $free; $role limit $limit, open $mine, margin $margin"
-    [[ $mine -eq 0 ]] || die "$role still has $mine connection(s) from an earlier run; stop it first (nothing is terminated)"
-    [[ $free -ge $((limit + margin)) ]] || die "not enough free connection slots ($free < $limit + $margin); not starting"
+    # Room for what the role may still open (its limit less what other runs of it already hold) plus the margin.
+    need=$((limit - total + margin))
+    echo "preflight: server slots $slots, in use $used, free $free; $role limit $limit, open $total (${DB_BUDGET_DB:-all databases}: $mine), margin $margin"
+    [[ $mine -eq 0 ]] || die "$role still has $mine connection(s) from an earlier run${DB_BUDGET_DB:+ on $DB_BUDGET_DB}; stop it first (nothing is terminated)"
+    [[ $free -ge $need ]] || die "not enough free connection slots ($free < $need); not starting"
     ;;
   wait-closed)
     role=${2:?role}; seconds=${3:-20}
@@ -107,7 +119,7 @@ case ${1:-} in
     slots=$(server_slots)
     while true; do
       live=$(curl -s -m 10 -o /dev/null -w 'live_code=%{http_code} live_s=%{time_total}' "$url" 2>/dev/null || echo "live_code=000 live_s=10")
-      echo "$(date -u +%H:%M:%S) slots=$slots total=$(client_count) role_$role=$(role_count "$role") $live" >> "$log"
+      echo "$(date -u +%H:%M:%S) slots=$slots total=$(client_count) role_$role=$(role_total "$role") $live" >> "$log"
       sleep "${DB_BUDGET_INTERVAL:-2}"
     done
     ;;

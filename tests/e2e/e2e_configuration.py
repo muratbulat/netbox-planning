@@ -37,7 +37,7 @@ if not _name.endswith("_e2e") or _name == _base_db.get("NAME"):
 _user = os.environ.get("NBP_E2E_DB_USER", "netbox_planning_e2e")
 if _user == _base_db.get("USER") or not _user.endswith("_e2e"):
     raise E2EConfigurationError(f"Refusing role {_user!r}: use the dedicated '*_e2e' role, not the installation's.")
-_password_file = os.path.join(os.environ.get("NBP_E2E_STATE", ""), "db_password")
+_password_file = os.environ.get("NBP_E2E_PWFILE") or os.path.join(os.environ.get("NBP_E2E_STATE", ""), "db_password")
 try:
     with open(_password_file, encoding="utf-8") as _file:
         _password = _file.read().strip()
@@ -52,6 +52,11 @@ else:
 _redis = _base.REDIS
 _used = {_redis["tasks"].get("DATABASE", 0), _redis["caching"].get("DATABASE", 1)}
 _tasks_db, _cache_db = [n for n in range(15, 1, -1) if n not in _used][:2]
+if os.environ.get("NBP_E2E_REDIS_DB"):  # parallel instances: an explicit pair, never the live ones
+    _tasks_db = int(os.environ["NBP_E2E_REDIS_DB"])
+    _cache_db = _tasks_db + 1
+    if {_tasks_db, _cache_db} & _used or not 2 <= _tasks_db <= 14:
+        raise RuntimeError("NBP_E2E_REDIS_DB must be 2-14 and not one of the live Redis databases")
 REDIS = {
     "tasks": {**_redis["tasks"], "DATABASE": _tasks_db},
     "caching": {**_redis["caching"], "DATABASE": _cache_db},
