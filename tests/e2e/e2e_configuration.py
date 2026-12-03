@@ -29,10 +29,13 @@ _base_db = getattr(_base, "DATABASE", None) or getattr(_base, "DATABASES", {}).g
 _name = os.environ.get("NBP_E2E_DB", "netbox_planning_e2e")
 if not _name.endswith("_e2e") or _name == _base_db.get("NAME"):
     raise E2EConfigurationError(f"Refusing database {_name!r}: it must end in '_e2e' and not be the base database.")
+# runserver handles each request in a new thread; with persistent connections (the base CONN_MAX_AGE) every thread
+# would leave one open, and a long suite run would exhaust the PostgreSQL server it shares with the installation.
+_e2e_db = {**_base_db, "NAME": _name, "CONN_MAX_AGE": 0}
 if hasattr(_base, "DATABASES"):  # NetBox accepts one of the two forms, not both
-    DATABASES = {**_base.DATABASES, "default": {**_base_db, "NAME": _name}}
+    DATABASES = {**_base.DATABASES, "default": _e2e_db}
 else:
-    DATABASE = {**_base_db, "NAME": _name}
+    DATABASE = _e2e_db
 
 _redis = _base.REDIS
 _used = {_redis["tasks"].get("DATABASE", 0), _redis["caching"].get("DATABASE", 1)}

@@ -15,7 +15,7 @@ from django.db import connection
 from django.utils import timezone
 from users.models import Group, ObjectPermission, User
 
-from netbox_planning.models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task
+from netbox_planning.models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject
 from netbox_planning.services.calendar import TIMEZONE_PREFERENCE
 
 name = connection.settings_dict["NAME"]
@@ -82,6 +82,8 @@ Milestone.objects.filter(name__startswith="Cal ").delete()
 MaintenanceWindow.objects.filter(name__startswith=("Cal ")).delete()
 MaintenanceWindow.objects.filter(name__startswith="E2E ").delete()
 MaintenanceWindow.objects.filter(provider=provider).delete()  # ingest suite
+Task.objects.filter(title__startswith="M2 ").delete()  # M2 suite
+Site.objects.filter(slug="e2e-m2-scratch").delete()  # M2 deletion flow (removes its links through the plugin)
 
 # ------------------------------------------------------------------ M1 fixtures
 ops, _ = Board.objects.get_or_create(name="Ops", slug="ops")
@@ -103,9 +105,23 @@ Task.objects.get_or_create(
         "due_date": TODAY + dt.timedelta(days=3),
     },
 )
-Task.objects.get_or_create(
+hidden_task, _ = Task.objects.get_or_create(
     board=secret, title="Hidden task", defaults={"status": secret.statuses.get(name="To do"), "created_by": admin}
 )
+replace_psu = Task.objects.get(board=ops, title="Replace PSU")
+# The M1 suite links Replace PSU to e2e-sw1 and the M2 suite to e2e-sw2: start from no links on ops' fixtures.
+TaskObject.objects.filter(task__in=[replace_psu, hidden_task]).delete()
+
+# ------------------------------------------------------------------ M2 fixtures: Tasks tab and deletion cleanup
+m2_open = Task.objects.create(board=ops, status=todo, title="M2 open on sw1", priority="high", created_by=admin)
+m2_open.assignees.add(limited)
+m2_closed = Task.objects.create(board=ops, status=done, title="M2 closed on sw1", created_by=admin)
+for linked in (m2_open, m2_closed, hidden_task):  # the hidden board's task: never shown to e2e-limited
+    TaskObject.objects.create(task=linked, object=device)
+scratch = Site.objects.create(name="E2E M2 scratch", slug="e2e-m2-scratch")
+m2_scratch = Task.objects.create(board=ops, status=todo, title="M2 scratch site task", created_by=admin)
+TaskObject.objects.create(task=m2_scratch, object=scratch)
+TaskObject.objects.create(task=m2_scratch, object=site2)  # an unrelated link that must survive
 
 
 # ------------------------------------------------------------------ calendar fixtures (fixed dates)
@@ -177,7 +193,13 @@ ids.update(
     device=device.pk,
     device2=device2.pk,
     site=site.pk,
+    site2=site2.pk,
     provider=provider.pk,
+    m2_open=m2_open.pk,
+    m2_scratch=m2_scratch.pk,
+    scratch_site=scratch.pk,
+    replace_psu=replace_psu.pk,
+    hidden_task=hidden_task.pk,
 )
 
 

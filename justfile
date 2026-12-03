@@ -26,7 +26,8 @@ migrations-check:
 messages:
     # Only the plugin's own languages (one -l per locale/<lang>): `--all` would also take every language in
     # NetBox's LOCALE_PATHS and create plugin catalogs for them. Add a language with `mkdir -p locale/<lang>/LC_MESSAGES`.
-    cd netbox_planning && DJANGO_SETTINGS_MODULE=netbox.settings PYTHONPATH="{{netbox_root}}:{{justfile_directory()}}" python -m django makemessages $(for d in locale/*/; do printf -- '-l %s ' "$(basename "$d")"; done) --no-location --ignore "tests/*" --ignore "migrations/*"
+    # -P: the package directory must not shadow top-level modules (netbox_planning/graphql vs graphql-core).
+    cd netbox_planning && DJANGO_SETTINGS_MODULE=netbox.settings PYTHONPATH="{{netbox_root}}:{{justfile_directory()}}" python -P -m django makemessages $(for d in locale/*/; do printf -- '-l %s ' "$(basename "$d")"; done) --no-location --ignore "tests/*" --ignore "migrations/*"
 
 # Compile the plugin catalogs only. Django's compilemessages also recompiles the catalogs
 # in NetBox's LOCALE_PATHS, so msgfmt is called directly, as compilemessages does.
@@ -39,7 +40,7 @@ check: lint test migrations-check
 e2e:
     tests/e2e/e2e.sh setup
     tests/e2e/e2e.sh start
-    python3 tests/e2e/e2e_m1.py; m1=$?; python3 tests/e2e/e2e_calendar.py; cal=$?; python3 tests/e2e/e2e_maintenance.py; mw=$?; tests/e2e/e2e.sh stop; exit $((m1 | cal | mw))
+    python3 tests/e2e/e2e_m1.py; m1=$?; python3 tests/e2e/e2e_calendar.py; cal=$?; python3 tests/e2e/e2e_maintenance.py; mw=$?; python3 tests/e2e/e2e_m2.py; m2=$?; tests/e2e/e2e.sh stop; exit $((m1 | cal | mw | m2))
 
 # Drop the isolated browser-test database and state
 e2e-teardown:

@@ -1,12 +1,13 @@
 # Browser tests (Playwright)
 
-Three suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
+Four suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
 
 | Suite | Covers |
 |---|---|
 | `e2e_m1.py` | Boards, tasks, statuses, links, references: create/edit/validate, bulk edit/import/delete, D1–D4, en/tr × light/dark page tour, a constrained user |
 | `e2e_calendar.py` | Calendar views, filters, add-with-date, drag/resize with confirm/cancel, 412 conflict, server validation, permission loss, read-only events, maintenance and outages with warnings, 07:00 scroll, time zone/DST, en/tr × light/dark |
 | `e2e_maintenance.py` | Affected objects on window create (HTMX type switch, validation round trip), the *Upcoming maintenance* panel on a device page (en/tr × light/dark, hidden without permission), provider-notice ingestion over the API (201/200/400/403) |
+| `e2e_m2.py` | The *Tasks* tab on a device and a site (badge, Open/All, empty state, en/tr × light/dark), *Add task* with the device pre-linked, linking several objects at once, a constrained user who never sees the hidden board's task (tab, badge, GraphQL by list and ID), GraphQL through the browser session, link cleanup when a linked site is deleted |
 
 The unit and integration tests (`tests/test_*.py`, run by `just test`) remain the main gate; these suites check
 what only a browser shows.
@@ -20,6 +21,8 @@ what only a browser shows.
 - **Own server.** `runserver` on `127.0.0.1:$NBP_E2E_PORT` (default 8010; 80, 443 and 8000 are refused). Before a
   browser starts, `guard()` in `e2e_common.py` checks that the server sets the isolated cookie names
   (`nbp_e2e_*`); a normal NetBox does not, so a suite pointed at it stops before doing anything.
+- **No persistent database connections** (`CONN_MAX_AGE = 0`): `runserver` uses a thread per request, and kept
+  connections would pile up on the PostgreSQL server shared with the installation.
 - **Own Redis databases, cookies and secret key** (derived from, never equal to, the base one), so sessions of the
   two instances are not interchangeable. Only this plugin is enabled.
 - **Synthetic data only.** `seed.py` creates the fixtures (sites, devices, a provider, boards, tasks, windows and two
@@ -51,6 +54,7 @@ tests/e2e/e2e.sh start      # serve http://127.0.0.1:8010 in the background (log
 python tests/e2e/e2e_m1.py            # each suite seeds, runs and exits non-zero on any failure
 python tests/e2e/e2e_calendar.py
 python tests/e2e/e2e_maintenance.py   # add --headed to watch
+python tests/e2e/e2e_m2.py
 
 tests/e2e/e2e.sh stop       # stop the server
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
