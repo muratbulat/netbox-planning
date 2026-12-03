@@ -223,9 +223,16 @@ with sync_playwright() as pw:
     # detail navigation
     open_cal(page)
     ev(page, "Cal due-only").click()
+    page.wait_for_selector("dialog#nbp-drawer[open] .nbp-drawer-inner", timeout=8000)  # M3: a task opens the drawer
+    check(
+        "click event opens the task drawer",
+        lambda: (page.locator("[data-testid=drawer-title]").input_value() == "Cal due-only", page.url),
+    )
+    page.locator("[data-testid=drawer-full-page]").click()
     page.wait_for_load_state("networkidle")
     check(
-        "click event opens task detail", lambda: (page.url.endswith(f"/plugins/planning/tasks/{IDS['due']}/"), page.url)
+        "drawer 'Open full page' reaches the task detail",
+        lambda: (page.url.endswith(f"/plugins/planning/tasks/{IDS['due']}/"), page.url),
     )
     open_cal(page)
     ev(page, "Cal milestone").click()
