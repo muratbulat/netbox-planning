@@ -5,6 +5,7 @@
   gap: 0.75rem;
   align-items: flex-start;
   overflow-x: auto;
+  position: relative; /* contains the absolutely positioned .visually-hidden labels, which otherwise widen the page */
   padding-bottom: 1rem;
   scroll-snap-type: x proximity;
 }
@@ -64,6 +65,12 @@ body.nbp-dragging .nbp-column-cards {
   color: var(--tblr-body-color);
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+.nbp-card-title:focus-visible,
+.nbp-columns:focus-visible,
+.nbp-quick-add input:focus-visible {
+  outline: 2px solid var(--tblr-primary);
+  outline-offset: 2px;
 }
 .nbp-card-title:hover,
 .nbp-card-title:focus {

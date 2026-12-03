@@ -77,14 +77,14 @@
       {% if can_add_column %}{% trans "Add one below." %}{% endif %}</div>
   {% endif %}
 
-  <div class="nbp-columns" data-testid="kanban-columns">
+  <div class="nbp-columns" data-testid="kanban-columns" role="region" aria-label="{% trans "Board columns" %}" tabindex="0">
     {% for column in columns %}
       {% with status=column.status %}
       <section class="nbp-column{% if column.is_closed %} nbp-column-closed{% endif %}" data-status="{{ status.pk }}"
                data-column-url="{% url 'plugins:netbox_planning:board_column' pk=object.pk status_pk=status.pk %}"
                aria-labelledby="nbp-column-title-{{ status.pk }}" data-testid="kanban-column">
         <header class="nbp-column-header d-flex align-items-center gap-2">
-          <span class="badge nbp-status-badge" style="background-color: #{{ status.color }}; color: #{{ status.color|fgcolor }}">
+          <span class="badge nbp-status-badge" style="background-color: #{{ status.color }}; color: {{ status.color|fgcolor }}">
             <span id="nbp-column-title-{{ status.pk }}">{{ status.name }}</span>
           </span>
           {% if column.is_closed %}<i class="mdi mdi-check-circle-outline text-success" title="{% trans 'Completed or cancelled' %}" aria-hidden="true"></i>{% endif %}

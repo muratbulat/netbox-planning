@@ -56,3 +56,21 @@
 .nbp-dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
+/* Phones: label above the control instead of beside it, so selects and date fields keep their width. */
+@media (max-width: 575.98px) {
+  .nbp-drawer-props th,
+  .nbp-drawer-props td {
+    display: block;
+    width: auto;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .nbp-drawer-props th {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+}
+.nbp-drawer :focus-visible {
+  outline: 2px solid var(--tblr-primary);
+  outline-offset: 2px;
+}
