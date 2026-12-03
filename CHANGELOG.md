@@ -43,8 +43,22 @@ All notable changes to this project are documented here. The format follows
   times are wall-clock values and are shown as entered.
 - FullCalendar 6.1.22 standard bundle and locales vendored with pinned
   SHA-256 digests (no CDN); licences in `THIRD_PARTY_NOTICES.md`.
-- Not yet available: maintenance windows, outages and planned changes on the
-  calendar (no models yet), and schedule warnings.
+- M4 maintenance windows and outages: `MaintenanceWindow` (kind, status,
+  start, end/ETR, provider and reference, tenant, change freeze) and
+  `MaintenanceImpact` (affected NetBox objects with impact level), with
+  standard views, filters, search, menu *Maintenance* and REST endpoints
+  `maintenance-windows/` and `maintenance-impacts/`; tasks can reference a
+  maintenance window. Impacts and counts respect object permissions.
+- Maintenance windows and outages on the calendar (read-only, kind
+  *Maintenance and outages*), converted to the calendar time zone.
+- Schedule warnings, computed on the server: overlapping maintenance
+  windows and outages that affect the same objects, on the calendar and
+  on the window page. Warnings never reveal windows or objects the user
+  cannot view.
+- Week and day views open at 07:00; the whole day stays reachable.
+- Not yet available: planned changes on the calendar and the planned-change
+  warnings (M6), the maintenance `ingest` endpoint and the
+  upcoming-maintenance panel.
 
 ### Fixed
 - `just messages` updates only the plugin's own languages; with `--all` it

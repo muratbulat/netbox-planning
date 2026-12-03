@@ -1,4 +1,4 @@
-"""Plugin menu. M1 lists the standard object pages; Kanban, calendar and My tasks arrive in later milestones."""
+"""Plugin menu: standard object pages, the calendar (M4) and maintenance (M4). Kanban and My tasks come later."""
 
 from django.utils.translation import gettext_lazy as _
 from netbox.plugins import PluginMenu, PluginMenuButton, PluginMenuItem
@@ -37,6 +37,13 @@ menu = PluginMenu(
                 ),
                 item("board", _("Boards")),
                 item("milestone", _("Milestones")),
+            ),
+        ),
+        (
+            _("Maintenance"),
+            (
+                item("maintenancewindow", _("Maintenance Windows")),
+                item("maintenanceimpact", _("Impacts"), bulk_import=False),
             ),
         ),
         (

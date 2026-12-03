@@ -1,3 +1,4 @@
+from circuits.models import Provider
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
@@ -31,10 +32,26 @@ from utilities.forms.fields import (
 from utilities.forms.forms import CSVModelForm
 from utilities.forms.mixins import GenericObjectFormMixin
 from utilities.forms.rendering import FieldSet
-from utilities.forms.widgets import DatePicker, TimePicker
+from utilities.forms.widgets import DatePicker, DateTimePicker, TimePicker
 
-from .choices import TaskPriorityChoices, TaskReferenceSchemeChoices, TaskStatusGroupChoices
-from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .choices import (
+    ImpactLevelChoices,
+    MaintenanceKindChoices,
+    MaintenanceStatusChoices,
+    TaskPriorityChoices,
+    TaskReferenceSchemeChoices,
+    TaskStatusGroupChoices,
+)
+from .models import (
+    Board,
+    MaintenanceImpact,
+    MaintenanceWindow,
+    Milestone,
+    Task,
+    TaskObject,
+    TaskReference,
+    TaskStatus,
+)
 from .utils.object_types import linkable_object_types
 from .utils.permissions import can_view_object
 
@@ -221,6 +238,9 @@ class TaskForm(NetBoxModelForm):
     )
     assignees = DynamicModelMultipleChoiceField(label=_("Assignees"), queryset=User.objects.all(), required=False)
     team = DynamicModelChoiceField(label=_("Team"), queryset=Group.objects.all(), required=False)
+    maintenance_window = DynamicModelChoiceField(
+        label=_("Maintenance window"), queryset=MaintenanceWindow.objects.all(), required=False
+    )
     description = CommentField(label=_("Description"), required=False)
 
     fieldsets = (
@@ -228,7 +248,7 @@ class TaskForm(NetBoxModelForm):
         # Fields outside a FieldSet are not rendered by NetBox (M1 browser verification, D1).
         FieldSet("description", name=_("Description")),
         FieldSet("assignees", "team", name=pgettext_lazy("netbox_planning", "Assignment")),
-        FieldSet("start_date", "start_time", "due_date", "due_time", name=_("Schedule")),
+        FieldSet("start_date", "start_time", "due_date", "due_time", "maintenance_window", name=_("Schedule")),
     )
 
     class Meta:
@@ -241,6 +261,7 @@ class TaskForm(NetBoxModelForm):
             "milestone",
             "assignees",
             "team",
+            "maintenance_window",
             "start_date",
             "start_time",
             "due_date",
@@ -339,7 +360,7 @@ class TaskFilterForm(NetBoxModelFilterSetForm):
         FieldSet("q", "filter_id", "tag"),
         FieldSet("board_id", "status_id", "status_group", "is_open", "priority", "milestone_id", name=_("Task")),
         FieldSet("assignee_id", "unassigned", "team_id", name=pgettext_lazy("netbox_planning", "Assignment")),
-        FieldSet("due_after", "due_before", "has_due_date", name=_("Schedule")),
+        FieldSet("due_after", "due_before", "has_due_date", "maintenance_window_id", name=_("Schedule")),
         FieldSet("tenant_id", "source", name=_("Other")),
     )
     board_id = DynamicModelMultipleChoiceField(queryset=Board.objects.all(), required=False, label=_("Board"))
@@ -362,6 +383,9 @@ class TaskFilterForm(NetBoxModelFilterSetForm):
         required=False, label=_("Unassigned"), widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES)
     )
     team_id = DynamicModelMultipleChoiceField(queryset=Group.objects.all(), required=False, label=_("Team"))
+    maintenance_window_id = DynamicModelMultipleChoiceField(
+        queryset=MaintenanceWindow.objects.all(), required=False, label=_("Maintenance window")
+    )
     due_after = forms.DateField(required=False, label=_("Due on or after"), widget=DatePicker())
     due_before = forms.DateField(required=False, label=_("Due on or before"), widget=DatePicker())
     has_due_date = forms.NullBooleanField(
@@ -480,8 +504,176 @@ class CalendarFilterForm(forms.Form):
     assignee_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False, label=_("Assignee"))
     team_id = DynamicModelMultipleChoiceField(queryset=Group.objects.all(), required=False, label=_("Team"))
     kind = forms.MultipleChoiceField(
-        choices=(("task", _("Tasks")), ("milestone", _("Milestones"))),
+        choices=(("task", _("Tasks")), ("milestone", _("Milestones")), ("maintenance", _("Maintenance and outages"))),
         required=False,
         label=_("Show"),
         widget=forms.CheckboxSelectMultiple,
     )
+
+
+#
+# Maintenance windows
+#
+
+
+class MaintenanceWindowForm(PrimaryModelForm):
+    provider = DynamicModelChoiceField(label=_("Provider"), queryset=Provider.objects.all(), required=False)
+    tenant = DynamicModelChoiceField(label=_("Tenant"), queryset=Tenant.objects.all(), required=False)
+
+    fieldsets = (
+        FieldSet("kind", "status", "name", "description", "change_freeze", "tags", name=_("Window")),
+        FieldSet("starts_at", "ends_at", "etr", name=_("Schedule")),
+        FieldSet("provider", "external_ref", "raw_notification", name=_("Provider")),
+        FieldSet("tenant", name=_("Tenancy")),
+    )
+
+    class Meta:
+        model = MaintenanceWindow
+        fields = (
+            "name",
+            "kind",
+            "status",
+            "starts_at",
+            "ends_at",
+            "etr",
+            "provider",
+            "external_ref",
+            "raw_notification",
+            "change_freeze",
+            "tenant",
+            "description",
+            "owner",
+            "comments",
+            "tags",
+        )
+        widgets = {"starts_at": DateTimePicker(), "ends_at": DateTimePicker(), "etr": DateTimePicker()}
+
+
+class MaintenanceWindowImportForm(PrimaryModelImportForm):
+    kind = CSVChoiceField(label=_("Kind"), choices=MaintenanceKindChoices, required=False)
+    status = CSVChoiceField(label=_("Status"), choices=MaintenanceStatusChoices, required=False)
+    provider = CSVModelChoiceField(
+        label=_("Provider"), queryset=Provider.objects.all(), required=False, to_field_name="slug"
+    )
+    tenant = CSVModelChoiceField(label=_("Tenant"), queryset=Tenant.objects.all(), required=False, to_field_name="name")
+
+    class Meta:
+        model = MaintenanceWindow
+        fields = (
+            "name",
+            "kind",
+            "status",
+            "starts_at",
+            "ends_at",
+            "etr",
+            "provider",
+            "external_ref",
+            "change_freeze",
+            "tenant",
+            "description",
+            "owner",
+            "comments",
+            "tags",
+        )
+
+    def clean(self):
+        # Model defaults for omitted choice columns of new rows (CSV forms otherwise send blanks). Updates keep
+        # only the columns present in the CSV.
+        for name in ("kind", "status"):
+            if self.instance.pk is None and name in self.fields and not self.cleaned_data.get(name):
+                self.cleaned_data[name] = MaintenanceWindow._meta.get_field(name).default
+        return super().clean()
+
+
+class MaintenanceWindowBulkEditForm(PrimaryModelBulkEditForm):
+    status = forms.ChoiceField(label=_("Status"), choices=add_blank_choice(MaintenanceStatusChoices), required=False)
+    change_freeze = forms.NullBooleanField(
+        label=_("Change freeze"), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES)
+    )
+    provider = DynamicModelChoiceField(label=_("Provider"), queryset=Provider.objects.all(), required=False)
+    tenant = DynamicModelChoiceField(label=_("Tenant"), queryset=Tenant.objects.all(), required=False)
+
+    model = MaintenanceWindow
+    fieldsets = (FieldSet("status", "change_freeze", "provider", "tenant", "description"),)
+    nullable_fields = ("provider", "tenant", "description", "comments")
+
+
+class MaintenanceWindowFilterForm(PrimaryModelFilterSetForm):
+    model = MaintenanceWindow
+    fieldsets = (
+        FieldSet("q", "filter_id", "tag"),
+        FieldSet("kind", "status", "open", "change_freeze", name=_("Window")),
+        FieldSet("active_at", "starts_at__gte", "starts_at__lte", name=_("Schedule")),
+        FieldSet("provider_id", "internal", "tenant_id", name=_("Provider")),
+    )
+    kind = forms.MultipleChoiceField(choices=MaintenanceKindChoices, required=False, label=_("Kind"))
+    status = forms.MultipleChoiceField(choices=MaintenanceStatusChoices, required=False, label=_("Status"))
+    open = forms.NullBooleanField(
+        required=False, label=_("Open"), widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES)
+    )
+    change_freeze = forms.NullBooleanField(
+        required=False, label=_("Change freeze"), widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES)
+    )
+    active_at = forms.DateTimeField(required=False, label=_("Active at"), widget=DateTimePicker())
+    starts_at__gte = forms.DateTimeField(required=False, label=_("Starts on or after"), widget=DateTimePicker())
+    starts_at__lte = forms.DateTimeField(required=False, label=_("Starts on or before"), widget=DateTimePicker())
+    provider_id = DynamicModelMultipleChoiceField(queryset=Provider.objects.all(), required=False, label=_("Provider"))
+    internal = forms.NullBooleanField(
+        required=False, label=_("Internal"), widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES)
+    )
+    tenant_id = DynamicModelMultipleChoiceField(queryset=Tenant.objects.all(), required=False, label=_("Tenant"))
+    tag = TagFilterField(model)
+
+
+class MaintenanceImpactForm(ChangelogMessageMixin, GenericObjectFormMixin, forms.ModelForm):
+    window = DynamicModelChoiceField(label=_("Window"), queryset=MaintenanceWindow.objects.all(), selector=True)
+    object = GenericObjectChoiceField(
+        label=_("Object"),
+        content_type_queryset=linkable_object_types(),
+        required=True,
+        selector=True,
+        hx_target_id="maintenance-impact",
+    )
+
+    fieldsets = (FieldSet("window", "object", "level", "note", name=_("Impact"), html_id="maintenance-impact"),)
+
+    class Meta:
+        model = MaintenanceImpact
+        fields = ("window", "level", "note")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["object"].content_type_field.queryset = linkable_object_types()
+        if self.instance.pk:
+            # Impacts are immutable apart from level and note (remove and re-add to retarget).
+            for name in ("window", "object"):
+                self.fields[name].disabled = True
+
+    def clean(self):
+        super().clean()
+        if self.instance.pk:
+            return self.cleaned_data
+        user = getattr(self.instance, "_planning_user", None)
+        target = self.cleaned_data.get("object")
+        if target is not None:
+            # SECURITY_AND_PERMISSIONS 1.2: recording an impact needs view on the target.
+            if user is None or not can_view_object(user, target):
+                raise ValidationError({"object": _("You can't record an impact on an object you can't view.")})
+            self.instance.object = target
+        return self.cleaned_data
+
+
+class MaintenanceImpactFilterForm(NetBoxModelFilterSetForm):
+    model = MaintenanceImpact
+    fieldsets = (FieldSet("q", "filter_id"), FieldSet("window_id", "object_type_id", "level", name=_("Impact")))
+    window_id = DynamicModelMultipleChoiceField(
+        queryset=MaintenanceWindow.objects.all(), required=False, label=_("Window")
+    )
+    object_type_id = forms.ModelMultipleChoiceField(
+        queryset=linkable_object_types(), required=False, label=_("Object type")
+    )
+    level = forms.MultipleChoiceField(choices=ImpactLevelChoices, required=False, label=_("Level"))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["object_type_id"].queryset = linkable_object_types()

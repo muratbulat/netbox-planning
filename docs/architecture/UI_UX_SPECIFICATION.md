@@ -244,9 +244,15 @@ the page shows the same data as a grouped list.
 **As implemented (M4, calendar part).** Differences from the above:
 
 - Clicking an event opens the record's detail page (the task drawer comes
-  with M3). Only tasks and milestones are shown; the planned-change and
-  maintenance toggles appear when those models exist, and the page says
+  with M3). Tasks, milestones, maintenance windows (wrench icon) and
+  outages (flash icon) are shown; change-freeze windows carry a snowflake
+  and windows with a schedule warning a warning icon and outline. Their
+  tooltip lists kind, status, provider, freeze and the warnings. Windows
+  are read-only here. Planned changes appear with M6, and the page says
   so.
+- Week and day views open scrolled to 07:00 inside a fixed-height grid;
+  all 24 hours stay reachable by scrolling and nothing is hidden. Month
+  and agenda grow with their content.
 - Filters: board, status, assignee, team (assignee/team only for users
   who may view users/groups; choices are permission-restricted) and kind
   (tasks, milestones). Assignee, team and status filters hide milestones.
@@ -265,8 +271,17 @@ the page shows the same data as a grouped list.
 - Labels follow the NetBox language: page strings come from the plugin
   catalogs, FullCalendar's own labels from its vendored locale bundle.
   Colours use NetBox's Tabler variables, so light and dark follow NetBox.
-- Counter: "Tasks: N · Milestones: N". No schedule warnings (no backing
-  models yet).
+- Counter: "Tasks: N · Milestones: N · Maintenance: N · Warnings: N". A
+  *Schedule warnings* card under the calendar lists the server's warnings
+  for the visible range (none are computed in the browser). Filters: kind
+  adds *Maintenance and outages*; a board, status, assignee or team filter
+  hides windows.
+- Maintenance windows have standard list, detail, edit, import, bulk edit
+  and delete pages (menu Planning › Maintenance). The detail page shows a
+  *Schedule warnings* panel when there are any, the impacts (*Add impact*)
+  and the window's tasks. Detail and list pages show times in NetBox's
+  `TIME_ZONE`, like the rest of NetBox; the calendar uses the user's
+  calendar time zone.
 
 ## 8. Object-page integration
 

@@ -12,8 +12,9 @@ from rest_framework.routers import APIRootView
 from rest_framework.views import APIView
 
 from .. import filtersets
-from ..models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from ..services import calendar
+from ..utils.permissions import restricted_count
 from . import serializers
 
 
@@ -67,6 +68,36 @@ class TaskReferenceViewSet(NetBoxModelViewSet):
     queryset = TaskReference.objects.all()
     serializer_class = serializers.TaskReferenceSerializer
     filterset_class = filtersets.TaskReferenceFilterSet
+
+
+class MaintenanceWindowViewSet(NetBoxModelViewSet):
+    queryset = MaintenanceWindow.objects.select_related("provider", "tenant", "created_by")
+    serializer_class = serializers.MaintenanceWindowSerializer
+    filterset_class = filtersets.MaintenanceWindowFilterSet
+
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .annotate(impact_count=restricted_count(MaintenanceImpact, "window", self.request.user))
+        )
+
+    def perform_create(self, serializer):
+        if self.request.user.is_authenticated:
+            for item in (
+                serializer.validated_data
+                if isinstance(serializer.validated_data, list)
+                else [serializer.validated_data]
+            ):
+                item.setdefault("created_by", self.request.user)
+        super().perform_create(serializer)
+
+
+class MaintenanceImpactViewSet(NetBoxModelViewSet):
+    # restrict() drops impacts on objects the user cannot view (MaintenanceImpactQuerySet).
+    queryset = MaintenanceImpact.objects.all()
+    serializer_class = serializers.MaintenanceImpactSerializer
+    filterset_class = filtersets.MaintenanceImpactFilterSet
 
 
 class CalendarContentNegotiation(DefaultContentNegotiation):

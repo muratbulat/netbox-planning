@@ -1,0 +1,21 @@
+{% extends "ui/panels/_base.html" %}
+{% load i18n %}
+{# Warnings come from services.conflicts (server-side); the template only lists them. #}
+{% block panel_content %}
+  <ul class="list-group list-group-flush" data-testid="schedule-warnings">
+    {% for conflict in conflicts %}
+      <li class="list-group-item" data-code="{{ conflict.code }}">
+        <i class="mdi mdi-alert text-warning" aria-hidden="true"></i>
+        {{ conflict.message }}
+        <a href="{{ conflict.other.get_absolute_url }}" class="text-secondary">
+          {{ conflict.other.starts_at|isodatetime:"minutes" }} – {{ conflict.other.effective_end|isodatetime:"minutes" }}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% if unavailable_checks %}
+    <div class="card-footer text-secondary small">
+      {% trans "Planned-change checks (maintenance windows and change freezes) become available with planned changes." %}
+    </div>
+  {% endif %}
+{% endblock panel_content %}

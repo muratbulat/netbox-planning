@@ -242,6 +242,23 @@ Actions:
 |---|---|---|
 | `POST maintenance-windows/ingest/` | `add_` + `change_maintenancewindow` | Upsert by (`provider`, `external_ref`); `status` and `provider` accept id or slug; unknown → 400 (no catalog invention); `impacts` present → replaces the set. 201 new / 200 updated. |
 
+**As implemented (M4):**
+
+- Endpoints `maintenance-windows/` and `maintenance-impacts/` (standard
+  NetBox CRUD and bulk operations). `impact_count` counts only impacts the
+  caller may view; `created_by` is set from the request.
+- Impacts are created through `maintenance-impacts/`: the target must be a
+  linkable type the caller may view (400 `object_id`: "You can't record an
+  impact on an object you can't view.", also for missing objects). After
+  creation only `level` and `note` change. Impacts on objects the caller
+  cannot view are never listed.
+- Filters as above plus `provider` (slug), `internal`, `change_freeze`;
+  `object_type`/`object_id` consider only impacts the caller may view.
+  Tasks gain `maintenance_window` (brief) and the `maintenance_window_id`
+  filter.
+- Not yet: `ingest`, nested `impacts` on create, and the `impacts`/`tasks`
+  lists in the window representation.
+
 ## 6. Calendar JSON feed
 
 `GET /api/plugins/planning/calendar/?start=YYYY-MM-DD&end=YYYY-MM-DD[&board_id=...][&kind=task,milestone,change,maintenance]`
@@ -292,8 +309,21 @@ with shifted dates, `PATCH milestones/{id}/ {due_date}`.
   permission-restricted querysets.
 - Each task and milestone also carries `api_url`, `editable` (the caller
   may `change` it, constraints included) and `etag` (use as `If-Match`).
-  The response adds `unavailable_kinds` (`["change", "maintenance"]` until
-  those models exist); `changes` and `maintenance` are empty lists.
+  The response adds `unavailable_kinds` (`["change"]` until planned
+  changes exist; `changes` is an empty list) and `unavailable_checks` (the
+  planned-change warning codes, see ARCHITECTURE §6).
+- `maintenance` lists the windows the caller may view that overlap the
+  range: `id`, `url`, `kind`, `kind_label`, `status`, `status_label`,
+  `status_color`, `name`, `provider_name`, `starts_at`, `ends_at`, `etr`
+  (ISO 8601 with the calendar time zone's offset), `is_open`,
+  `change_freeze`, `impact_count` (visible impacts) and `warnings`
+  (`code`, translated `message`, `other` window, shared `objects`).
+  `board_id`, `assignee_id`, `team_id` and `status_id` leave windows out.
+- FullCalendar window events: `id` `maintenance-<id>`, wall-clock start and
+  end in the calendar time zone, never editable, classes `nbp-window`,
+  `nbp-maintenance`/`nbp-outage`, `nbp-closed`, `nbp-freeze`,
+  `nbp-has-warning`; `extendedProps.kind` is `maintenance` and
+  `window_kind` the window's kind.
 - Task `start_time`/`due_time` are `HH:MM:SS` wall-clock values without an
   offset (the model stores no time zone); `timezone` is the caller's
   calendar time zone.

@@ -11,6 +11,8 @@ router.register("milestones", views.MilestoneViewSet)
 router.register("tasks", views.TaskViewSet)
 router.register("task-objects", views.TaskObjectViewSet)
 router.register("task-references", views.TaskReferenceViewSet)
+router.register("maintenance-windows", views.MaintenanceWindowViewSet)
+router.register("maintenance-impacts", views.MaintenanceImpactViewSet)
 
 urlpatterns = [
     path("calendar/", views.CalendarView.as_view(), name="calendar"),

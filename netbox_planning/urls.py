@@ -15,6 +15,8 @@ for prefix, model in (
     ("tasks", "task"),
     ("task-objects", "taskobject"),
     ("task-references", "taskreference"),
+    ("maintenance-windows", "maintenancewindow"),
+    ("maintenance-impacts", "maintenanceimpact"),
 ):
     urlpatterns += [
         path(f"{prefix}/", include(get_model_urls(app_name, model, detail=False))),

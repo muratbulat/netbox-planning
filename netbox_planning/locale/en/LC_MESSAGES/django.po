@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:06+0000\n"
+"POT-Creation-Date: 2026-12-03 02:08+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -28,6 +28,9 @@ msgid "Related object not found using the provided attributes: {id}"
 msgstr ""
 
 msgid "You can't link an object you can't view."
+msgstr ""
+
+msgid "You can't record an impact on an object you can't view."
 msgstr ""
 
 msgid "Calendar"
@@ -75,6 +78,48 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
+msgid "Maintenance"
+msgstr ""
+
+msgid "Outage"
+msgstr ""
+
+msgid "Tentative"
+msgstr ""
+
+msgid "Confirmed"
+msgstr ""
+
+msgid "In progress"
+msgstr ""
+
+msgid "Rescheduled"
+msgstr ""
+
+msgid "Reported"
+msgstr ""
+
+msgid "Investigating"
+msgstr ""
+
+msgid "Identified"
+msgstr ""
+
+msgid "Monitoring"
+msgstr ""
+
+msgid "Resolved"
+msgstr ""
+
+msgid "No impact"
+msgstr ""
+
+msgid "Reduced redundancy"
+msgstr ""
+
+msgid "Degraded"
+msgstr ""
+
 msgid "Board (ID)"
 msgstr ""
 
@@ -100,6 +145,9 @@ msgid "Open"
 msgstr ""
 
 msgid "Milestone (ID)"
+msgstr ""
+
+msgid "Maintenance window (ID)"
 msgstr ""
 
 msgid "Assignee (ID)"
@@ -130,6 +178,27 @@ msgid "Task (ID)"
 msgstr ""
 
 msgid "Object type (ID)"
+msgstr ""
+
+msgid "Provider (ID)"
+msgstr ""
+
+msgid "Provider (slug)"
+msgstr ""
+
+msgid "Internal"
+msgstr ""
+
+msgid "Impacted object type"
+msgstr ""
+
+msgid "Impacted object ID"
+msgstr ""
+
+msgid "Active at"
+msgstr ""
+
+msgid "Window (ID)"
 msgstr ""
 
 msgid "Tenant"
@@ -176,6 +245,9 @@ msgid "Assignees"
 msgstr ""
 
 msgid "Team"
+msgstr ""
+
+msgid "Maintenance window"
 msgstr ""
 
 msgid "Task"
@@ -236,7 +308,34 @@ msgstr ""
 msgid "Milestones"
 msgstr ""
 
+msgid "Maintenance and outages"
+msgstr ""
+
 msgid "Show"
+msgstr ""
+
+msgid "Provider"
+msgstr ""
+
+msgid "Window"
+msgstr ""
+
+msgid "Kind"
+msgstr ""
+
+msgid "Change freeze"
+msgstr ""
+
+msgid "Starts on or after"
+msgstr ""
+
+msgid "Starts on or before"
+msgstr ""
+
+msgid "Impact"
+msgstr ""
+
+msgid "Level"
 msgstr ""
 
 msgid "name"
@@ -348,7 +447,85 @@ msgstr ""
 msgid "The task already has this reference."
 msgstr ""
 
+msgid "kind"
+msgstr ""
+
 msgid "status"
+msgstr ""
+
+msgid "starts at"
+msgstr ""
+
+msgid "ends at"
+msgstr ""
+
+msgid "estimated restoration"
+msgstr ""
+
+msgid "Outages only."
+msgstr ""
+
+msgid "provider"
+msgstr ""
+
+msgid "Leave empty for internal work."
+msgstr ""
+
+msgid "provider reference"
+msgstr ""
+
+msgid "The provider's ticket ID."
+msgstr ""
+
+msgid "raw notification"
+msgstr ""
+
+msgid "change freeze"
+msgstr ""
+
+msgid "No planned change should take effect inside this window."
+msgstr ""
+
+msgid "created by"
+msgstr ""
+
+msgid "maintenance window"
+msgstr ""
+
+msgid "maintenance windows"
+msgstr ""
+
+msgid "This provider already has a window with this reference."
+msgstr ""
+
+msgid "A maintenance window needs an end."
+msgstr ""
+
+msgid "ETR belongs to outages; maintenance has ends_at."
+msgstr ""
+
+msgid "Ends before it starts."
+msgstr ""
+
+msgid "window"
+msgstr ""
+
+msgid "level"
+msgstr ""
+
+msgid "impact"
+msgstr ""
+
+msgid "impacts"
+msgstr ""
+
+msgid "This object is already impacted by the window."
+msgstr ""
+
+msgid "Objects of this type cannot be impacted."
+msgstr ""
+
+msgid "An impact can't be retargeted - remove and re-add."
 msgstr ""
 
 msgid "title"
@@ -371,6 +548,9 @@ msgid ""
 "assigned."
 msgstr ""
 
+msgid "The window the work runs in."
+msgstr ""
+
 msgid "start date"
 msgstr ""
 
@@ -381,9 +561,6 @@ msgid "due time"
 msgstr ""
 
 msgid "Order within the status column; 0 places the task last."
-msgstr ""
-
-msgid "created by"
 msgstr ""
 
 msgid "closed"
@@ -434,6 +611,12 @@ msgstr ""
 msgid "Boards"
 msgstr ""
 
+msgid "Maintenance Windows"
+msgstr ""
+
+msgid "Impacts"
+msgstr ""
+
 msgid "Configuration"
 msgstr ""
 
@@ -480,6 +663,18 @@ msgstr ""
 msgid "Expected a list of IDs."
 msgstr ""
 
+#, python-brace-format
+msgid "{names} and {count} more"
+msgstr ""
+
+#, python-brace-format
+msgid "Outage overlap with “{other}” on {objects}."
+msgstr ""
+
+#, python-brace-format
+msgid "Overlaps maintenance “{other}” on {objects}."
+msgstr ""
+
 msgid "Name"
 msgstr ""
 
@@ -511,6 +706,15 @@ msgstr ""
 msgid "Identifier"
 msgstr ""
 
+msgid "Starts"
+msgstr ""
+
+msgid "Ends"
+msgstr ""
+
+msgid "ETR"
+msgstr ""
+
 msgid "Add task"
 msgstr ""
 
@@ -521,13 +725,12 @@ msgid "Apply"
 msgstr ""
 
 msgid ""
-"Assignee, team and status filters apply to tasks only; milestones are hidden "
-"while one of them is set."
+"Assignee, team and status filters apply to tasks only: milestones, "
+"maintenance windows and outages are hidden while one of them is set. A board "
+"filter hides maintenance windows and outages, which belong to no board."
 msgstr ""
 
-msgid ""
-"Maintenance windows, outages and planned changes will appear here once those "
-"features are available."
+msgid "Planned changes will appear here once that feature is available."
 msgstr ""
 
 msgid "The calendar needs JavaScript."
@@ -536,7 +739,21 @@ msgstr ""
 msgid "Show dated tasks as a list"
 msgstr ""
 
+msgid "Schedule warnings"
+msgstr ""
+
+msgid ""
+"Planned-change checks (maintenance windows and change freezes) become "
+"available with planned changes."
+msgstr ""
+
 msgid "Start time"
+msgstr ""
+
+msgid "Estimated restoration"
+msgstr ""
+
+msgid "Provider reference"
 msgstr ""
 
 msgid "External ID"
@@ -558,6 +775,9 @@ msgid "Link object"
 msgstr ""
 
 msgid "Add reference"
+msgstr ""
+
+msgid "Add impact"
 msgstr ""
 
 msgid "Agenda"
@@ -620,5 +840,7 @@ msgid "Add task due {date}"
 msgstr ""
 
 #, python-brace-format
-msgid "Tasks: {tasks} · Milestones: {milestones}"
+msgid ""
+"Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · "
+"Warnings: {warnings}"
 msgstr ""

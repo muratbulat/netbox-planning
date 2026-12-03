@@ -7,10 +7,12 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from netbox.tables import NetBoxTable, PrimaryModelTable, columns
 
-from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 
 __all__ = (
     "BoardTable",
+    "MaintenanceImpactTable",
+    "MaintenanceWindowTable",
     "MilestoneTable",
     "TaskObjectTable",
     "TaskReferenceTable",
@@ -203,3 +205,75 @@ class TaskReferenceTable(NetBoxTable):
         model = TaskReference
         fields = ("pk", "id", "task", "scheme", "identifier", "link", "note", "created", "last_updated")
         default_columns = ("pk", "task", "scheme", "identifier", "link", "note")
+
+
+class MaintenanceWindowTable(PrimaryModelTable):
+    name = tables.Column(verbose_name=_("Name"), linkify=True)
+    kind = columns.ChoiceFieldColumn(verbose_name=_("Kind"))
+    status = columns.ChoiceFieldColumn(verbose_name=_("Status"))
+    starts_at = columns.DateTimeColumn(verbose_name=_("Starts"), timespec="minutes")
+    ends_at = columns.DateTimeColumn(verbose_name=_("Ends"), timespec="minutes")
+    etr = columns.DateTimeColumn(verbose_name=_("ETR"), timespec="minutes")
+    provider = tables.Column(verbose_name=_("Provider"), linkify=True, default=_("Internal"))
+    external_ref = tables.Column(verbose_name=_("Reference"))
+    change_freeze = columns.BooleanColumn(verbose_name=_("Change freeze"))
+    tenant = tables.Column(verbose_name=_("Tenant"), linkify=True)
+    impact_count = columns.LinkedCountColumn(
+        viewname=f"{P}:maintenanceimpact_list", url_params={"window_id": "pk"}, verbose_name=_("Impacts")
+    )
+    task_count = columns.LinkedCountColumn(
+        viewname=f"{P}:task_list", url_params={"maintenance_window_id": "pk"}, verbose_name=_("Tasks")
+    )
+    tags = columns.TagColumn(url_name=f"{P}:maintenancewindow_list")
+
+    class Meta(NetBoxTable.Meta):
+        model = MaintenanceWindow
+        fields = (
+            "pk",
+            "id",
+            "name",
+            "kind",
+            "status",
+            "starts_at",
+            "ends_at",
+            "etr",
+            "provider",
+            "external_ref",
+            "change_freeze",
+            "tenant",
+            "impact_count",
+            "task_count",
+            "description",
+            "comments",
+            "tags",
+            "created",
+            "last_updated",
+        )
+        default_columns = (
+            "pk",
+            "kind",
+            "name",
+            "status",
+            "provider",
+            "starts_at",
+            "ends_at",
+            "etr",
+            "impact_count",
+            "external_ref",
+            "task_count",
+            "tenant",
+        )
+
+
+class MaintenanceImpactTable(NetBoxTable):
+    window = tables.Column(verbose_name=_("Window"), linkify=True)
+    object_type = columns.ContentTypeColumn(verbose_name=_("Object type"))
+    # Only impacts whose target the viewer may see reach this table (MaintenanceImpactQuerySet.restrict).
+    object = tables.Column(verbose_name=_("Object"), linkify=True, orderable=False)
+    level = columns.ChoiceFieldColumn(verbose_name=_("Level"))
+    actions = columns.ActionsColumn(actions=("edit", "delete"))
+
+    class Meta(NetBoxTable.Meta):
+        model = MaintenanceImpact
+        fields = ("pk", "id", "window", "object_type", "object", "level", "note", "created", "last_updated", "actions")
+        default_columns = ("pk", "window", "object_type", "object", "level", "note")

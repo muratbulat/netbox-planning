@@ -15,6 +15,12 @@ Time semantics (API_SPECIFICATION.md section 6):
   ``TimeField``). They are never converted, so they read the same in every time zone and across daylight-saving
   changes. The calendar's time zone (the user's ``timezone`` preference, else NetBox ``TIME_ZONE``) decides
   what "today" and "now" are.
+- Maintenance windows and outages store real instants (``DateTimeField``). The requested dates are midnights in
+  the calendar time zone, and window times are converted to that zone (DST-aware via zoneinfo) before they are
+  sent as wall-clock values, so they line up with the task times. The documented feed keeps ISO 8601 with offset.
+- Filters on fields a source lacks exclude that source: assignee, team and status filters leave out milestones
+  and maintenance; a board filter leaves out maintenance (windows belong to no board).
+- Schedule warnings come from services.conflicts and are attached to the windows they concern.
 """
 
 import datetime
@@ -30,7 +36,9 @@ from django.utils.translation import gettext as _
 from netbox.api.viewsets import ETagMixin
 from netbox.plugins import get_plugin_config
 
-from ..models import Milestone, Task
+from ..models import MaintenanceImpact, MaintenanceWindow, Milestone, Task
+from ..utils.permissions import restricted_count
+from . import conflicts
 
 __all__ = (
     "AVAILABLE_KINDS",
@@ -51,9 +59,12 @@ KIND_CHANGE = "change"
 KIND_MAINTENANCE = "maintenance"
 #: Kinds accepted by the documented API.
 KINDS = (KIND_TASK, KIND_MILESTONE, KIND_CHANGE, KIND_MAINTENANCE)
-#: Kinds whose models exist. Planned changes (M6) and maintenance windows/outages (M4 maintenance) have no
-#: models yet; they are accepted and always return no events.
-AVAILABLE_KINDS = (KIND_TASK, KIND_MILESTONE)
+#: Kinds whose models exist. Planned changes (milestone M6) have no model yet: the kind is accepted and always
+#: returns no events. ``maintenance`` covers maintenance windows and outages.
+AVAILABLE_KINDS = (KIND_TASK, KIND_MILESTONE, KIND_MAINTENANCE)
+
+#: Event colours (UI_UX_SPECIFICATION section 7: maintenance amber, outage red).
+WINDOW_COLORS = {"maintenance": "f59e0b", "outage": "ef4444"}
 
 TIMEZONE_PREFERENCE = "plugins.netbox_planning.timezone"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -173,6 +184,8 @@ class CalendarData:
     editable_tasks: frozenset
     editable_milestones: frozenset
     timezone: datetime.tzinfo
+    windows: list = ()
+    window_conflicts: dict = None
 
 
 def collect(user, query):
@@ -216,7 +229,21 @@ def collect(user, query):
         .filter(pk__in=[m.pk for m in milestones])
         .values_list("pk", flat=True)
     )
-    return CalendarData(query, tasks, milestones, editable_tasks, editable_milestones, get_timezone(user))
+
+    tz = get_timezone(user)
+    windows, window_conflicts = [], {}
+    if KIND_MAINTENANCE in query.kinds and not query.task_field_filters and not query.board_ids:
+        range_start = datetime.datetime.combine(query.start, datetime.time(), tzinfo=tz)
+        range_end = datetime.datetime.combine(query.end, datetime.time(), tzinfo=tz)
+        windows = list(
+            MaintenanceWindow.objects.restrict(user, "view")
+            .overlapping(range_start, range_end)
+            .select_related("provider", "tenant")
+            .annotate(impact_count=restricted_count(MaintenanceImpact, "window", user))
+            .order_by("starts_at", "pk")
+        )
+        window_conflicts = conflicts.window_conflicts(user, windows)
+    return CalendarData(query, tasks, milestones, editable_tasks, editable_milestones, tz, windows, window_conflicts)
 
 
 def _etag(obj):
@@ -297,6 +324,36 @@ def _milestone_record(milestone, editable):
     }
 
 
+def _aware(value, tz):
+    return value.astimezone(tz).isoformat() if value else None
+
+
+def _local(value, tz):
+    return value.astimezone(tz).strftime("%Y-%m-%dT%H:%M:%S") if value else None
+
+
+def _window_record(window, data):
+    tz = data.timezone
+    return {
+        "id": window.pk,
+        "url": window.get_absolute_url(),
+        "kind": window.kind,
+        "kind_label": str(window.get_kind_display()),
+        "status": window.status,
+        "status_label": str(window.get_status_display()),
+        "status_color": window.get_status_color(),
+        "name": window.name,
+        "provider_name": window.provider.name if window.provider else None,
+        "starts_at": _aware(window.starts_at, tz),
+        "ends_at": _aware(window.ends_at, tz),
+        "etr": _aware(window.etr, tz),
+        "is_open": window.is_open,
+        "change_freeze": window.change_freeze,
+        "impact_count": window.impact_count,
+        "warnings": [c.as_dict() for c in (data.window_conflicts or {}).get(window.pk, [])],
+    }
+
+
 def json_feed(data):
     """The documented calendar JSON (API_SPECIFICATION.md section 6)."""
     return {
@@ -306,8 +363,9 @@ def json_feed(data):
         "tasks": [_task_record(task, task.pk in data.editable_tasks) for task in data.tasks],
         "milestones": [_milestone_record(m, m.pk in data.editable_milestones) for m in data.milestones],
         "changes": [],
-        "maintenance": [],
+        "maintenance": [_window_record(w, data) for w in data.windows],
         "unavailable_kinds": [kind for kind in KINDS if kind not in AVAILABLE_KINDS],
+        "unavailable_checks": list(conflicts.UNAVAILABLE_CHECKS),
     }
 
 
@@ -351,6 +409,34 @@ def fullcalendar_events(data):
                 "startEditable": record["editable"],
                 "durationEditable": False,
                 "extendedProps": {"kind": KIND_MILESTONE, **record},
+            }
+        )
+    for window in data.windows:
+        record = _window_record(window, data)
+        color = WINDOW_COLORS.get(window.kind, WINDOW_COLORS["maintenance"])
+        classes = ["nbp-event", "nbp-window", f"nbp-{window.kind}"]
+        if not window.is_open:
+            classes.append("nbp-closed")
+        if window.change_freeze:
+            classes.append("nbp-freeze")
+        if record["warnings"]:
+            classes.append("nbp-has-warning")
+        events.append(
+            {
+                "id": f"maintenance-{window.pk}",
+                "title": window.name,
+                "start": _local(window.starts_at, data.timezone),
+                "end": _local(window.effective_end, data.timezone),
+                "allDay": False,
+                "url": record["url"],
+                "backgroundColor": f"#{color}33",
+                "borderColor": f"#{color}",
+                "classNames": classes,
+                # Windows are rescheduled on their own page, not by dragging.
+                "editable": False,
+                "startEditable": False,
+                "durationEditable": False,
+                "extendedProps": {**record, "kind": KIND_MAINTENANCE, "window_kind": window.kind, "editable": False},
             }
         )
     return events

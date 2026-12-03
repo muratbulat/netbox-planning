@@ -1,4 +1,5 @@
 import django_filters
+from circuits.models import Provider
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
@@ -8,11 +9,29 @@ from users.models import Group, User
 from utilities.filters import ContentTypeFilter
 from utilities.filtersets import register_filterset
 
-from .choices import TaskPriorityChoices, TaskReferenceSchemeChoices, TaskStatusGroupChoices
-from .models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .choices import (
+    ImpactLevelChoices,
+    MaintenanceKindChoices,
+    MaintenanceStatusChoices,
+    TaskPriorityChoices,
+    TaskReferenceSchemeChoices,
+    TaskStatusGroupChoices,
+)
+from .models import (
+    Board,
+    MaintenanceImpact,
+    MaintenanceWindow,
+    Milestone,
+    Task,
+    TaskObject,
+    TaskReference,
+    TaskStatus,
+)
 
 __all__ = (
     "BoardFilterSet",
+    "MaintenanceImpactFilterSet",
+    "MaintenanceWindowFilterSet",
     "MilestoneFilterSet",
     "TaskFilterSet",
     "TaskObjectFilterSet",
@@ -88,6 +107,9 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
     is_open = django_filters.BooleanFilter(method="filter_is_open", label=_("Open"))
     priority = django_filters.MultipleChoiceFilter(choices=TaskPriorityChoices)
     milestone_id = django_filters.ModelMultipleChoiceFilter(queryset=Milestone.objects.all(), label=_("Milestone (ID)"))
+    maintenance_window_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=MaintenanceWindow.objects.all(), label=_("Maintenance window (ID)")
+    )
     assignee_id = django_filters.ModelMultipleChoiceFilter(
         field_name="assignees", queryset=User.objects.all(), label=_("Assignee (ID)")
     )
@@ -174,3 +196,89 @@ class TaskReferenceFilterSet(ChangeLoggedModelFilterSet):
         return queryset.filter(
             Q(identifier__icontains=value) | Q(note__icontains=value) | Q(task__title__icontains=value)
         )
+
+
+@register_filterset
+class MaintenanceWindowFilterSet(PrimaryModelFilterSet):
+    kind = django_filters.MultipleChoiceFilter(choices=MaintenanceKindChoices)
+    status = django_filters.MultipleChoiceFilter(choices=MaintenanceStatusChoices)
+    open = django_filters.BooleanFilter(method="filter_open", label=_("Open"))
+    provider_id = django_filters.ModelMultipleChoiceFilter(queryset=Provider.objects.all(), label=_("Provider (ID)"))
+    provider = django_filters.ModelMultipleChoiceFilter(
+        field_name="provider__slug", queryset=Provider.objects.all(), to_field_name="slug", label=_("Provider (slug)")
+    )
+    internal = django_filters.BooleanFilter(field_name="provider", lookup_expr="isnull", label=_("Internal"))
+    tenant_id = django_filters.ModelMultipleChoiceFilter(queryset=Tenant.objects.all(), label=_("Tenant (ID)"))
+    tenant = django_filters.ModelMultipleChoiceFilter(
+        field_name="tenant__slug", queryset=Tenant.objects.all(), to_field_name="slug", label=_("Tenant (slug)")
+    )
+    object_type = ContentTypeFilter(method="filter_impacted", label=_("Impacted object type"))
+    object_id = django_filters.NumberFilter(method="filter_impacted", label=_("Impacted object ID"))
+    active_at = django_filters.IsoDateTimeFilter(method="filter_active_at", label=_("Active at"))
+
+    class Meta:
+        model = MaintenanceWindow
+        fields = ("id", "name", "starts_at", "ends_at", "etr", "external_ref", "change_freeze", "description")
+
+    def search(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        return queryset.filter(
+            Q(name__icontains=value)
+            | Q(external_ref__icontains=value)
+            | Q(description__icontains=value)
+            | Q(comments__icontains=value)
+        )
+
+    def filter_open(self, queryset, name, value):
+        if value is None:
+            return queryset
+        return queryset.open() if value else queryset.exclude(pk__in=queryset.open().values("pk"))
+
+    def filter_active_at(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.with_effective_end().filter(starts_at__lte=value, _effective_end__gt=value)
+
+    def filter_impacted(self, queryset, name, value):
+        # Applied once for object_type and object_id together. Only impacts the requester may view count,
+        # so the filter cannot confirm that a window impacts a hidden object.
+        if getattr(self, "_impacted_done", False):
+            return queryset
+        self._impacted_done = True
+        object_type = self.form.cleaned_data.get("object_type")
+        object_id = self.form.cleaned_data.get("object_id")
+        user = getattr(self.request, "user", None)
+        if user is None:
+            return queryset.none()
+        impacts = MaintenanceImpact.objects.restrict(user, "view")
+        if object_type:
+            try:
+                app_label, model = object_type.lower().split(".")
+                impacts = impacts.filter(object_type=ContentType.objects.get_by_natural_key(app_label, model))
+            except (ValueError, ContentType.DoesNotExist):
+                return queryset.none()
+        if object_id is not None:
+            impacts = impacts.filter(object_id=object_id)
+        return queryset.filter(pk__in=impacts.values("window_id"))
+
+
+@register_filterset
+class MaintenanceImpactFilterSet(ChangeLoggedModelFilterSet):
+    window_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=MaintenanceWindow.objects.all(), label=_("Window (ID)")
+    )
+    object_type = ContentTypeFilter()
+    object_type_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=ContentType.objects.all(), label=_("Object type (ID)")
+    )
+    level = django_filters.MultipleChoiceFilter(choices=ImpactLevelChoices)
+
+    class Meta:
+        model = MaintenanceImpact
+        fields = ("id", "object_id", "note")
+
+    def search(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        return queryset.filter(Q(note__icontains=value) | Q(window__name__icontains=value))

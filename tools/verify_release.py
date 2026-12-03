@@ -100,6 +100,10 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/locale/tr/LC_MESSAGES/django.mo",
     # Calendar (M4): service, page, script and the vendored FullCalendar bundle (no CDN at runtime).
     "netbox_planning/services/calendar.py",
+    "netbox_planning/services/conflicts.py",
+    "netbox_planning/models/maintenance.py",
+    "netbox_planning/migrations/0003_maintenance_windows.py",
+    "netbox_planning/templates/netbox_planning/panels/schedule_warnings.html",
     "netbox_planning/templates/netbox_planning/calendar.html",
     "netbox_planning/static/netbox_planning/js/calendar.js",
     "netbox_planning/static/netbox_planning/css/calendar.css",
