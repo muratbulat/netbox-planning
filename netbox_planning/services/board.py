@@ -17,8 +17,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, F, Q, Window
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
+from django.db import router, transaction
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Window
 from django.db.models.functions import RowNumber
+from django.utils.translation import gettext as _
+from extras.models import TaggedItem
 from netbox.plugins import get_plugin_config
 from users.models import Group
 
@@ -28,7 +33,7 @@ from ..utils.schedule import schedule_label
 from . import calendar
 from .tasks import etag
 
-__all__ = ("BoardFilters", "Card", "Column", "board_columns", "column_page", "decorate", "page_size")
+__all__ = ("BoardFilters", "Card", "Column", "add_column", "board_columns", "column_page", "decorate", "page_size")
 
 User = get_user_model()
 
@@ -95,15 +100,24 @@ class BoardFilters:
         )
 
     def apply(self, queryset, user):
-        """Narrow an already restricted task queryset. Every value was checked against what the user may view."""
+        """
+        Narrow an already restricted task queryset. Every value was checked against what the user may view.
+
+        Many-to-many conditions (assignees, tags) are EXISTS tests on the through tables, never joins: a task
+        cannot be repeated, so the result needs no DISTINCT and no ``pk IN (SELECT ...)`` wrapper, and PostgreSQL
+        plans it as one semi-join per condition however large the board is.
+        """
+        assigned = Task.assignees.through.objects.filter(task_id=OuterRef("pk"))
         if self.q:
             queryset = queryset.filter(Q(title__icontains=self.q) | Q(description__icontains=self.q))
         if self.mine:
-            queryset = queryset.filter(assignees=user)
+            queryset = queryset.filter(Exists(assigned.filter(user_id=user.pk)))
         if self.unassigned:
-            queryset = queryset.filter(assignees__isnull=True)
+            # "Nobody the viewer can see" (the viewer included): a hidden assignee must not make a task look assigned.
+            people = User.objects.restrict(user, "view").values("pk")
+            queryset = queryset.filter(~Exists(assigned.filter(Q(user_id__in=people) | Q(user_id=user.pk))))
         if self.assignees:
-            queryset = queryset.filter(assignees__in=self.assignees)
+            queryset = queryset.filter(Exists(assigned.filter(user_id__in=[obj.pk for obj in self.assignees])))
         if self.teams:
             queryset = queryset.filter(team__in=self.teams)
         if self.priorities:
@@ -111,15 +125,19 @@ class BoardFilters:
         if self.statuses:
             queryset = queryset.filter(status__in=self.statuses)
         if self.tags:
-            queryset = queryset.filter(tags__in=self.tags)
+            tagged = TaggedItem.objects.filter(
+                content_type=ContentType.objects.get_for_model(Task),
+                object_id=OuterRef("pk"),
+                tag_id__in=[obj.pk for obj in self.tags],
+            )
+            queryset = queryset.filter(Exists(tagged))
         if self.milestones:
             queryset = queryset.filter(milestone__in=self.milestones)
         if self.state == "open":
             queryset = queryset.open()
         elif self.state == "closed":
             queryset = queryset.closed()
-        # Joins over assignees and tags can repeat a task: keep each once (and stay usable in pk__in subqueries).
-        return Task.objects.filter(pk__in=queryset.values("pk"))
+        return queryset
 
 
 @dataclass
@@ -256,20 +274,16 @@ def board_columns(user, board, filters, size=None):
     """
     size = size or page_size()
     visible = Task.objects.restrict(user, "view").filter(board=board)
-    total = visible.count()
-    matching = filters.apply(visible, user) if filters.active else Task.objects.filter(pk__in=visible.values("pk"))
+    # Statuses the viewer may not see hide their tasks everywhere on the board, the total included.
+    seen = TaskStatus.objects.restrict(user, "view").filter(board=board).values("pk")
+    total = visible.filter(status_id__in=seen).count()
     statuses = visible_statuses(user, board, filters)
     status_ids = [status.pk for status in statuses]
-    counts = dict(
-        matching.filter(status_id__in=status_ids)
-        .order_by()
-        .values("status_id")
-        .annotate(n=Count("pk"))
-        .values_list("status_id", "n")
-    )
+    matching = (filters.apply(visible, user) if filters.active else visible).filter(status_id__in=status_ids)
+    counts = dict(matching.order_by().values("status_id").annotate(n=Count("pk")).values_list("status_id", "n"))
+    # The window ranks the restricted, filtered rows only (it runs after the WHERE clause).
     ranked = (
-        Task.objects.filter(pk__in=matching.values("pk"), status_id__in=status_ids)
-        .annotate(
+        matching.annotate(
             position=Window(RowNumber(), partition_by=[F("status_id")], order_by=[F("weight").asc(), F("pk").asc()])
         )
         .filter(position__lte=size)
@@ -299,3 +313,20 @@ def column_page(user, board, status, filters, offset, size=None):
     page = list(card_queryset(matching.order_by("weight", "pk"))[offset : offset + size + 1])
     has_more = len(page) > size
     return decorate(user, page[:size]), has_more
+
+
+def add_column(user, board, name):
+    """
+    Add a column to the board: a status in group *unstarted* after the last one. Needs ``add_taskstatus`` on the
+    board's statuses (constraints included). Raises ValidationError or PermissionDenied; returns the status.
+    """
+    if not user.has_perm("netbox_planning.add_taskstatus"):
+        raise PermissionDenied(_("You don't have permission to add this column."))
+    with transaction.atomic(using=router.db_for_write(TaskStatus)):
+        weight = (TaskStatus.objects.filter(board=board).aggregate(m=Max("weight"))["m"] or 0) + 100
+        status = TaskStatus(board=board, name=name, group=TaskStatusGroupChoices.UNSTARTED, weight=min(weight, 32767))
+        status.full_clean()
+        status.save()
+        if not TaskStatus.objects.restrict(user, "add").filter(pk=status.pk).exists():
+            raise PermissionDenied(_("You don't have permission to add this column."))
+    return status
