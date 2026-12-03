@@ -67,6 +67,8 @@ ignore = ["S101", "S308", "DJ001"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
 "tools/*" = ["S310"]
+# Browser suites: check() runs its lambda at once; fixed local subprocess and URL.
+"tests/e2e/*" = ["S105", "S106", "B023", "S603", "S310", "S101"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["netbox_planning"]

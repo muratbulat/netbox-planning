@@ -1,0 +1,54 @@
+"""
+NetBox configuration overlay for the isolated browser test server (tests/e2e/e2e.sh installs and selects it).
+
+Imports the base installation's configuration (``NBP_E2E_BASE_CONFIGURATION``, default ``netbox.configuration``)
+so no credentials are stored here, then moves every stateful resource away from it:
+
+- its own PostgreSQL database (``NBP_E2E_DB``, must end in ``_e2e`` and differ from the base database);
+- other Redis database numbers for tasks and caching;
+- its own session and CSRF cookie names and a secret key derived from (not equal to) the base one, so sessions
+  of the two instances are never interchangeable;
+- only this plugin enabled, ``DEBUG`` off (production-like), served by ``runserver`` on 127.0.0.1 only.
+
+Any violation raises at import, before Django opens a connection.
+"""
+
+import hashlib
+import importlib
+import os
+
+_base = importlib.import_module(os.environ.get("NBP_E2E_BASE_CONFIGURATION", "netbox.configuration"))
+globals().update({name: value for name, value in vars(_base).items() if name.isupper()})
+
+
+class E2EConfigurationError(RuntimeError):
+    pass
+
+
+_base_db = getattr(_base, "DATABASE", None) or getattr(_base, "DATABASES", {}).get("default", {})
+_name = os.environ.get("NBP_E2E_DB", "netbox_planning_e2e")
+if not _name.endswith("_e2e") or _name == _base_db.get("NAME"):
+    raise E2EConfigurationError(f"Refusing database {_name!r}: it must end in '_e2e' and not be the base database.")
+if hasattr(_base, "DATABASES"):  # NetBox accepts one of the two forms, not both
+    DATABASES = {**_base.DATABASES, "default": {**_base_db, "NAME": _name}}
+else:
+    DATABASE = {**_base_db, "NAME": _name}
+
+_redis = _base.REDIS
+_used = {_redis["tasks"].get("DATABASE", 0), _redis["caching"].get("DATABASE", 1)}
+_tasks_db, _cache_db = [n for n in range(15, 1, -1) if n not in _used][:2]
+REDIS = {
+    "tasks": {**_redis["tasks"], "DATABASE": _tasks_db},
+    "caching": {**_redis["caching"], "DATABASE": _cache_db},
+}
+
+SECRET_KEY = hashlib.sha256(f"netbox-planning-e2e:{_base.SECRET_KEY}".encode()).hexdigest()
+_port = os.environ.get("NBP_E2E_PORT", "8010")
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+CSRF_TRUSTED_ORIGINS = [f"http://127.0.0.1:{_port}", f"http://localhost:{_port}"]
+SESSION_COOKIE_NAME = "nbp_e2e_sessionid"
+CSRF_COOKIE_NAME = "nbp_e2e_csrftoken"
+PLUGINS = ["netbox_planning"]
+PLUGINS_CONFIG = {}
+DEBUG = False
+LOGGING = {}

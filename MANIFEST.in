@@ -4,3 +4,5 @@ recursive-include netbox_planning/static *
 recursive-include tests *.py
 include netbox_planning/tests/query_counts.json
 recursive-include netbox_planning/locale *.po *.mo
+recursive-include tests/e2e *.sh *.md
+prune tests/e2e/output

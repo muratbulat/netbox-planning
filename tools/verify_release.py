@@ -101,6 +101,9 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     # Calendar (M4): service, page, script and the vendored FullCalendar bundle (no CDN at runtime).
     "netbox_planning/services/calendar.py",
     "netbox_planning/services/conflicts.py",
+    "netbox_planning/services/maintenance.py",
+    "netbox_planning/template_content.py",
+    "netbox_planning/templates/netbox_planning/inc/upcoming_maintenance.html",
     "netbox_planning/models/maintenance.py",
     "netbox_planning/migrations/0003_maintenance_windows.py",
     "netbox_planning/templates/netbox_planning/panels/schedule_warnings.html",
@@ -113,6 +116,8 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]
+# Browser-test captures and local state must never ship (tests/e2e/README.md).
+FORBIDDEN_SUBSTRINGS = ["tests/e2e/output/", "sessions.json", ".har", "state.json", "server.log", "server.pid"]
 
 
 def _archive_names(path: Path) -> list[str]:
@@ -138,6 +143,12 @@ def check_package(paths: list[str]) -> int:
         required = REQUIRED_WHEEL_SUBSTRINGS if path.suffix == ".whl" else REQUIRED_SDIST_SUBSTRINGS
 
         missing = [req for req in required if not any(req in name for name in names)]
+        forbidden = sorted({name for name in names for bad in FORBIDDEN_SUBSTRINGS if bad in name})
+        if forbidden:
+            print(f"FAIL: {path.name} contains files that must not ship:")
+            for name in forbidden:
+                print(f"  - {name}")
+            overall_ok = False
         if missing:
             print(f"FAIL: {path.name} is missing required content:")
             for m in missing:

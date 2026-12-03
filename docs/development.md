@@ -70,6 +70,12 @@ DJANGO_SETTINGS_MODULE=netbox.settings PYTHONPATH=. \
 
 Add `--keepdb` to reuse the test database between runs.
 
+### Browser tests
+
+`tests/e2e/` holds Playwright suites (core flows, calendar, maintenance) that run against a separate NetBox server
+on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refuse any other database or server. See
+[tests/e2e/README.md](../tests/e2e/README.md) for setup, safety rules and teardown; `just e2e` runs all of them.
+
 ## 4. Frontend assets
 
 No Node toolchain is needed. Third-party libraries are vendored:
