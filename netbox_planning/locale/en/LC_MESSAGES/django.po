@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 16:56+0000\n"
+"POT-Creation-Date: 2026-12-03 18:31+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -36,14 +36,29 @@ msgstr ""
 msgid "Impacts are given on create; change them through maintenance-impacts/."
 msgstr ""
 
+msgid "Expected a single object."
+msgstr ""
+
+msgid "An upsert needs the task's source."
+msgstr ""
+
+msgid "An upsert needs the task's external ID."
+msgstr ""
+
+msgid "You can't change the task for this source and external ID."
+msgstr ""
+
+msgid "A task with this source and external ID already exists."
+msgstr ""
+
 msgid ""
 "Ingesting notices needs permission to add and change maintenance windows."
 msgstr ""
 
-msgid "Expected a single object."
+msgid "A provider notice needs its reference."
 msgstr ""
 
-msgid "A provider notice needs its reference."
+msgid "This provider already has a window with this reference."
 msgstr ""
 
 msgid "You can't change the window for this reference."
@@ -197,6 +212,18 @@ msgstr ""
 msgid "Source"
 msgstr ""
 
+msgid "Linked object type"
+msgstr ""
+
+msgid "Linked object ID"
+msgstr ""
+
+msgid "Reference"
+msgstr ""
+
+msgid "Reference scheme"
+msgstr ""
+
 msgid "Task (ID)"
 msgstr ""
 
@@ -273,6 +300,9 @@ msgstr ""
 msgid "Maintenance window"
 msgstr ""
 
+msgid "Object"
+msgstr ""
+
 msgid "Task"
 msgstr ""
 
@@ -281,6 +311,14 @@ msgid "Assignment"
 msgstr ""
 
 msgid "Schedule"
+msgstr ""
+
+msgid "Linked object"
+msgstr ""
+
+msgid ""
+"You need permission to change tasks and add linked objects to link this "
+"object."
 msgstr ""
 
 msgid "Status name on the board"
@@ -304,22 +342,34 @@ msgstr ""
 msgid "Assignee"
 msgstr ""
 
-msgid "Object"
-msgstr ""
-
-msgid "Linked object"
-msgstr ""
-
 msgid "You need permission to change this task to link objects to it."
-msgstr ""
-
-msgid "Link"
 msgstr ""
 
 msgid "Object type"
 msgstr ""
 
-msgid "Reference"
+msgid "Objects"
+msgstr ""
+
+msgid "Choose an object type first."
+msgstr ""
+
+msgid "Note"
+msgstr ""
+
+msgid "Stored on each new link."
+msgstr ""
+
+msgid "Linked objects"
+msgstr ""
+
+msgid "Objects already linked to the task are skipped."
+msgstr ""
+
+msgid "Choose at least one object."
+msgstr ""
+
+msgid "Link"
 msgstr ""
 
 msgid "Scheme"
@@ -338,12 +388,6 @@ msgid "Show"
 msgstr ""
 
 msgid "Provider"
-msgstr ""
-
-msgid "Objects"
-msgstr ""
-
-msgid "Choose an object type first."
 msgstr ""
 
 msgid "Impact level"
@@ -374,6 +418,32 @@ msgid "Impact"
 msgstr ""
 
 msgid "Level"
+msgstr ""
+
+msgid "An active user is required."
+msgstr ""
+
+msgid "You need permission to add tasks."
+msgstr ""
+
+msgid "You need permission to change this task."
+msgstr ""
+
+msgid "A task with this source and external ID exists, and you can't view it."
+msgstr ""
+
+msgid "The board has no statuses."
+msgstr ""
+
+#, python-brace-format
+msgid "Unknown task fields: {names}."
+msgstr ""
+
+msgid "This field is required."
+msgstr ""
+
+#, python-brace-format
+msgid "Ensure this value has at most {count} characters."
 msgstr ""
 
 msgid "name"
@@ -533,9 +603,6 @@ msgstr ""
 msgid "maintenance windows"
 msgstr ""
 
-msgid "This provider already has a window with this reference."
-msgstr ""
-
 msgid "A maintenance window needs an end."
 msgstr ""
 
@@ -619,9 +686,6 @@ msgstr ""
 msgid "tasks"
 msgstr ""
 
-msgid "A task with this source and external ID already exists."
-msgstr ""
-
 msgid "Status belongs to a different board."
 msgstr ""
 
@@ -678,9 +742,6 @@ msgid ""
 "shown as entered."
 msgstr ""
 
-msgid "This field is required."
-msgstr ""
-
 msgid "Expected YYYY-MM-DD."
 msgstr ""
 
@@ -713,6 +774,16 @@ msgstr ""
 msgid "Overlaps maintenance “{other}” on {objects}."
 msgstr ""
 
+msgid "You need permission to add linked objects."
+msgstr ""
+
+msgid "You need permission to add references."
+msgstr ""
+
+#, python-brace-format
+msgid "At most {count} items can be given at once."
+msgstr ""
+
 msgid "Impact on an object this token cannot view."
 msgstr ""
 
@@ -726,6 +797,9 @@ msgid "You need permission to delete impacts."
 msgstr ""
 
 msgid "An object is listed more than once."
+msgstr ""
+
+msgid "A linked object was deleted, so its link was removed."
 msgstr ""
 
 msgid "Name"
@@ -808,6 +882,15 @@ msgstr ""
 msgid "All maintenance for this object"
 msgstr ""
 
+msgid "Which tasks to show"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "Link existing task"
+msgstr ""
+
 msgid ""
 "Planned-change checks (maintenance windows and change freezes) become "
 "available with planned changes."
@@ -832,9 +915,6 @@ msgid "Add milestone"
 msgstr ""
 
 msgid "Integration"
-msgstr ""
-
-msgid "Linked objects"
 msgstr ""
 
 msgid "Link object"
@@ -909,4 +989,10 @@ msgstr ""
 msgid ""
 "Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · "
 "Warnings: {warnings}"
+msgstr ""
+
+msgid "No tasks are linked to this object."
+msgstr ""
+
+msgid "No open tasks are linked to this object."
 msgstr ""

@@ -36,20 +36,27 @@ from ..models import (
     TaskReference,
     TaskStatus,
 )
-from ..services import maintenance
+from ..services import linking, maintenance
 from ..utils.object_types import linkable_object_types
 from ..utils.permissions import can_view_object
 
 __all__ = (
     "BoardSerializer",
     "ImpactSpecSerializer",
+    "LinkSpecSerializer",
     "MaintenanceImpactSerializer",
     "MaintenanceWindowSerializer",
     "MilestoneSerializer",
+    "ReferenceSpecSerializer",
+    "TaskLinkRequestSerializer",
+    "TaskLinkResultSerializer",
+    "TaskLinkSerializer",
     "TaskObjectSerializer",
+    "TaskReferenceItemSerializer",
     "TaskReferenceSerializer",
     "TaskSerializer",
     "TaskStatusSerializer",
+    "TaskUpsertSerializer",
     "WindowImpactSerializer",
 )
 
@@ -323,6 +330,108 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
         return window
 
 
+#: Task responses that carry ``object_links`` and ``references`` (single-object reads and writes).
+TASK_DETAIL_ACTIONS = {"retrieve", "create", "update", "partial_update", "upsert", "link"}
+
+
+class _TaskDetailListField(serializers.Field):
+    """
+    A read-only list shown on single-task responses only; omitted from lists, brief and nested representations
+    (schema: api/schema.py). ``source="*"`` keeps NetBox from deriving an unrestricted prefetch from the name.
+    """
+
+    def __init__(self, **kwargs):
+        kwargs["read_only"] = True
+        kwargs["source"] = "*"
+        super().__init__(**kwargs)
+
+    def get_attribute(self, instance):
+        view = self.context.get("view")
+        if (
+            getattr(self.parent, "nested", False)
+            or getattr(view, "action", None) not in TASK_DETAIL_ACTIONS
+            or getattr(view, "brief", False)
+        ):
+            raise SkipField()
+        return instance
+
+
+def _with_task(rows, task):
+    """The rows with their (already loaded) task attached, so ``display`` does not load it once per row."""
+    rows = list(rows)
+    for row in rows:
+        row.task = task
+    return rows
+
+
+class TaskLinksField(_TaskDetailListField):
+    """The task's linked objects that the requester may view (target included)."""
+
+    def to_representation(self, task):
+        user = _request_user(self.context)
+        if user is None:
+            return []
+        links = (
+            TaskObject.objects.restrict(user, "view")
+            .filter(task=task)
+            .select_related("object_type")
+            .prefetch_related("object")
+        )
+        return TaskLinkSerializer(_with_task(links, task), many=True, context=self.context).data
+
+
+class TaskReferencesField(_TaskDetailListField):
+    """The task's references that the requester may view."""
+
+    def to_representation(self, task):
+        user = _request_user(self.context)
+        if user is None:
+            return []
+        references = TaskReference.objects.restrict(user, "view").filter(task=task)
+        return TaskReferenceItemSerializer(_with_task(references, task), many=True, context=self.context).data
+
+
+class LinkSpecSerializer(serializers.Serializer):
+    """One object to link (``link`` and ``upsert`` actions)."""
+
+    object_type = ContentTypeField(queryset=ContentType.objects.all())
+    object_id = serializers.IntegerField(min_value=0)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields["object_type"].queryset = linkable_object_types()
+        return fields
+
+    @staticmethod
+    def to_spec(data):
+        return linking.LinkSpec(object_type=data["object_type"], object_id=data["object_id"], note=data.get("note", ""))
+
+
+class ReferenceSpecSerializer(serializers.Serializer):
+    """One reference to add (``upsert`` action)."""
+
+    scheme = ChoiceField(choices=TaskReferenceSchemeChoices)
+    identifier = serializers.CharField(max_length=100)
+    link = serializers.URLField(max_length=500, required=False, allow_blank=True)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+    @staticmethod
+    def to_spec(data):
+        return linking.ReferenceSpec(
+            scheme=data["scheme"],
+            identifier=data["identifier"],
+            link=data.get("link", ""),
+            note=data.get("note", ""),
+        )
+
+
+class TaskLinkRequestSerializer(serializers.Serializer):
+    """Body of ``POST tasks/{id}/link/``."""
+
+    objects = LinkSpecSerializer(many=True, allow_empty=False)
+
+
 class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
     board = BoardSerializer(nested=True)
     status = TaskStatusSerializer(nested=True)
@@ -335,6 +444,12 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
     maintenance_window = MaintenanceWindowSerializer(nested=True, required=False, allow_null=True, default=None)
     created_by = UserSerializer(nested=True, read_only=True)
     is_closed = serializers.BooleanField(read_only=True)
+    object_links = TaskLinksField(
+        help_text="Linked objects you may view, in single-task responses only (absent from lists)."
+    )
+    references = TaskReferencesField(
+        help_text="References you may view, in single-task responses only (absent from lists)."
+    )
 
     class Meta:
         model = Task
@@ -362,6 +477,8 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
             "created_by",
             "source",
             "external_id",
+            "object_links",
+            "references",
             "tags",
             "custom_fields",
             "created",
@@ -439,6 +556,39 @@ class TaskReferenceSerializer(ReferenceAccessMixin, ChangeLogMessageSerializer, 
             "last_updated",
         )
         brief_fields = ("id", "url", "display", "scheme", "identifier")
+
+
+class TaskLinkSerializer(TaskObjectSerializer):
+    """A link as listed in its task's ``object_links`` (the task itself omitted)."""
+
+    class Meta(TaskObjectSerializer.Meta):
+        fields = ("id", "url", "display", "object_type", "object_id", "object", "note")
+
+
+class TaskReferenceItemSerializer(TaskReferenceSerializer):
+    """A reference as listed in its task's ``references`` (the task itself omitted)."""
+
+    class Meta(TaskReferenceSerializer.Meta):
+        fields = ("id", "url", "display", "scheme", "identifier", "link", "note")
+
+
+class TaskLinkResultSerializer(serializers.Serializer):
+    """Answer of ``POST tasks/{id}/link/``: counts and the links of the requested objects (new and existing)."""
+
+    created = serializers.IntegerField(help_text="Links created.")
+    skipped = serializers.IntegerField(help_text="Objects that were already linked; their links are unchanged.")
+    links = TaskLinkSerializer(many=True, help_text="The links of the requested objects, new and existing.")
+
+
+class TaskUpsertSerializer(TaskSerializer):
+    """
+    Body of ``POST tasks/upsert/`` (OpenAPI and input validation of the two lists). The task fields are those of a
+    task create (all optional on update); ``source`` and ``external_id`` identify the task. ``object_links`` and
+    ``references`` are added, never removed.
+    """
+
+    object_links = LinkSpecSerializer(many=True, required=False, write_only=True)
+    references = ReferenceSpecSerializer(many=True, required=False, write_only=True)
 
 
 class MaintenanceImpactSerializer(ReferenceAccessMixin, ChangeLogMessageSerializer, ValidatedModelSerializer):

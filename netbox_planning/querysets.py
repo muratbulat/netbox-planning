@@ -73,6 +73,12 @@ class VisibleTargetQuerySet(RestrictedQuerySet):
         queryset = super().restrict(user, action)
         if user is not None and user.is_active and user.is_superuser:
             return queryset
+        if action == "add":
+            # The target filter is built from the target types present when restrict() is called. NetBox restricts
+            # a view's queryset before the new row is saved, so the first row of a type would fail its post-save
+            # "add" check. Every add path (forms, serializers, services) refuses a target the user cannot view
+            # before saving, so the "add" check needs only the constraints on the row itself.
+            return queryset
         return queryset.filter(self.visible_targets_q(user))
 
     def visible_targets_q(self, user):

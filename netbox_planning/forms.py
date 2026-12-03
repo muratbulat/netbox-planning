@@ -35,6 +35,7 @@ from utilities.forms.forms import CSVModelForm
 from utilities.forms.mixins import GenericObjectFormMixin
 from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import DatePicker, DateTimePicker, HTMXSelect, TimePicker
+from utilities.templatetags.builtins.filters import bettertitle
 
 from .choices import (
     ImpactLevelChoices,
@@ -54,6 +55,7 @@ from .models import (
     TaskReference,
     TaskStatus,
 )
+from .services import linking as linking_service
 from .services import maintenance as maintenance_service
 from .utils.object_types import linkable_object_types
 from .utils.permissions import can_view_object
@@ -245,6 +247,10 @@ class TaskForm(NetBoxModelForm):
         label=_("Maintenance window"), queryset=MaintenanceWindow.objects.all(), required=False
     )
     description = CommentField(label=_("Description"), required=False)
+    # Add task from an object page (Tasks tab): the new task is linked to this object in the same transaction.
+    link_object_type = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    link_object_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    link_object = forms.CharField(label=_("Object"), required=False, disabled=True)
 
     fieldsets = (
         FieldSet("board", "title", "status", "priority", "milestone", "tags", name=_("Task")),
@@ -253,6 +259,8 @@ class TaskForm(NetBoxModelForm):
         FieldSet("assignees", "team", name=pgettext_lazy("netbox_planning", "Assignment")),
         FieldSet("start_date", "start_time", "due_date", "due_time", "maintenance_window", name=_("Schedule")),
     )
+    # The hidden fields are rendered by NetBox's form template outside the fieldsets.
+    LINK_FIELDSET = FieldSet("link_object", name=_("Linked object"))
 
     class Meta:
         model = Task
@@ -278,6 +286,72 @@ class TaskForm(NetBoxModelForm):
             "start_time": TimePicker(),
             "due_time": TimePicker(),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._link_target = None
+        if self.instance.pk is not None:
+            for name in ("link_object_type", "link_object_id", "link_object"):
+                del self.fields[name]
+            return
+        target = self._resolve_link_target()
+        if target is not None or self._link_requested():
+            self.fieldsets = (*self.fieldsets, self.LINK_FIELDSET)
+        if target is not None:
+            self.fields["link_object"].initial = f"{bettertitle(target._meta.verbose_name)}: {target}"
+        else:
+            del self.fields["link_object"]
+
+    def _link_value(self, name):
+        source = self.data if self.is_bound else self.initial
+        return source.get(name)
+
+    def _link_requested(self):
+        return bool(self._link_value("link_object_type") or self._link_value("link_object_id"))
+
+    def _resolve_link_target(self):
+        """The object to link, if it exists, is linkable and the user may view it; else None."""
+        user = getattr(self.instance, "_planning_user", None)
+        try:
+            type_id = int(self._link_value("link_object_type"))
+            object_id = int(self._link_value("link_object_id"))
+            content_type = linkable_object_types().get(pk=type_id)
+        except (TypeError, ValueError, linkable_object_types().model.DoesNotExist):
+            return None
+        model = content_type.model_class()
+        if model is None or user is None:
+            return None
+        self._link_type = content_type
+        return model.objects.restrict(user, "view").filter(pk=object_id).first()
+
+    def clean(self):
+        super().clean()
+        if self.instance.pk is not None or not self._link_requested():
+            return self.cleaned_data
+        user = getattr(self.instance, "_planning_user", None)
+        target = self._resolve_link_target()
+        if target is None:
+            # Missing, unlinkable and hidden objects get the same answer.
+            raise ValidationError(_("You can't link an object you can't view."))
+        if user is None or not (
+            user.has_perm("netbox_planning.add_taskobject") and user.has_perm("netbox_planning.change_task")
+        ):
+            raise ValidationError(_("You need permission to change tasks and add linked objects to link this object."))
+        self._link_target = target
+        return self.cleaned_data
+
+    def save(self, *args, **kwargs):
+        creating = self.instance.pk is None
+        task = super().save(*args, **kwargs)
+        if creating and self._link_target is not None:
+            spec = linking_service.LinkSpec(object_type=self._link_type, object_id=self._link_target.pk)
+            try:
+                # Runs inside the edit view's transaction: a refusal also rolls back the new task.
+                linking_service.link_objects(getattr(self.instance, "_planning_user", None), task, [spec])
+            except (PermissionDenied, ValidationError) as e:
+                messages = e.messages if isinstance(e, ValidationError) else [str(e)]
+                raise AbortRequest(" ".join(messages)) from e
+        return task
 
 
 class TaskImportForm(NetBoxModelImportForm):
@@ -425,9 +499,12 @@ class TaskObjectForm(ChangelogMessageMixin, GenericObjectFormMixin, forms.ModelF
         # The linkable set is evaluated per request (plugin settings, newly installed plugins).
         self.fields["object"].content_type_field.queryset = linkable_object_types()
         if self.instance.pk:
-            # Links are immutable apart from the note (delete and re-add to retarget).
+            # Links are immutable apart from the note (delete and re-add to retarget). Disabled fields take their
+            # value from initial, which core seeds only for unbound forms: seed the object for a submitted edit too.
             for name in ("task", "object"):
                 self.fields[name].disabled = True
+            if self.is_bound:
+                self.initial.setdefault("object", [self.instance.object_type_id, self.instance.object_id])
 
     def clean(self):
         super().clean()
@@ -444,6 +521,100 @@ class TaskObjectForm(ChangelogMessageMixin, GenericObjectFormMixin, forms.ModelF
         if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
             raise ValidationError({"task": _("You need permission to change this task to link objects to it.")})
         return self.cleaned_data
+
+
+LINK_FIELDSET_ID = "task-link-objects"
+
+
+class TaskObjectLinkForm(ChangelogMessageMixin, forms.ModelForm):
+    """
+    Link one task to several objects of one type at once (the *Add* view of linked objects). Pick the type (the
+    objects selector is rebuilt for it over HTMX), then any number of objects. Links are written by
+    services.linking: all or nothing, objects already linked are skipped, existing links are never removed. The
+    form checks the same rules first so problems are reported on the fields.
+    """
+
+    task = DynamicModelChoiceField(label=_("Task"), queryset=Task.objects.all(), selector=True)
+    object_type = ContentTypeChoiceField(
+        label=_("Object type"),
+        queryset=linkable_object_types(),
+        widget=HTMXSelect(hx_target_id=LINK_FIELDSET_ID),
+    )
+    objects = DynamicModelMultipleChoiceField(
+        label=_("Objects"),
+        # Placeholder until an object type is chosen (see __init__).
+        queryset=Task.objects.none(),
+        required=False,
+        disabled=True,
+        help_text=_("Choose an object type first."),
+    )
+    note = forms.CharField(label=_("Note"), max_length=200, required=False, help_text=_("Stored on each new link."))
+
+    fieldsets = (
+        FieldSet("task", "object_type", "objects", "note", name=_("Linked objects"), html_id=LINK_FIELDSET_ID),
+    )
+
+    class Meta:
+        model = TaskObject
+        fields = ("task",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.link_result = None
+        self.fields["object_type"].queryset = linkable_object_types()
+        object_type = self._object_type()
+        if object_type is not None:
+            field = self.fields["objects"]
+            field.queryset = object_type.model_class().objects.all()
+            field.disabled = False
+            field.help_text = _("Objects already linked to the task are skipped.")
+
+    def _object_type(self):
+        value = self.data.get("object_type") if self.is_bound else self.initial.get("object_type")
+        try:
+            return linkable_object_types().get(pk=int(value))
+        except (TypeError, ValueError, linkable_object_types().model.DoesNotExist):
+            return None
+
+    def _user(self):
+        return getattr(self.instance, "_planning_user", None)
+
+    def clean(self):
+        super().clean()
+        user = self._user()
+        task = self.cleaned_data.get("task")
+        objects = self.cleaned_data.get("objects")
+        if self.is_bound and not objects and "objects" not in self.errors:
+            self.add_error("objects", _("Choose at least one object."))
+        if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
+            raise ValidationError({"task": _("You need permission to change this task to link objects to it.")})
+        if objects and (user is None or any(not can_view_object(user, obj) for obj in objects)):
+            # Danbyte wording; also reported for objects that do not exist so nothing is disclosed.
+            raise ValidationError({"objects": _("You can't link an object you can't view.")})
+        return self.cleaned_data
+
+    def _post_clean(self):
+        # The links are validated and written by services.linking (save), not through the form's instance.
+        pass
+
+    def save(self, commit=True):
+        object_type = self._object_type()
+        specs = [
+            linking_service.LinkSpec(object_type=object_type, object_id=obj.pk, note=self.cleaned_data.get("note", ""))
+            for obj in self.cleaned_data["objects"]
+        ]
+        try:
+            # Runs inside the edit view's transaction: a refusal writes nothing.
+            self.link_result = linking_service.link_objects(
+                self._user(),
+                self.cleaned_data["task"],
+                specs,
+                changelog_message=getattr(self.instance, "_changelog_message", ""),
+            )
+        except (PermissionDenied, ValidationError) as e:
+            messages = e.messages if isinstance(e, ValidationError) else [str(e)]
+            raise AbortRequest(" ".join(messages)) from e
+        return self.link_result.links[0]
 
 
 class TaskObjectFilterForm(NetBoxModelFilterSetForm):
