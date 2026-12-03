@@ -42,10 +42,11 @@ class NetBoxPlanningConfig(PluginConfig):
 
     def ready(self):
         super().ready()
-        # Signal receivers (linked-object cleanup). Jobs and widgets are imported here as they are implemented
-        # (NetBox has no PluginConfig resource for them). The Tasks tabs on core models are registered by
-        # views.py, which urls.py imports; the GraphQL schema (graphql/) is loaded by NetBox at schema assembly.
-        from . import signals
+        # Event types, system jobs and dashboard widgets have no PluginConfig resource: importing the modules
+        # registers them (NETBOX_EXTENSION_POINTS findings 8, 10). Signal receivers: linked-object cleanup (M2),
+        # notifications (M5). The Tasks tabs on core models are registered by views.py, which urls.py imports; the
+        # GraphQL schema (graphql/) is loaded by NetBox at schema assembly.
+        from . import events, jobs, signals, widgets  # noqa: F401
 
         signals.connect()
 

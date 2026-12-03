@@ -1,7 +1,7 @@
 from django.urls import include, path
 from utilities.urls import get_model_urls
 
-from . import kanban_views, views  # noqa: F401  (registers the model views)
+from . import alert_views, feed_token_views, feed_views, kanban_views, my_work_views, views  # noqa: F401
 
 app_name = "netbox_planning"
 
@@ -19,6 +19,13 @@ urlpatterns = [
     path("tasks/<int:pk>/move/", kanban_views.TaskMoveView.as_view(), name="task_move"),
     path("tasks/<int:pk>/drawer/", kanban_views.TaskDrawerView.as_view(), name="task_drawer"),
     path("tasks/<int:pk>/field/<str:group>/", kanban_views.TaskFieldView.as_view(), name="task_field"),
+    # M5: my work, overdue alerts, calendar feed tokens and the iCalendar feed
+    path("my-work/", my_work_views.MyWorkView.as_view(), name="my_work"),
+    path("tasks/<int:pk>/dismiss-overdue/", alert_views.TaskDismissOverdueView.as_view(), name="task_dismiss_overdue"),
+    path("feed-tokens/", feed_token_views.FeedTokenListView.as_view(), name="feedtoken_list"),
+    path("feed-tokens/add/", feed_token_views.FeedTokenAddView.as_view(), name="feedtoken_add"),
+    path("feed-tokens/<int:pk>/revoke/", feed_token_views.FeedTokenRevokeView.as_view(), name="feedtoken_revoke"),
+    path("calendar.ics", feed_views.CalendarFeedView.as_view(), name="calendar_ics"),
 ]
 for prefix, model in (
     ("boards", "board"),
