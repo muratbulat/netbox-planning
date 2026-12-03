@@ -13,9 +13,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.backends.db import SessionStore
 from django.db import connection
 from django.utils import timezone
-from users.models import Group, ObjectPermission, User
-
 from extras.models import Tag
+from users.models import Group, ObjectPermission, User
 
 from netbox_planning.models import (
     Board,
