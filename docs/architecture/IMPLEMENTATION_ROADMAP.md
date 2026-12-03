@@ -22,7 +22,7 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 | M0 Scaffold | Implemented; CI never executed | Package, tooling, docs, vendoring present; GitHub workflows exist but nothing has been pushed, so they have never run |
 | M1 Core models and generic UI | Tested | Plus TaskObject/TaskReference pulled forward from M2 |
 | M2 Linking, object tabs, GraphQL | Tested | Tasks tab and *Add task* button, multi-select linking, REST `link`/`upsert` and link/reference filters, GraphQL, integration API 1.0, link cleanup on object deletion |
-| M3 Kanban | Implemented, in acceptance | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
+| M3 Kanban | Tested; deployed 2026-12-04 | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
 | M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
 | M5 My work, notifications, feeds | Not implemented (querysets only) | `for_user` and `overdue` querysets tested |
 | M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
@@ -139,9 +139,12 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 Exit: Danbyte workflows W2, W4, W5 reproduced (see
 [USER_WORKFLOWS.md](../research/USER_WORKFLOWS.md)).
 
-**Status (2026-12-04): implemented, in acceptance** (the maintainer's
-acceptance gates and deployment are pending; this line is updated after
-them). Delivered: a *Kanban* tab (`boards/<pk>/kanban/`) and button on the
+**Status (2026-12-04): tested and deployed.** Acceptance: 786 tests on
+the source tree and on the built wheel, 379 browser checks per
+installation mode (M1, calendar, maintenance, M2, M3 suites, en/tr,
+light/dark), OpenAPI validation, migration drift, translation, packaging,
+`twine --strict` and offline-install gates; deployed to NetBox-Lab from
+the verified wheel (no migrations). Delivered: a *Kanban* tab (`boards/<pk>/kanban/`) and button on the
 board page; columns from the board's statuses with permission-aware counts
 and server-side pagination (`column_page_size`, *Show more*); cards;
 SortableJS (vendored) drag and drop between and inside columns through
@@ -250,5 +253,6 @@ checklist.
 
 ## Recommended next milestone
 
-**M3 — Kanban board** is implemented and in acceptance (2026-12-04). M5
-and M6 follow; they need the maintainer's go-ahead.
+**M3 — Kanban board** is tested and deployed (2026-12-04). M5 (My work,
+notifications, feeds) is the next milestone in order, then M6; both need
+the maintainer's go-ahead.
