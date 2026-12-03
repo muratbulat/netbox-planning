@@ -75,24 +75,24 @@ NetBox mechanisms are verified against v4.7.6 in
 | @mentions in comments | S | Regex `@username`, tenant users only (`audit/api.py:864-879`) | `post_save` on `extras.JournalEntry` for Task objects → notification | Parity | M5 | Not implemented | M5 |
 | Change history | S | Audit app registers planning models | NetBox **change logging** (`ObjectChange`), automatic for `NetBoxModel` | Parity | M1 | Tested | `ObjectChange` assertions (calendar, ingest) |
 | Custom fields, export templates, saved filters on tasks | — | Customization registry exposes tasks as CF targets | NetBox features inherited by `NetBoxModel` | Extension | M1 | Implemented | inherited; export covered by `test_export_excludes_hidden_tasks` only |
-| Board limit of 500 tasks | L | `page_size=500` | Columns paginate ("show N more") server-side | Improved | M3 | Not implemented | needs the board view (M3) |
+| Board limit of 500 tasks | L | `page_size=500` | Columns paginate ("show N more") server-side | Improved | M3 | Implemented (M3; pending acceptance) | Columns load `column_page_size` cards (default 100, 1–500) and *Show more* appends the next page |
 
 ## 3. Kanban
 
 | Feature | Ev. | Danbyte behaviour | NetBox mechanism | Class | MS | Status (2026-12-03) | Evidence |
 |---|---|---|---|---|---|---|---|
-| Columns by status weight | L S | Left to right by weight, name | Board view template | Parity | M3 | Not implemented | no board view (M3) |
-| Drag between columns | L S | `PATCH {status, weight}`; card snaps back on error | SortableJS (vendored) → `POST /api/plugins/planning/tasks/{id}/move/` | Parity | M3 | Not implemented | no SortableJS, no `move` endpoint (M3) |
-| Reorder inside a column | L S | Not supported; drop always goes to the bottom | Supported: `move` takes `before`/`after` ids; server rebalances weights | Improved | M3 | Partial | `Task.weight` + ordering (`weight`, `pk`) and column index exist; no reorder UI or `move` (M3) |
-| Quick-add (inline, Enter to add) | L | Inline input per column; Enter posts; Esc cancels; blank ignored | HTMX form per column returning a card fragment | Parity | M3 | Not implemented | M3 |
-| Add column from the board | L | Dashed rail; default group unstarted | HTMX inline form (needs `add_taskstatus`) | Parity | M3 | Not implemented | M3 |
-| Assignee filter strip | L S | Client-side filter, "N of M" count | Server-side `?assignee=` / `?unassigned=` chips, HTMX re-render | Adapted | M3 | Partial | `assignee`/`unassigned` task filters tested via list/API; no board chips (M3) |
-| Card content | L | Priority, ≤2 labels, team, avatars, title, ≤3 object chips, schedule label, milestone, description icon | Card template; labels = tags | Parity | M3 | Not implemented | M3 |
-| Overdue label on a Done card | L | Shows red "4 days overdue" even in Done | Schedule label suppressed for closed groups | Improved | M3 | Not implemented | M3 |
-| Task drawer (`?task=`) | L | Right sheet with inline property editors | Bootstrap offcanvas loaded by HTMX; URL pushed | Parity | M3 | Not implemented | M3 |
-| Inline property editing | L | Each field saves immediately | Per-field HTMX forms through one validated endpoint | Parity | M3 | Not implemented | M3 |
+| Columns by status weight | L S | Left to right by weight, name | Board view template | Parity | M3 | Implemented (M3; pending acceptance) | `board_kanban` view, tab *Kanban* |
+| Drag between columns | L S | `PATCH {status, weight}`; card snaps back on error | SortableJS (vendored) → `POST /api/plugins/planning/tasks/{id}/move/` | Parity | M3 | Implemented (M3; pending acceptance) | SortableJS vendored; `move` endpoint; card restored on any error |
+| Reorder inside a column | L S | Not supported; drop always goes to the bottom | Supported: `move` takes `before`/`after` ids; server rebalances weights | Improved | M3 | Implemented (M3; pending acceptance) | `move` with `before`/`after`; midpoint weights, renumbering when no gap remains |
+| Quick-add (inline, Enter to add) | L | Inline input per column; Enter posts; Esc cancels; blank ignored | HTMX form per column returning a card fragment | Parity | M3 | Implemented (M3; pending acceptance) | Deviation: plain `fetch` POST returning JSON and a card fragment, not HTMX |
+| Add column from the board | L | Dashed rail; default group unstarted | HTMX inline form (needs `add_taskstatus`) | Parity | M3 | Implemented (M3; pending acceptance) | Deviation: plain JSON POST, not HTMX |
+| Assignee filter strip | L S | Client-side filter, "N of M" count | Server-side `?assignee=` / `?unassigned=` chips, HTMX re-render | Adapted | M3 | Implemented (M3; pending acceptance) | Deviation: a filter form (assignee, unassigned, team, priority, milestone, tag, search) submitted by GET reload; state in the URL; counts of visible tasks only |
+| Card content | L | Priority, ≤2 labels, team, avatars, title, ≤3 object chips, schedule label, milestone, description icon | Card template; labels = tags | Parity | M3 | Implemented (M3; pending acceptance) | Hidden related objects are never named or counted |
+| Overdue label on a Done card | L | Shows red "4 days overdue" even in Done | Schedule label suppressed for closed groups | Improved | M3 | Implemented (M3; pending acceptance) | Schedule label suppressed for closed groups |
+| Task drawer (`?task=`) | L | Right sheet with inline property editors | Native modal `<dialog>` loaded by `fetch`; `?task=` opens it | Parity | M3 | Implemented (M3; pending acceptance) | Deviation: not an offcanvas or HTMX; no journal comments in the drawer (use the full page) |
+| Inline property editing | L | Each field saves immediately | Per-field forms through one validated endpoint (`task_field`) | Parity | M3 | Implemented (M3; pending acceptance) | Controls only for permitted fields; ETag conflict handling |
 | Full task page | L | Centred page, property strip | `ObjectView` with tabs | Parity | M1 | Tested | M1; e2e M1 |
-| Keyboard access | S | Enter opens a card; Enter/Esc in inputs | Same, plus SortableJS keyboard fallback: "Move to…" status menu on each card | Improved | M3 | Not implemented | M3 |
+| Keyboard access | S | Enter opens a card; Enter/Esc in inputs | Same, plus SortableJS keyboard fallback: "Move to…" status menu on each card | Improved | M3 | Implemented (M3; pending acceptance) | Card *⋯* menu works without JavaScript; drawer focus trap, Escape cancels |
 
 ## 4. Object linking
 
@@ -159,7 +159,7 @@ NetBox mechanisms are verified against v4.7.6 in
 | Daily digest section | S | Monitoring digest "Planned work" | Covered by the reminder e-mail | Omitted | — | Omitted | — |
 | Event-rule integration | — | — | Model events flow through NetBox event rules / webhooks automatically | Extension | M1 | Implemented | inherited from `NetBoxModel`; no plugin test |
 | iCalendar feed | S | `calendar.ics?token=<API token>`; no DTSTAMP; task times dropped | Per-user, revocable, read-only **feed token**; RFC 5545 compliant (DTSTAMP, times kept) | Improved | M5 | Not implemented | M5 |
-| REST API | L S | `/api/planning/...` | `/api/plugins/planning/...` NetBox REST conventions, brief mode, filters | Parity | M1–M6 | Partial | M1, M2 (`link`, `upsert`, link/reference filters) and M4 endpoints tested, OpenAPI schema tested; M3 `move`, M5, M6 actions missing |
+| REST API | L S | `/api/planning/...` | `/api/plugins/planning/...` NetBox REST conventions, brief mode, filters | Parity | M1–M6 | Partial | M1, M2 (`link`, `upsert`, link/reference filters) and M4 endpoints tested, OpenAPI schema tested; M3 `move` and `quick-add` implemented; M5, M6 actions missing |
 | GraphQL | — | — | Strawberry types for all models | Extension | M2 | Tested | M2: `planning_*` queries for the eight models so far, nested permissions; `test_m2_graphql`, e2e M2 |
 
 ## 9. Integration with future plugins

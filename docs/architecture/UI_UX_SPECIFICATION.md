@@ -62,6 +62,30 @@ and Done unless configured otherwise)."
 The board's `ObjectView` with tabs **Board** (default), **Tasks** (table),
 **Statuses**, **Milestones**, **Journal**, **Changelog**.
 
+> **As implemented in M3.** The Kanban view is a *Kanban* tab on the board
+> (`register_model_view` + `ViewTab`, URL `boards/<pk>/kanban/`) and a
+> *Kanban* button on the board page. The M1 board detail page and
+> `Board.get_absolute_url()` are unchanged; this deviates from the intent
+> above that the board page itself is the Kanban view. There is no
+> navigation-menu entry, because it would have to pick a board.
+>
+> - The drawer is a native modal `<dialog>` (focus trap, Escape cancels,
+>   confirmation when there are unsaved changes), opened by a card title or
+>   `?task=<id>`. Edit controls appear only for fields the user may change.
+>   Journal comments are not in the drawer; the *Open full page* link leads to them.
+> - Filters (assignee, unassigned, team, priority, milestone, tag, search)
+>   submit by GET reload; the state is in the URL.
+> - Columns show `column_page_size` cards (plugin setting, default 100,
+>   1–500) with *Show more*.
+> - Keyboard and no-JavaScript alternative: the card *⋯* menu (*Move to
+>   status*, *Move up*, *Move down*).
+> - The task page has an *Open on board* link. Calendar task events open
+>   the drawer (a modified click opens the task page); the calendar has a
+>   *Board* button when exactly one board is visible, carrying the
+>   assignee, team and status filters the user may use.
+>
+> User guide: [docs/kanban.md](../kanban.md).
+
 ### 4.1 Header
 
 Breadcrumb *Boards › <name>*; NetBox object buttons (Bookmark, Subscribe,

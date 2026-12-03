@@ -22,7 +22,7 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 | M0 Scaffold | Implemented; CI never executed | Package, tooling, docs, vendoring present; GitHub workflows exist but nothing has been pushed, so they have never run |
 | M1 Core models and generic UI | Tested | Plus TaskObject/TaskReference pulled forward from M2 |
 | M2 Linking, object tabs, GraphQL | Tested | Tasks tab and *Add task* button, multi-select linking, REST `link`/`upsert` and link/reference filters, GraphQL, integration API 1.0, link cleanup on object deletion |
-| M3 Kanban | Not implemented | Only groundwork: `Task.weight` ordering and assignee/board filters |
+| M3 Kanban | Implemented, in acceptance | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
 | M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
 | M5 My work, notifications, feeds | Not implemented (querysets only) | `for_user` and `overdue` querysets tested |
 | M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
@@ -139,15 +139,24 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 Exit: Danbyte workflows W2, W4, W5 reproduced (see
 [USER_WORKFLOWS.md](../research/USER_WORKFLOWS.md)).
 
-**Status (reconciled 2026-12-03): not implemented.** No board view,
-cards, SortableJS, `move` endpoint, quick-add, add column, drawer,
-inline editors or column pagination exist; the exit workflows are not
-reproduced. Groundwork that exists and is tested: `Task.weight` with
-default ordering (`weight`, `pk`), the `(board, status, weight)` index and
-new tasks appended to their column; task list/API filters `board_id`,
-`status_id`, `assignee`, `unassigned`, `team_id` (what the board's filter
-chips would use); the calendar's board filter. Task drag and drop exists
-only on the calendar (dates, not status).
+**Status (2026-12-04): implemented, in acceptance** (the maintainer's
+acceptance gates and deployment are pending; this line is updated after
+them). Delivered: a *Kanban* tab (`boards/<pk>/kanban/`) and button on the
+board page; columns from the board's statuses with permission-aware counts
+and server-side pagination (`column_page_size`, *Show more*); cards;
+SortableJS (vendored) drag and drop between and inside columns through
+`POST tasks/{id}/move/` with weight rebalancing and `If-Match`
+conflict detection; the keyboard and no-JavaScript alternative (card
+*Move to status / up / down* menu); quick add (UI and
+`POST tasks/quick-add/`); add column; the task drawer with per-field
+editors (native modal `<dialog>`); server-side filters kept in the URL;
+*Open on board* on the task page; calendar task events opening the drawer
+and a *Board* button on the calendar. See [docs/kanban.md](../kanban.md)
+and [UI_UX_SPECIFICATION §4](UI_UX_SPECIFICATION.md#4-kanban-board-pluginsplanningboardspk).
+Deviations from the original plan are listed there (the board detail page
+is unchanged; the drawer is not HTMX/offcanvas; no journal comments in the
+drawer; filters reload the page). Tests: `test_m3_kanban`,
+`test_m3_concurrency`, `test_m3_integration`, browser suite `e2e_m3.py`.
 
 ## M4 — Calendar and maintenance
 
@@ -241,7 +250,5 @@ checklist.
 
 ## Recommended next milestone
 
-**M3 — Kanban board** (as of 2026-12-03, after M2). It adds the vendored
-SortableJS, the `move` endpoint and the HTMX drawer; its *Add task from an
-object* and card chips build on M2's links and the integration API. M5 and
-M6 stay after M3. Not started: it needs the maintainer's go-ahead.
+**M3 — Kanban board** is implemented and in acceptance (2026-12-04). M5
+and M6 follow; they need the maintainer's go-ahead.

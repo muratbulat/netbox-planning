@@ -145,8 +145,8 @@ need dates.
 
 | Method & path | Permission | Body | Result |
 |---|---|---|---|
-| `POST tasks/{id}/move/` | `change_task` | `{status, before?: id, after?: id}` | 200 task (brief + `weight`); 400 if status on another board |
-| `POST tasks/quick-add/` | `add_task` | `{board, status, title}` | 201 task; weight = bottom of column |
+| `POST tasks/{id}/move/` | `change_task` (+ `view` of the target status) | `{status, after?: id, before?: id}`, optional `If-Match` | 200 task + `ETag`; 400 invalid status or a status of another board; 403; 404 task not visible; 409 neighbour not in the target column or moved meanwhile; 412 `If-Match` stale |
+| `POST tasks/quick-add/` | `add_task` | `{board, status, title}` | 201 task (placed at the bottom of the column); 400; 403 |
 | `POST tasks/upsert/` | `add_task` + `change_task` (write-enabled token) | `{source, external_id, board, status?, title, ..., object_links?: [{object_type, object_id, note?}], references?: [{scheme, identifier, link?, note?}]}` | 201 created / 200 updated (the task); links and references are **added** (never removed); 400 invalid; 403 not permitted (also an existing task of the pair the requester may not change) |
 | `POST tasks/{id}/link/` | `change_task` + `add_taskobject` + `view` on each target (write-enabled token) | `{objects: [{object_type, object_id, note?}]}` (1–1000) | 200 `{created: n, skipped: n, links: [...]}` (links of the requested objects in request order, new and existing); 404 task not visible; 403 any target missing or not visible (nothing is linked); 400 invalid |
 
@@ -159,6 +159,14 @@ their note; an existing reference (same scheme and normalised identifier)
 is left unchanged. See [docs/integration.md](../integration.md).
 | `GET tasks/overdue/?object_type=&object_id=` | `view_task` | — | list (not paginated) of the caller's overdue tasks minus dismissed |
 | `POST tasks/{id}/dismiss-overdue/` | `view_task` + task is caller's work | — | 204; 403 "Only the task's assignees can dismiss this."; 400 if undated |
+
+`move` places the task between its visible neighbours (`after` = the card
+above, `before` = the card below); without either it goes to the bottom of
+the column. The response carries the task's `ETag`; send it back as
+`If-Match` to be refused (412) when the task changed meanwhile. Moving to a
+status of another board is refused: there are no cross-board moves.
+Session-authenticated calls (the board's own requests) need the CSRF token;
+token-authenticated calls do not. Ordering rules: [DATA_MODEL §4.4](DATA_MODEL.md).
 
 ## 4. Planned changes
 
