@@ -397,6 +397,16 @@ ids.update(
 )
 
 
+# ------------------------------------------------------------------ M5 fixtures (tests/e2e/seed_m5.py)
+# seed_m5.py runs in this namespace: it may use the objects above, must add its IDs to ``ids`` and may add users to
+# ``extra_sessions`` ({key: user}); their browser sessions are written with the others.
+extra_sessions = {}
+_m5_seed = os.path.join(os.environ.get("NBP_E2E_SEED_DIR", ""), "seed_m5.py")
+if os.environ.get("NBP_E2E_SEED_DIR") and os.path.isfile(_m5_seed):
+    with open(_m5_seed, encoding="utf-8") as _fh:
+        exec(compile(_fh.read(), _m5_seed, "exec"))  # noqa: S102 (the suite's own fixture file)
+
+
 # ------------------------------------------------------------------ browser sessions (isolated users only)
 def session_for(user):
     s = SessionStore()
@@ -418,6 +428,7 @@ with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f
             "constrained": session_for(constrained),
             "tenant": session_for(tenant),
             "revoked": session_for(revoked),
+            **{key: session_for(user) for key, user in extra_sessions.items()},
             "cookie": settings.SESSION_COOKIE_NAME,
         },
         fh,
