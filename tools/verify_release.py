@@ -113,6 +113,18 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/static/netbox_planning/vendor/fullcalendar/index.global.min.js",
     "netbox_planning/static/netbox_planning/vendor/fullcalendar/locales-all.global.min.js",
     "netbox_planning/static/netbox_planning/vendor/fullcalendar/LICENSE.md",
+    # Object integration (M2): GraphQL, the integration API, link services, deletion cleanup, the Tasks tab.
+    "netbox_planning/graphql/__init__.py",
+    "netbox_planning/graphql/types.py",
+    "netbox_planning/graphql/filters.py",
+    "netbox_planning/graphql/schema.py",
+    "netbox_planning/integration.py",
+    "netbox_planning/services/linking.py",
+    "netbox_planning/services/tasks.py",
+    "netbox_planning/signals.py",
+    "netbox_planning/utils/context.py",
+    "netbox_planning/templates/netbox_planning/object_tasks.html",
+    "netbox_planning/templates/netbox_planning/inc/add_task_button.html",
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]

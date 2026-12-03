@@ -1,0 +1,5 @@
+{% load i18n %}
+{# Add task on an object page (template_content.AddTaskButton): the new task is linked to the object. #}
+<a href="{{ add_task_url }}" class="btn btn-primary" data-testid="planning-add-task-button">
+  <i class="mdi mdi-clipboard-plus-outline" aria-hidden="true"></i> {% trans "Add task" %}
+</a>

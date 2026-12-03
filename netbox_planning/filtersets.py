@@ -130,6 +130,16 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
         field_name="due_date", lookup_expr="isnull", exclude=True, label=_("Has due date")
     )
     source = django_filters.CharFilter(label=_("Source"))
+    # Permission-aware: only links and references the requester may view count (filter_linked, filter_reference).
+    object_type = ContentTypeFilter(method="filter_linked", label=_("Linked object type"))
+    object_id = django_filters.NumberFilter(method="filter_linked", label=_("Linked object ID"))
+    reference = django_filters.CharFilter(method="filter_reference", label=_("Reference"))
+    reference_scheme = django_filters.MultipleChoiceFilter(
+        field_name="references__scheme",  # for the OpenAPI type; filtering is done by filter_reference
+        method="filter_reference",
+        choices=TaskReferenceSchemeChoices,
+        label=_("Reference scheme"),
+    )
 
     class Meta:
         model = Task
@@ -155,6 +165,52 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
         if value is None:
             return queryset
         return queryset.open() if value else queryset.closed()
+
+    def _user(self):
+        return getattr(self.request, "user", None)
+
+    def filter_linked(self, queryset, name, value):
+        # Tasks linked to an object. Applied once for object_type and object_id together. Only links the
+        # requester may view count (TaskObjectQuerySet.restrict also needs view on the target), so the filter
+        # cannot confirm that a hidden object is linked. A malformed type gives an empty list.
+        if getattr(self, "_linked_done", False):
+            return queryset
+        self._linked_done = True
+        user = self._user()
+        if user is None:
+            return queryset.none()
+        object_type = self.form.cleaned_data.get("object_type")
+        object_id = self.form.cleaned_data.get("object_id")
+        links = TaskObject.objects.restrict(user, "view")
+        if object_type:
+            try:
+                app_label, model = object_type.lower().split(".")
+                links = links.filter(object_type=ContentType.objects.get_by_natural_key(app_label, model))
+            except (ValueError, ContentType.DoesNotExist):
+                return queryset.none()
+        if object_id is not None:
+            links = links.filter(object_id=object_id)
+        return queryset.filter(pk__in=links.values("task_id"))
+
+    def filter_reference(self, queryset, name, value):
+        # Tasks with a reference (identifier, any scheme, case-insensitive) and/or of a scheme. Applied once for
+        # both. Only references the requester may view count.
+        if getattr(self, "_reference_done", False):
+            return queryset
+        self._reference_done = True
+        user = self._user()
+        if user is None:
+            return queryset.none()
+        identifier = (self.form.cleaned_data.get("reference") or "").strip()
+        schemes = self.form.cleaned_data.get("reference_scheme")
+        if not identifier and not schemes:
+            return queryset
+        references = TaskReference.objects.restrict(user, "view")
+        if identifier:
+            references = references.filter(identifier__iexact=identifier)
+        if schemes:
+            references = references.filter(scheme__in=schemes)
+        return queryset.filter(pk__in=references.values("task_id"))
 
 
 @register_filterset

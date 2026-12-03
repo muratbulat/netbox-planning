@@ -1,5 +1,10 @@
 import datetime
+import logging
+from urllib.parse import urlencode
 
+from django.apps import apps
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.middleware.csrf import get_token
 from django.shortcuts import render
 from django.urls import reverse
@@ -8,17 +13,22 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 from extras.ui.panels import CustomFieldsPanel, TagsPanel
+from netbox.context import current_request
 from netbox.object_actions import AddObject, BulkDelete, BulkExport, BulkImport
+from netbox.plugins import get_plugin_config
 from netbox.ui import actions, attrs, layout, panels
 from netbox.views import generic
 from utilities.forms.utils import restrict_form_fields
-from utilities.views import ContentTypePermissionRequiredMixin, GetRelatedModelsMixin, register_model_view
+from utilities.views import ContentTypePermissionRequiredMixin, GetRelatedModelsMixin, ViewTab, register_model_view
 
 from . import filtersets, forms, tables
 from .choices import TaskStatusGroupChoices
 from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from .services import calendar, conflicts
+from .utils.object_types import is_linkable
 from .utils.permissions import restricted_count
+
+logger = logging.getLogger("netbox_planning")
 
 CLOSED = {"status__group__in": TaskStatusGroupChoices.CLOSED}
 
@@ -462,6 +472,8 @@ class TaskEditView(generic.ObjectEditView):
     def alter_object(self, obj, request, url_args, url_kwargs):
         if obj.pk is None and request.user.is_authenticated:
             obj.created_by = request.user
+        # An object to link on create is checked against this user (forms.TaskForm).
+        obj._planning_user = request.user
         return obj
 
 
@@ -525,8 +537,27 @@ class TaskObjectView(generic.ObjectView):
 
 
 @register_model_view(TaskObject, "add", detail=False)
+class TaskObjectAddView(generic.ObjectEditView):
+    """Link a task to several objects at once (forms.TaskObjectLinkForm, services.linking)."""
+
+    queryset = TaskObject.objects.all()
+    form = forms.TaskObjectLinkForm
+
+    def alter_object(self, obj, request, url_args, url_kwargs):
+        obj._planning_user = request.user
+        return obj
+
+    def get_return_url(self, request, obj=None):
+        # After linking, back to the task unless the caller asked for somewhere else.
+        if obj is not None and obj.pk and not (request.GET.get("return_url") or request.POST.get("return_url")):
+            return obj.task.get_absolute_url()
+        return super().get_return_url(request, obj)
+
+
 @register_model_view(TaskObject, "edit")
 class TaskObjectEditView(generic.ObjectEditView):
+    """Edit a link's note (links are otherwise immutable)."""
+
     queryset = TaskObject.objects.all()
     form = forms.TaskObjectForm
 
@@ -826,3 +857,138 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
                 "unavailable_kinds": [k for k in calendar.KINDS if k not in calendar.AVAILABLE_KINDS],
             },
         )
+
+
+#
+# Tasks tab on NetBox objects (UI_UX_SPECIFICATION.md section 8)
+#
+
+
+def linked_tasks(user, instance):
+    """Tasks linked to ``instance`` that the user may view, through links the user may view."""
+    content_type = ContentType.objects.get_for_model(instance)
+    links = TaskObject.objects.restrict(user, "view").filter(object_type=content_type, object_id=instance.pk)
+    return Task.objects.restrict(user, "view").filter(pk__in=links.values("task_id"))
+
+
+def _tab_user():
+    request = current_request.get()
+    user = getattr(request, "user", None)
+    return user if user is not None and user.has_perm("netbox_planning.view_task") else None
+
+
+def _tab_visible(instance):
+    return is_linkable(ContentType.objects.get_for_model(instance))
+
+
+def _open_task_badge(instance):
+    """Open linked tasks the viewer may see (ViewTab passes only the object; the user comes from the request)."""
+    user = _tab_user()
+    if user is None:
+        return None
+    return linked_tasks(user, instance).open().count() or None
+
+
+class ObjectTasksView(generic.ObjectChildrenView):
+    """
+    The *Tasks* tab of a NetBox object: tasks linked to it, open ones by default (``?state=all`` for all), with
+    *Add task* (the new task is linked to the object) and *Link existing task*. Registered for the models in the
+    ``object_tab_models`` setting; the tab is shown only when the type is linkable. Only tasks and links the
+    viewer may see are listed and counted, so the tab never reveals a hidden task.
+    """
+
+    child_model = Task
+    table = tables.TaskTable
+    filterset = filtersets.TaskFilterSet
+    template_name = "netbox_planning/object_tasks.html"
+    actions = ()
+
+    def get(self, request, *args, **kwargs):
+        if not request.user.has_perm("netbox_planning.view_task"):
+            raise PermissionDenied()
+        return super().get(request, *args, **kwargs)
+
+    @staticmethod
+    def _show_all(request):
+        return request.GET.get("state") == "all"
+
+    def get_children(self, request, parent):
+        if not _tab_visible(parent):
+            return Task.objects.none()
+        tasks = linked_tasks(request.user, parent)
+        if not self._show_all(request):
+            tasks = tasks.open()
+        return tasks.select_related("board", "status", "milestone", "team").prefetch_related("assignees", "tags")
+
+    def get_table(self, data, request, bulk_actions=True):
+        table = super().get_table(data, request, bulk_actions)
+        if self._show_all(request):
+            table.empty_text = gettext("No tasks are linked to this object.")
+        else:
+            table.empty_text = gettext("No open tasks are linked to this object.")
+        return table
+
+    def get_extra_context(self, request, instance):
+        user = request.user
+        content_type = ContentType.objects.get_for_model(instance)
+        linkable = _tab_visible(instance)
+        tasks = linked_tasks(user, instance) if linkable else Task.objects.none()
+        here = request.path
+        can_link = linkable and all(
+            user.has_perm(p) for p in ("netbox_planning.change_task", "netbox_planning.add_taskobject")
+        )
+        can_add = can_link and user.has_perm("netbox_planning.add_task")
+        add_url = link_url = None
+        if can_add:
+            add_url = (
+                reverse("plugins:netbox_planning:task_add")
+                + "?"
+                + urlencode({"link_object_type": content_type.pk, "link_object_id": instance.pk, "return_url": here})
+            )
+        if can_link:
+            link_url = (
+                reverse("plugins:netbox_planning:taskobject_add")
+                + "?"
+                + urlencode({"object_type": content_type.pk, "objects": instance.pk, "return_url": here})
+            )
+        return {
+            "show_all": self._show_all(request),
+            "open_count": tasks.open().count(),
+            "all_count": tasks.count(),
+            "add_task_url": add_url,
+            "link_task_url": link_url,
+            "linkable": linkable,
+        }
+
+
+def register_object_tabs():
+    """Register the Tasks tab on each model of ``object_tab_models`` (no database access: runs at import)."""
+    registered = []
+    for label in get_plugin_config("netbox_planning", "object_tab_models") or []:
+        try:
+            model = apps.get_model(str(label))
+        except (LookupError, ValueError):
+            logger.warning("netbox_planning: object_tab_models entry %r is not an installed model; skipped.", label)
+            continue
+        if model._meta.app_label == "netbox_planning":
+            continue
+        view = type(
+            f"{model.__name__}PlanningTasksView",
+            (ObjectTasksView,),
+            {
+                "queryset": model.objects.all(),
+                "tab": ViewTab(
+                    label=_("Tasks"),
+                    badge=_open_task_badge,
+                    visible=_tab_visible,
+                    permission="netbox_planning.view_task",
+                    weight=2500,
+                ),
+            },
+        )
+        register_model_view(model, "planning_tasks", path="planning-tasks")(view)
+        registered.append(model._meta.label_lower)
+    return registered
+
+
+OBJECT_TAB_MODELS = register_object_tabs()

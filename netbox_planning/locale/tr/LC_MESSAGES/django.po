@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 16:56+0000\n"
+"POT-Creation-Date: 2026-12-03 18:31+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -39,17 +39,32 @@ msgstr ""
 "Etkiler oluşturma sırasında verilir; değiştirmek için maintenance-impacts/ "
 "kullanın."
 
+msgid "Expected a single object."
+msgstr "Tek bir nesne bekleniyor."
+
+msgid "An upsert needs the task's source."
+msgstr "Upsert için görevin kaynağı gerekir."
+
+msgid "An upsert needs the task's external ID."
+msgstr "Upsert için görevin harici kimliği gerekir."
+
+msgid "You can't change the task for this source and external ID."
+msgstr "Bu kaynak ve harici kimliğe ait görevi değiştiremezsiniz."
+
+msgid "A task with this source and external ID already exists."
+msgstr "Bu kaynak ve harici kimliğe sahip bir görev zaten var."
+
 msgid ""
 "Ingesting notices needs permission to add and change maintenance windows."
 msgstr ""
 "Bildirimleri içe almak için bakım pencerelerini ekleme ve değiştirme izni "
 "gerekir."
 
-msgid "Expected a single object."
-msgstr "Tek bir nesne bekleniyor."
-
 msgid "A provider notice needs its reference."
 msgstr "Bir sağlayıcı bildiriminin referansı olmalıdır."
+
+msgid "This provider already has a window with this reference."
+msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
 
 msgid "You can't change the window for this reference."
 msgstr "Bu referansa ait pencereyi değiştiremezsiniz."
@@ -202,6 +217,18 @@ msgstr "Bitiş tarihi var"
 msgid "Source"
 msgstr "Kaynak"
 
+msgid "Linked object type"
+msgstr "Bağlı nesne türü"
+
+msgid "Linked object ID"
+msgstr "Bağlı nesne kimliği"
+
+msgid "Reference"
+msgstr "Referans"
+
+msgid "Reference scheme"
+msgstr "Referans şeması"
+
 msgid "Task (ID)"
 msgstr "Görev (ID)"
 
@@ -279,6 +306,9 @@ msgstr "Ekip"
 msgid "Maintenance window"
 msgstr "Bakım penceresi"
 
+msgid "Object"
+msgstr "Nesne"
+
 msgid "Task"
 msgstr "Görev"
 
@@ -288,6 +318,16 @@ msgstr "Atama"
 
 msgid "Schedule"
 msgstr "Zamanlama"
+
+msgid "Linked object"
+msgstr "Bağlı nesne"
+
+msgid ""
+"You need permission to change tasks and add linked objects to link this "
+"object."
+msgstr ""
+"Bu nesneyi bağlamak için görevleri değiştirme ve bağlı nesne ekleme izniniz "
+"olmalıdır."
 
 msgid "Status name on the board"
 msgstr "Panodaki durum adı"
@@ -310,23 +350,35 @@ msgstr "Başlangıç tarihi"
 msgid "Assignee"
 msgstr "Atanan kişi"
 
-msgid "Object"
-msgstr "Nesne"
-
-msgid "Linked object"
-msgstr "Bağlı nesne"
-
 msgid "You need permission to change this task to link objects to it."
 msgstr "Bu göreve nesne bağlamak için görevi değiştirme izniniz olmalıdır."
-
-msgid "Link"
-msgstr "Bağlantı"
 
 msgid "Object type"
 msgstr "Nesne türü"
 
-msgid "Reference"
-msgstr "Referans"
+msgid "Objects"
+msgstr "Nesneler"
+
+msgid "Choose an object type first."
+msgstr "Önce bir nesne türü seçin."
+
+msgid "Note"
+msgstr "Not"
+
+msgid "Stored on each new link."
+msgstr "Her yeni bağlantıya kaydedilir."
+
+msgid "Linked objects"
+msgstr "Bağlı nesneler"
+
+msgid "Objects already linked to the task are skipped."
+msgstr "Göreve zaten bağlı olan nesneler atlanır."
+
+msgid "Choose at least one object."
+msgstr "En az bir nesne seçin."
+
+msgid "Link"
+msgstr "Bağlantı"
 
 msgid "Scheme"
 msgstr "Şema"
@@ -345,12 +397,6 @@ msgstr "Göster"
 
 msgid "Provider"
 msgstr "Sağlayıcı"
-
-msgid "Objects"
-msgstr "Nesneler"
-
-msgid "Choose an object type first."
-msgstr "Önce bir nesne türü seçin."
 
 msgid "Impact level"
 msgstr "Etki düzeyi"
@@ -381,6 +427,33 @@ msgstr "Etki"
 
 msgid "Level"
 msgstr "Düzey"
+
+msgid "An active user is required."
+msgstr "Etkin bir kullanıcı gereklidir."
+
+msgid "You need permission to add tasks."
+msgstr "Görev eklemek için izniniz olmalıdır."
+
+msgid "You need permission to change this task."
+msgstr "Bu görevi değiştirmek için izniniz olmalıdır."
+
+msgid "A task with this source and external ID exists, and you can't view it."
+msgstr ""
+"Bu kaynak ve harici kimliğe sahip bir görev var ve onu görüntüleyemezsiniz."
+
+msgid "The board has no statuses."
+msgstr "Panoda hiç durum yok."
+
+#, python-brace-format
+msgid "Unknown task fields: {names}."
+msgstr "Bilinmeyen görev alanları: {names}."
+
+msgid "This field is required."
+msgstr "Bu alan zorunludur."
+
+#, python-brace-format
+msgid "Ensure this value has at most {count} characters."
+msgstr "Bu değerin en fazla {count} karakter olduğundan emin olun."
 
 msgid "name"
 msgstr "ad"
@@ -540,9 +613,6 @@ msgstr "bakım penceresi"
 msgid "maintenance windows"
 msgstr "bakım pencereleri"
 
-msgid "This provider already has a window with this reference."
-msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
-
 msgid "A maintenance window needs an end."
 msgstr "Bir bakım penceresinin bitişi olmalıdır."
 
@@ -630,9 +700,6 @@ msgstr "Kaynak içindeki tanımlayıcı."
 msgid "tasks"
 msgstr "görevler"
 
-msgid "A task with this source and external ID already exists."
-msgstr "Bu kaynak ve harici kimliğe sahip bir görev zaten var."
-
 msgid "Status belongs to a different board."
 msgstr "Durum başka bir panoya ait."
 
@@ -691,9 +758,6 @@ msgstr ""
 "Planlama takviminde “bugün” ve “şimdi”nin ne olduğunu belirler. Görev "
 "saatleri girildiği gibi gösterilir."
 
-msgid "This field is required."
-msgstr "Bu alan zorunludur."
-
 msgid "Expected YYYY-MM-DD."
 msgstr "YYYY-AA-GG biçimi bekleniyor."
 
@@ -726,6 +790,16 @@ msgstr "{objects} üzerinde “{other}” ile kesinti çakışması."
 msgid "Overlaps maintenance “{other}” on {objects}."
 msgstr "“{other}” bakımıyla {objects} üzerinde çakışıyor."
 
+msgid "You need permission to add linked objects."
+msgstr "Bağlı nesne eklemek için izniniz olmalıdır."
+
+msgid "You need permission to add references."
+msgstr "Referans eklemek için izniniz olmalıdır."
+
+#, python-brace-format
+msgid "At most {count} items can be given at once."
+msgstr "Tek seferde en fazla {count} öğe verilebilir."
+
 msgid "Impact on an object this token cannot view."
 msgstr "Bu belirtecin görüntüleyemediği bir nesne üzerinde etki."
 
@@ -740,6 +814,9 @@ msgstr "Etkileri silmek için izniniz olmalıdır."
 
 msgid "An object is listed more than once."
 msgstr "Bir nesne birden fazla kez listelenmiş."
+
+msgid "A linked object was deleted, so its link was removed."
+msgstr "Bağlı bir nesne silindiği için bağlantısı kaldırıldı."
 
 msgid "Name"
 msgstr "İsim"
@@ -826,6 +903,15 @@ msgstr "%(count)s tane daha"
 msgid "All maintenance for this object"
 msgstr "Bu nesnenin tüm bakımları"
 
+msgid "Which tasks to show"
+msgstr "Gösterilecek görevler"
+
+msgid "All"
+msgstr "Hepsi"
+
+msgid "Link existing task"
+msgstr "Mevcut görevi bağla"
+
 msgid ""
 "Planned-change checks (maintenance windows and change freezes) become "
 "available with planned changes."
@@ -853,9 +939,6 @@ msgstr "Kilometre taşı ekle"
 
 msgid "Integration"
 msgstr "Entegrasyon"
-
-msgid "Linked objects"
-msgstr "Bağlı nesneler"
 
 msgid "Link object"
 msgstr "Nesne bağla"
@@ -936,3 +1019,9 @@ msgid ""
 msgstr ""
 "Görevler: {tasks} · Kilometre taşları: {milestones} · Bakım: {maintenance} · "
 "Uyarılar: {warnings}"
+
+msgid "No tasks are linked to this object."
+msgstr "Bu nesneye bağlı görev yok."
+
+msgid "No open tasks are linked to this object."
+msgstr "Bu nesneye bağlı açık görev yok."

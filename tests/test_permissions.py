@@ -236,8 +236,8 @@ class LinkCreationUITest(PlanningPermissionTestBase):
             url("taskobject_add"),
             {
                 "task": (task or self.globex_task).pk,
-                "object_content_type": self.site_ct.pk,
-                "object_object_id": site.pk,
+                "object_type": self.site_ct.pk,
+                "objects": [site.pk],
                 "note": "",
             },
         )

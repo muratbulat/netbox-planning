@@ -1,16 +1,19 @@
+from contextlib import contextmanager
+
 from circuits.models import Provider
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, router, transaction
 from django.db.models import Prefetch
 from django.utils.translation import gettext as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet
 from netbox.api.viewsets.mixins import discard_events_on_rollback
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.exceptions import ValidationError as APIValidationError
 from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.renderers import JSONRenderer
@@ -20,7 +23,8 @@ from rest_framework.views import APIView
 
 from .. import filtersets
 from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
-from ..services import calendar, maintenance
+from ..services import calendar, linking, maintenance
+from ..services.tasks import default_status, lock_source_key
 from ..utils.permissions import restricted_count
 from . import serializers
 
@@ -48,10 +52,174 @@ class MilestoneViewSet(NetBoxModelViewSet):
     filterset_class = filtersets.MilestoneFilterSet
 
 
+class _PostActionPermission(TokenPermissions):
+    """
+    Explicit permissions for a POST action (SECURITY_AND_PERMISSIONS 1.1): NetBox maps a POST ``@action`` to
+    ``add_<model>`` by default. Token write ability and authentication are enforced as for every write.
+    """
+
+    post_permissions = ()
+
+    def get_required_permissions(self, method, model_cls):
+        if method == "POST":
+            return list(self.post_permissions)
+        return super().get_required_permissions(method, model_cls)
+
+
+class TaskLinkPermission(_PostActionPermission):
+    post_permissions = ("netbox_planning.change_task", "netbox_planning.add_taskobject")
+
+
+class TaskUpsertPermission(_PostActionPermission):
+    post_permissions = ("netbox_planning.add_task", "netbox_planning.change_task")
+
+
+@contextmanager
+def service_errors(field):
+    """Report the services' Django exceptions as API errors (400 under ``field``, or 403) with their messages."""
+    try:
+        yield
+    except ValidationError as e:
+        raise APIValidationError({field: e.messages}) from e
+    except DjangoPermissionDenied as e:
+        raise PermissionDenied(str(e) or None) from e
+
+
+def _specs(serializer_class, raw, field, context):
+    if raw is None:
+        return []
+    items = serializer_class(data=raw, many=True, context=context)
+    if not items.is_valid():
+        raise APIValidationError({field: items.errors})
+    return [serializer_class.to_spec(item) for item in items.validated_data]
+
+
 class TaskViewSet(NetBoxModelViewSet):
     queryset = Task.objects.all()
     serializer_class = serializers.TaskSerializer
     filterset_class = filtersets.TaskFilterSet
+
+    @extend_schema(
+        request=serializers.TaskUpsertSerializer,
+        responses={200: serializers.TaskSerializer, 201: serializers.TaskSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="upsert", permission_classes=[TaskUpsertPermission])
+    def upsert(self, request):
+        """
+        Create or update the task identified by (``source``, ``external_id``). On create, ``board`` and ``title``
+        are required and ``status`` defaults to the board's first open column; on update only the fields given
+        change. ``object_links`` and ``references`` are added, never removed. 201 created, 200 updated.
+        """
+        user = request.user
+        if not isinstance(request.data, dict):
+            raise APIValidationError({"detail": _("Expected a single object.")})
+        data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
+        source = str(data.get("source") or "").strip()
+        external_id = str(data.get("external_id") or "").strip()
+        errors = {}
+        if not source:
+            errors["source"] = [_("An upsert needs the task's source.")]
+        if not external_id:
+            errors["external_id"] = [_("An upsert needs the task's external ID.")]
+        if errors:
+            raise APIValidationError(errors)
+        data["source"], data["external_id"] = source, external_id
+        context = self.get_serializer_context()
+        link_specs = _specs(serializers.LinkSpecSerializer, data.pop("object_links", None), "object_links", context)
+        reference_specs = _specs(
+            serializers.ReferenceSpecSerializer, data.pop("references", None), "references", context
+        )
+
+        using = router.db_for_write(Task)
+        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+            # Concurrent upserts of one pair wait here, then find the task the first one created.
+            lock_source_key(source, external_id)
+            existing = Task.objects.select_for_update().filter(source=source, external_id=external_id).first()
+            if existing is not None:
+                if not Task.objects.restrict(user, "change").filter(pk=existing.pk).exists():
+                    raise PermissionDenied(_("You can't change the task for this source and external ID."))
+                existing.snapshot()
+                serializer = self.get_serializer(existing, data=data, partial=True)
+            else:
+                if data.get("board") is not None and not data.get("status"):
+                    status_ = self._default_status(user, data["board"])
+                    if status_ is not None:
+                        data["status"] = status_.pk
+                serializer = self.get_serializer(data=data)
+            if not serializer.is_valid():
+                raise APIValidationError(serializer.errors)
+            try:
+                with transaction.atomic(using=using):
+                    task = serializer.save() if existing else serializer.save(created_by=user)
+            except IntegrityError:
+                # Only a plain create racing outside the lock can get here.
+                raise APIValidationError(
+                    {"external_id": [_("A task with this source and external ID already exists.")]}
+                ) from None
+            if not Task.objects.restrict(user, "change" if existing else "add").filter(pk=task.pk).exists():
+                raise PermissionDenied()
+            with service_errors("object_links"):
+                if link_specs:
+                    linking.link_objects(user, task, link_specs)
+            with service_errors("references"):
+                if reference_specs:
+                    linking.add_references(user, task, reference_specs)
+
+        task = Task.objects.restrict(user, "view").get(pk=task.pk)
+        return Response(
+            self.get_serializer(task).data, status=status.HTTP_200_OK if existing else status.HTTP_201_CREATED
+        )
+
+    @staticmethod
+    def _default_status(user, board):
+        """The default column of the board given in an upsert body (ID, or nested attributes), if visible."""
+        boards = Board.objects.restrict(user, "view")
+        if isinstance(board, dict):
+            lookup = {key: board[key] for key in ("id", "slug", "name") if key in board}
+            board = boards.filter(**lookup).first() if lookup else None
+        else:
+            text = str(board).strip()
+            board = boards.filter(pk=int(text)).first() if text.isdigit() else None
+        return default_status(board) if board is not None else None
+
+    @extend_schema(request=serializers.TaskLinkRequestSerializer, responses={200: serializers.TaskLinkResultSerializer})
+    @action(detail=True, methods=["post"], url_path="link", permission_classes=[TaskLinkPermission])
+    def link(self, request, pk=None):
+        """
+        Link the task to several objects at once. All or nothing: an object of a type that cannot be linked, a
+        missing object or one you cannot view refuses the whole request. Objects already linked are skipped and
+        their links kept unchanged; existing links are never removed.
+        """
+        user = request.user
+        task = Task.objects.restrict(user, "view").filter(pk=int(pk)).first() if str(pk).isdigit() else None
+        if task is None:
+            raise NotFound()
+        body = serializers.TaskLinkRequestSerializer(data=request.data, context=self.get_serializer_context())
+        if not body.is_valid():
+            raise APIValidationError(body.errors)
+        specs = [serializers.LinkSpecSerializer.to_spec(item) for item in body.validated_data["objects"]]
+        using = router.db_for_write(TaskObject)
+        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using), service_errors("objects"):
+            result = linking.link_objects(user, task, specs)
+        # In the order of the request (first occurrence of each object), new and existing links alike.
+        position = {}
+        for spec in specs:
+            position.setdefault((spec.object_type.pk, int(spec.object_id)), len(position))
+        links = TaskObject.objects.filter(pk__in=[link.pk for link in result.links])
+        links = sorted(
+            links.select_related("object_type").prefetch_related("object"),
+            key=lambda link: position.get((link.object_type_id, link.object_id), len(position)),
+        )
+        for link in links:
+            link.task = task  # for display, without loading the task once per link
+        context = self.get_serializer_context()
+        return Response(
+            {
+                "created": len(result.created),
+                "skipped": len(result.existing),
+                "links": serializers.TaskLinkSerializer(links, many=True, context=context).data,
+            }
+        )
 
     def perform_create(self, serializer):
         if self.request.user.is_authenticated:
