@@ -362,10 +362,18 @@
   function openTask(id) {
     const back = new URLSearchParams(window.location.search);
     back.delete("task");
-    window.nbpDrawer.open(id, {
+    window.nbpDrawer.open(String(id), {
       returnUrl: `${window.location.pathname}?${back}`,
       // Dates and statuses changed in the drawer show up at once.
       onChange: () => calendar.refetchEvents(),
+      // A ?task= deep link must not reopen the drawer after it was closed and the page is reloaded.
+      onClose: () => {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has("task")) return;
+        params.delete("task");
+        const query = params.toString();
+        window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+      },
     });
   }
   if (config.openTask && /^\d+$/.test(config.openTask) && window.nbpDrawer) openTask(config.openTask);
