@@ -8,6 +8,7 @@
 # share mutable state. At most two runs execute at once (a global semaphore); the role's CONNECTION LIMIT (24) is
 # the hard cap for all of them together. Every run goes through tools/db_budget.sh: preflight, a watch of the
 # server and of the live NetBox, and a check that all connections closed.
+# Exit status: 0 only if tests ran and passed; 1 on failures; 5 if the labels matched no tests (tools/run_tests.py).
 # Needs ~/netbox-planning-dev/conf/planning_test_configuration.py (docs/development.md) and `sudo -n -u postgres`.
 set -euo pipefail
 slot=${1:?slot: lead|backend|frontend|integration|qa}; shift
@@ -45,10 +46,9 @@ done
 cd /opt/netbox/netbox
 bash "$REPO/tools/db_budget.sh" run netbox_planning_test -- /opt/netbox/venv/bin/python -W ignore::DeprecationWarning -c '
 import sys, django
-from django.conf import settings
-from django.test.utils import get_runner
 django.setup()
 sys.path.insert(0, sys.argv[1])
-r = get_runner(settings)(verbosity=1, interactive=False, keepdb=True)
-sys.exit(bool(r.run_tests(sys.argv[2:], top_level=sys.argv[1])))
+sys.path.insert(0, sys.argv[1] + "/tools")
+from run_tests import run
+sys.exit(run(sys.argv[2:], sys.argv[1], keepdb=True))
 ' "$REPO" "$@"

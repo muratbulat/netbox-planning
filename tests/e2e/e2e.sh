@@ -85,12 +85,14 @@ case ${1:-} in
   stop)
     # The server and the sampler run in their own sessions (setsid): stop each whole process group.
     if [[ -f $PIDFILE ]]; then kill -- "-$(cat "$PIDFILE")" 2>/dev/null || kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; fi
-    bash "$BUDGET" wait-closed "$NBP_E2E_DB_USER" 20 || echo "e2e.sh: WARNING: connections of $NBP_E2E_DB_USER remain (listed above)" >&2
+    rc=0
+    bash "$BUDGET" wait-closed "$NBP_E2E_DB_USER" 20 || { echo "e2e.sh: connections of $NBP_E2E_DB_USER remain (listed above)" >&2; rc=1; }
     if [[ -f $WATCH_PID ]]; then
       kill -- "-$(cat "$WATCH_PID")" 2>/dev/null || kill "$(cat "$WATCH_PID")" 2>/dev/null || true; rm -f "$WATCH_PID"
       echo "connections during the run: $(bash "$BUDGET" summary "$WATCH_LOG")"
     fi
     echo "stopped"
+    exit "$rc"
     ;;
   status)
     echo "database $NBP_E2E_DB  port $NBP_E2E_PORT  state $NBP_E2E_STATE  package $PKG"

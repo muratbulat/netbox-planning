@@ -114,7 +114,9 @@ def finish(suite, expected_console=()):
     )
     for line in unexpected + failed_requests:
         print("  ", line)
-    sys.exit(0 if passed == len(results) and not unexpected and not failed_requests else 1)
+    if not results:
+        print(f"{suite}: no checks ran", file=sys.stderr)
+    sys.exit(0 if results and passed == len(results) and not unexpected and not failed_requests else 1)
 
 
 # ------------------------------------------------------------------ browser
