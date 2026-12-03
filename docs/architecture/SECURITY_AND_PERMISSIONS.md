@@ -113,8 +113,11 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 - **Move** needs `change_task` on the task and `view` on the target status.
   The save runs in one transaction; the task's constraints are re-checked
   after it and the move is rolled back if the result leaves the user's scope.
-  Locks are taken in the order target status, then task. A stale ETag is
-  refused (412 with `If-Match`; 409 for a neighbour that moved).
+  Locks are taken on the source and target statuses (`FOR NO KEY UPDATE`, in
+  primary-key order), then on the task; a task whose column changed
+  meanwhile is a conflict. A stale ETag is refused (412 with `If-Match`; 409
+  for a neighbour that moved). A write refused by the post-save permission
+  check discards the queued change-log events and webhooks.
 - **Quick add** needs `add_task` (re-checked after the save).
 - **No disclosure through cards and drawer**: names and counts of hidden
   related objects are never shown. Assignees need `users.view_user`, the
@@ -125,6 +128,13 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
   visible tasks only.
 - **Drawer editing**: controls exist only for permitted fields. Hidden
   assignees and tags are kept when a user saves the ones they can see.
+  Edits are change-logged with the true pre-change state. The drawer shows
+  the board and status names only when the viewer may view them.
+- **Filters and counts**: the *Unassigned* filter ignores assignees the
+  viewer cannot see (the viewer's own assignment counts). User, team and
+  tag choice lists are capped at 500 options (validation is not capped). The
+  board total counts only tasks in visible columns. The column `offset` is
+  clamped to 1,000,000.
 - **CSRF** protects every POST (fetch requests send the token). **XSS**:
   server-rendered fragments are escaped by Django; Markdown is sanitised.
 - Known limitation: the M1 task detail page shows assignees to anyone who
