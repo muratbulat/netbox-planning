@@ -112,8 +112,11 @@ task_count (ro)`.
 
 Writes take ids: `board`, `status`, `assignees: [ids]`, `team`,
 `milestone`, `maintenance_window`, `tags`. `object_links` and `references`
-are read-only here (managed on their own endpoints, or via `upsert`).
-`created_by` is stamped from the request user.
+are read-only here (managed on their own endpoints, or via `link` and
+`upsert`). They appear on single-task responses only (retrieve, create,
+update, `upsert`, `link`), not in lists or `?brief=true`, and contain only
+links and references the requester may view (a link also needs view
+permission on its target). `created_by` is stamped from the request user.
 
 Validation (identical to the UI, from `Task.clean()`): status and
 milestone must belong to the board; due date not before start date; times
@@ -131,9 +134,9 @@ need dates.
 | `priority` | multi-value | — |
 | `due_date__lt/gte/...`, `start_date__*` | ranges | — |
 | `overdue=true` | open and past due (time-aware, user timezone) | `overdue/` action |
-| `object_type` + `object_id` | tasks linked to an object; malformed → empty list | same |
-| `reference` | e.g. `CVE-2026-1234` (any scheme) | — |
-| `reference_scheme` | e.g. `cve` | — |
+| `object_type` + `object_id` | tasks linked to an object (`object_type` alone: to any object of the type); malformed → empty list. Only links the requester may view count | same |
+| `reference` | e.g. `CVE-2026-1234` (any scheme, case-insensitive). Only references the requester may view count | — |
+| `reference_scheme` | e.g. `cve` (multi-value). Only references the requester may view count | — |
 | `source`, `external_id` | integration lookup | — |
 | `q` | title / description / reference contains | `q=` |
 | `tag` | NetBox tags (labels) | `label=` |
@@ -144,8 +147,16 @@ need dates.
 |---|---|---|---|
 | `POST tasks/{id}/move/` | `change_task` | `{status, before?: id, after?: id}` | 200 task (brief + `weight`); 400 if status on another board |
 | `POST tasks/quick-add/` | `add_task` | `{board, status, title}` | 201 task; weight = bottom of column |
-| `POST tasks/upsert/` | `add_task` + `change_task` | `{source, external_id, board, status?, title, ..., object_links?: [{object_type, object_id}], references?: [...]}` | 201 created / 200 updated; links and references are **added** (never removed) |
-| `POST tasks/{id}/link/` | `change_task` + `add_taskobject` + `view` on each target | `{objects: [{object_type, object_id, note?}]}` | 200 `{created: n, skipped: n, errors: [...]}` |
+| `POST tasks/upsert/` | `add_task` + `change_task` (write-enabled token) | `{source, external_id, board, status?, title, ..., object_links?: [{object_type, object_id, note?}], references?: [{scheme, identifier, link?, note?}]}` | 201 created / 200 updated (the task); links and references are **added** (never removed); 400 invalid; 403 not permitted (also an existing task of the pair the requester may not change) |
+| `POST tasks/{id}/link/` | `change_task` + `add_taskobject` + `view` on each target (write-enabled token) | `{objects: [{object_type, object_id, note?}]}` (1–1000) | 200 `{created: n, skipped: n, links: [...]}` (links of the requested objects in request order, new and existing); 404 task not visible; 403 any target missing or not visible (nothing is linked); 400 invalid |
+
+`upsert` and `link` are all or nothing (one transaction). A task is
+identified by (`source`, `external_id`); concurrent upserts of one pair
+are serialised by a PostgreSQL advisory lock, so exactly one creates the
+task. On create, `status` defaults to the board's first open column; on
+update the body is applied like a `PATCH`. Already linked objects keep
+their note; an existing reference (same scheme and normalised identifier)
+is left unchanged. See [docs/integration.md](../integration.md).
 | `GET tasks/overdue/?object_type=&object_id=` | `view_task` | — | list (not paginated) of the caller's overdue tasks minus dismissed |
 | `POST tasks/{id}/dismiss-overdue/` | `view_task` + task is caller's work | — | 204; 403 "Only the task's assignees can dismiss this."; 400 if undated |
 
@@ -389,20 +400,47 @@ not under `/api/`).
 
 ## 8. GraphQL
 
-Types `BoardType`, `TaskStatusType`, `MilestoneType`, `TaskType`,
-`TaskObjectType`, `TaskReferenceType`, `MaintenanceWindowType`,
-`MaintenanceImpactType`, `PlannedChangeType` registered through
-`PluginConfig.graphql_schema`, with list and single queries
-(`netbox_planning_task_list`, `netbox_planning_task`, …) and
-strawberry-django filters mirroring the REST filtersets. Read-only, like
-NetBox core GraphQL. Feed tokens are not exposed.
+Implemented in M2 (`netbox_planning/graphql/`, loaded through the plugin's
+default `graphql.schema` resource). Read-only, like NetBox core GraphQL.
+
+- Query fields (AD-16 prefix): `planning_board`, `planning_task_status`,
+  `planning_milestone`, `planning_task`, `planning_task_object`,
+  `planning_task_reference`, `planning_maintenance_window`,
+  `planning_maintenance_impact`, each with a `_list` variant taking
+  `filters` and `pagination`.
+- Types `PlanningBoardType`, `PlanningTaskStatusType`,
+  `PlanningMilestoneType`, `PlanningTaskType`, `PlanningTaskObjectType`,
+  `PlanningTaskReferenceType`, `PlanningMaintenanceWindowType`,
+  `PlanningMaintenanceImpactType`; filters `Planning…Filter`, plus the
+  input `PlanningLinkedObjectInput`. `PlannedChangeType` follows in M6.
+- Task filters: ID filters (`board_id`, `status_id`, `milestone_id`,
+  `team_id`, `maintenance_window_id`), text and date lookups, `is_open`,
+  `linked_object: {object_type, object_id?}`, `reference`,
+  `reference_scheme`. Related objects are filtered by ID only, so a filter
+  cannot probe the attributes of a hidden related object.
+- Permissions on every level: top-level and list relations through
+  `restrict(user, "view")`; single relations (board, status, milestone,
+  team, window, creator, provider, tenant, a link's task) by restricted
+  prefetches, so a hidden related object is `null`. Links and impacts also
+  need view permission on their target, which is exposed as
+  `object_type` + `object_id` only. Assignees and creators are core's
+  `UserType`, visible only with `users.view_user`. A single query for a
+  hidden object answers as for a missing one. There are no count fields.
+- Query counts do not grow with the number of rows (tested with 52 tasks
+  and all relations). Feed tokens are not exposed.
+- Schema descriptions (from docstrings) are English only, as in NetBox
+  core: the schema is built once per process, not per request language.
+  Error messages for hidden and missing objects come from NetBox.
 
 ## 9. Python integration API
 
-Module `netbox_planning.integration`, versioned by `API_VERSION = "1.0"`.
-Functions are keyword-only, take an explicit `user` (permission checks and
-change-log attribution; `None` only for trusted system jobs) and raise
-`django.core.exceptions.ValidationError` / `PermissionDenied`.
+Module `netbox_planning.integration`, versioned by `API_VERSION = "1.0"`
+(implemented in M2; usage and semantics in
+[docs/integration.md](../integration.md)). Functions are keyword-only, take
+an explicit, active `user` (permission checks and change-log attribution;
+`None`, anonymous and inactive users are refused: there is no implicit
+superuser) and raise `django.core.exceptions.ValidationError` /
+`PermissionDenied`.
 
 ```python
 from netbox_planning import integration as planning
@@ -413,20 +451,26 @@ task, created = planning.ensure_task(
     title="Patch CVE-2026-1234 on 14 devices",
     defaults={"priority": "high", "due_date": date(2026, 12, 20)},
     user=request.user,
-)
-planning.add_reference(task, scheme="cve", identifier="CVE-2026-1234",
+)                                          # existing task: unchanged unless update=True
+planning.add_reference(task=task, scheme="cve", identifier="CVE-2026-1234",
                        url="https://nvd.nist.gov/vuln/detail/CVE-2026-1234", user=request.user)
-planning.link_objects(task, devices, note="affected", user=request.user)
-window = planning.schedule_maintenance(
-    name="Firmware upgrade", starts_at=..., ends_at=..., impacts=[(dev, "degraded") for dev in devices],
-    tasks=[task], user=request.user,
-)
+planning.link_objects(task=task, objects=devices, note="affected", user=request.user)
 planning.find_tasks(reference="CVE-2026-1234", open=True, user=request.user)
 ```
 
-Signals (`netbox_planning.signals`), sent with `transaction.on_commit`:
+| Function | Semantics |
+|---|---|
+| `ensure_task(*, source, external_id, board, title, user, defaults=None, update=False)` → `(task, created)` | Idempotent by (`source`, `external_id`); concurrent calls serialised (advisory lock); `update=True` writes `title` and the given `defaults` keys only, never moves the board; an existing task the user cannot view → `PermissionDenied` |
+| `link_objects(*, task, objects, user, note="")` → `LinkResult(created, existing)` | All or nothing; existing links kept unchanged; at most 1000 objects |
+| `add_reference(*, task, scheme, identifier, user, url="", note="")` → `(reference, created)` | Normalised identifier; existing reference returned unchanged |
+| `find_tasks(*, user, source, external_id, reference, scheme, linked_to, board, open)` → `QuerySet` | Visible tasks only; hidden links and references never match |
 
-| Signal | kwargs |
+Planned, not in 1.0 yet: `schedule_maintenance` (the REST `ingest`
+action covers provider notices today) and the outgoing signals below
+(M5/M6). The module `netbox_planning.signals` currently holds only the
+internal receiver that removes links to deleted objects.
+
+| Signal (planned) | kwargs |
 |---|---|
 | `task_created` | `task`, `user` |
 | `task_status_changed` | `task`, `old_status`, `new_status`, `user` |

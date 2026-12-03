@@ -70,9 +70,17 @@ DJANGO_SETTINGS_MODULE=netbox.settings PYTHONPATH=. \
 
 Add `--keepdb` to reuse the test database between runs.
 
+What the suite covers beyond NetBox's generic view, API and GraphQL test cases: object permissions with
+constraints on every entry point (`test_permissions`, `test_m2_*`), the integration API including concurrent
+calls on separate connections (`test_m2_integration`, a `TransactionTestCase`), deletion cleanup on every delete
+path and on rollback (`test_m2_linking`), GraphQL restriction on nested objects and filters (`test_m2_graphql`),
+query counts that must not grow with the data (`test_m2_performance`, `NBP_REPORT_QUERIES=1` prints them;
+`netbox_planning/tests/query_counts.json` for the list pages), and catalogue completeness (`test_i18n`). Query
+counts are measured on the test runner; they say nothing about production throughput.
+
 ### Browser tests
 
-`tests/e2e/` holds Playwright suites (core flows, calendar, maintenance) that run against a separate NetBox server
+`tests/e2e/` holds Playwright suites (core flows, calendar, maintenance, object integration) that run against a separate NetBox server
 on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refuse any other database or server. See
 [tests/e2e/README.md](../tests/e2e/README.md) for setup, safety rules and teardown; `just e2e` runs all of them.
 

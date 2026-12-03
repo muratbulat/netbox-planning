@@ -29,6 +29,7 @@ bundled; no internet access is needed at runtime.
 - Architecture: [`docs/architecture/`](docs/architecture/)
 - Research: [`docs/research/`](docs/research/)
 - Development: [`docs/development.md`](docs/development.md)
+- Integration (Python API, REST upsert/link, GraphQL): [`docs/integration.md`](docs/integration.md)
 
 ## Reference material
 

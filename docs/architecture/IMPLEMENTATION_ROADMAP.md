@@ -8,10 +8,11 @@ Milestone ids match the *MS* column of the
 [feature parity matrix](../research/FEATURE_PARITY_MATRIX.md), which also
 carries the per-feature implementation status.
 
-## Status (reconciled 2026-12-03)
+## Status (reconciled 2026-12-03, after M2)
 
-Checked against the source, the unit/integration tests (601), the browser
-suites in `tests/e2e/` and the git history up to `c4bc1cb`. Terms:
+Checked against the source, the unit/integration tests (698), the browser
+suites in `tests/e2e/` (four suites, 279 checks) and the git history
+including M2. Terms:
 *tested* = implemented with automated tests; *implemented* = present
 without a test of its own (mostly inherited from NetBox); *partial*;
 *not implemented*; *deferred*.
@@ -20,15 +21,15 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 |---|---|---|
 | M0 Scaffold | Implemented; CI never executed | Package, tooling, docs, vendoring present; GitHub workflows exist but nothing has been pushed, so they have never run |
 | M1 Core models and generic UI | Tested | Plus TaskObject/TaskReference pulled forward from M2 |
-| M2 Linking, object tabs, GraphQL | Partial (models only) | Link/reference models and single-object link form done (in M1); tabs, multi-select, `link`/`upsert`, task link filters, GraphQL, integration API missing |
+| M2 Linking, object tabs, GraphQL | Tested | Tasks tab and *Add task* button, multi-select linking, REST `link`/`upsert` and link/reference filters, GraphQL, integration API 1.0, link cleanup on object deletion |
 | M3 Kanban | Not implemented | Only groundwork: `Task.weight` ordering and assignee/board filters |
 | M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
 | M5 My work, notifications, feeds | Not implemented (querysets only) | `for_user` and `overdue` querysets tested |
 | M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
-| M7 Hardening, 0.1.0 RC | Partial | List query-count baselines, en/tr, light/dark browser checks, 800-day calendar timing; the rest open |
+| M7 Hardening, 0.1.0 RC | Partial | List query-count baselines, M2 query-count tests on heavily linked objects, en/tr, light/dark browser checks, 800-day calendar timing; the rest open |
 
 The roadmap below kept its original order, but M4 was built before M2 and
-M3 at the maintainer's request.
+M3 at the maintainer's request; M2 followed M4.
 
 ## M0 — Scaffold (this change set)
 
@@ -95,22 +96,37 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 - Integration API v1.0 draft: `ensure_task`, `link_objects`,
   `add_reference`, `find_tasks`.
 
-**Status (reconciled 2026-12-03): partial — models only.**
+**Status (2026-12-03): tested — complete.**
 
-- Tested (delivered with M1): `TaskObject` and `TaskReference` models,
-  single-object link form, REST CRUD for both, `TaskObject` filters
-  `object_type`/`object_id`, the `linkable_models` setting, links to
-  objects the user cannot view hidden everywhere.
-- Implemented, not fully tested: Task `source` filter (the
-  `source`/`external_id` rules are tested, the filter is not); links whose
-  target was deleted are hidden by `restrict()` by construction, without a
-  dedicated test.
-- Not implemented: multi-select link form; target-delete cleanup; *Tasks*
-  tab and *Add task* button on core models (no
-  `register_model_view(..., "tasks")`); REST `link` and `upsert`; Task
-  filters `object_type`/`object_id` and `reference`; GraphQL (no
-  `graphql_schema`); Integration API draft (`ensure_task`, `link_objects`,
-  `add_reference`, `find_tasks`).
+- Multi-select link form (`TaskObjectLinkForm`: one object type, several
+  objects, note); all or nothing, existing links kept; returns to the task
+  (or `return_url`). The edit form still changes only the note.
+- *Tasks* tab (`planning_tasks`, path `planning-tasks/`) on the models of
+  `object_tab_models` (device, site, rack, interface, circuit, prefix, IP
+  address, VLAN, virtual machine); badge of open visible tasks; Open/All;
+  empty states; *Add task* (pre-linked) and *Link existing task*; *Add task*
+  button on the object page. Only visible tasks through visible links.
+- REST `POST tasks/upsert/` and `POST tasks/{id}/link/`; task filters
+  `object_type`/`object_id`, `reference`, `reference_scheme`; `object_links`
+  and `references` on single-task responses.
+- GraphQL: `planning_*` queries and `Planning…` types/filters for all eight
+  models so far, permissions on every level, no N+1.
+- Integration API 1.0 (`netbox_planning.integration`): `ensure_task`,
+  `link_objects`, `add_reference`, `find_tasks`; explicit actor, advisory
+  lock, change logging (docs/integration.md).
+- Link cleanup when the target is deleted (`pre_delete` receiver, journal
+  entry without the object's name); impacts are retained (DATA_MODEL 4.9).
+- Fixed on the way (M1 defects found by M2 tests): creating the first link
+  of an object type through the UI or REST failed NetBox's post-save
+  permission check (`VisibleTargetQuerySet.restrict("add")` built its
+  target filter before the row existed); editing a link's note failed
+  validation (disabled object field without initial value on submit).
+- Tests: `test_m2_linking`, `test_m2_integration` (incl. eight-thread
+  concurrency), `test_m2_tabs`, `test_m2_graphql` (incl. NetBox's generic
+  GraphQL test case), `test_m2_performance`; browser suite `e2e_m2.py`.
+- Open: the outgoing lifecycle signals and `schedule_maintenance` stay in
+  the integration API plan (M5–M7); GraphQL descriptions are English only
+  (see API_SPECIFICATION §8).
 
 ## M3 — Kanban board
 
@@ -225,12 +241,7 @@ checklist.
 
 ## Recommended next milestone
 
-**M2 — Linking, object tabs, GraphQL** (as of 2026-12-03). Its models
-already exist and are tested, so what remains is mostly NetBox extension
-points with little frontend risk: the *Tasks* tab and *Add task* button,
-the multi-select link form, REST `link`/`upsert` and the missing task
-filters, GraphQL types, and the Integration API draft that other plugins
-(such as netbox_vulnerabilities) need to create remediation tasks. M3
-(Kanban) follows: it adds the vendored SortableJS, the `move` endpoint and
-HTMX drawer, and its *Add task from an object* and card chips build on
-M2's links. M5 and M6 stay after M3.
+**M3 — Kanban board** (as of 2026-12-03, after M2). It adds the vendored
+SortableJS, the `move` endpoint and the HTMX drawer; its *Add task from an
+object* and card chips build on M2's links and the integration API. M5 and
+M6 stay after M3. Not started: it needs the maintainer's go-ahead.
