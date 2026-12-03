@@ -1,0 +1,615 @@
+"""
+Kanban board and task drawer views (M3, UI_UX_SPECIFICATION 4).
+
+Every view restricts its querysets to the requesting user and re-checks permissions on every write; templates only
+hide controls. Business rules live in services.tasks (move, quick_add) and the model (``Task.clean()``); these views
+translate requests and responses.
+
+Responses. Board fragments (cards, a column page, the drawer) are server-rendered HTML. Writes answer JSON when the
+request asks for it (``Accept: application/json``, which board.js and drawer.js send) and otherwise redirect back
+with a message, so the keyboard "Move to" menu, quick-add and the column rail also work without JavaScript.
+"""
+
+import logging
+from urllib.parse import urlencode
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import router, transaction
+from django.db.models import Max, Q
+from django.http import Http404, HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404, redirect
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext
+from django.utils.translation import gettext_lazy as _
+from django.views.generic import View
+from netbox.views import generic
+from utilities.views import ContentTypePermissionRequiredMixin, ViewTab, register_model_view
+
+from . import forms
+from .choices import TaskStatusGroupChoices
+from .models import Board, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .services import board as board_service
+from .services import calendar as calendar_service
+from .services import tasks as task_service
+
+logger = logging.getLogger("netbox_planning")
+
+__all__ = (
+    "BoardAddColumnView",
+    "BoardColumnView",
+    "BoardKanbanView",
+    "BoardQuickAddView",
+    "TaskCardView",
+    "TaskDrawerView",
+    "TaskFieldView",
+    "TaskMoveView",
+)
+
+
+def wants_json(request):
+    return "application/json" in request.headers.get("Accept", "")
+
+
+def safe_return_url(request, fallback):
+    url = request.POST.get("return_url") or request.GET.get("return_url")
+    if url and url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}, require_https=False):
+        return url
+    return fallback
+
+
+def kanban_url(board, query=None):
+    url = reverse("plugins:netbox_planning:board_kanban", kwargs={"pk": board.pk})
+    return f"{url}?{query}" if query else url
+
+
+def error_messages(error):
+    if isinstance(error, ValidationError):
+        if hasattr(error, "message_dict"):
+            return {field: [str(m) for m in msgs] for field, msgs in error.message_dict.items()}
+        return {"__all__": [str(m) for m in error.messages]}
+    return {"__all__": [str(error) or gettext("You don't have permission to do this.")]}
+
+
+def drawer_strings():
+    """Strings of the drawer script (drawer.js), translated in the active language."""
+    return {
+        "loading": gettext("Loading…"),
+        "loadFailed": gettext("The task could not be loaded."),
+        "saved": gettext("Saved."),
+        "saveFailed": gettext("Not saved: {errors}"),
+        "conflict": gettext(
+            "This task was changed by someone else in the meantime. The latest version is shown; nothing was saved."
+        ),
+        "forbidden": gettext("You don't have permission to change this task. Nothing was saved."),
+        "gone": gettext("This task no longer exists or is no longer visible to you."),
+        "network": gettext("The server could not be reached. Nothing was saved."),
+        "session": gettext("Your session has ended or the server answered unexpectedly. Reload the page."),
+        "unsavedTitle": gettext("Discard unsaved changes?"),
+        "unsavedBody": gettext("You have changes that are not saved yet."),
+        "discard": gettext("Discard changes"),
+        "keepEditing": gettext("Keep editing"),
+        "close": gettext("Close"),
+    }
+
+
+def drawer_config(request):
+    """The drawer's JSON config, shared by the board and the calendar (templates/…/inc/task_drawer_shell.html)."""
+    placeholder = 999999999
+    return {
+        "drawerUrl": reverse("plugins:netbox_planning:task_drawer", kwargs={"pk": placeholder}),
+        "fieldUrl": reverse("plugins:netbox_planning:task_field", kwargs={"pk": placeholder, "group": "FIELD"}),
+        "placeholder": str(placeholder),
+        "csrfToken": get_token(request),
+        "strings": drawer_strings(),
+    }
+
+
+#
+# The board
+#
+
+
+@register_model_view(Board, "kanban", path="kanban")
+class BoardKanbanView(generic.ObjectView):
+    """The kanban board of a board (tab *Kanban*): one column per status, cards ordered by weight."""
+
+    queryset = Board.objects.all()
+    template_name = "netbox_planning/board_kanban.html"
+    tab = ViewTab(label=_("Kanban"), permission="netbox_planning.view_task", weight=100)
+
+    def get_extra_context(self, request, instance):
+        user = request.user
+        form = forms.KanbanFilterForm(request.GET or None, user=user, board=instance)
+        filters = form.filters() if request.GET else board_service.BoardFilters()
+        columns, shown, total = board_service.board_columns(user, instance, filters)
+        query = request.GET.copy()
+        query.pop("task", None)
+        filter_query = query.urlencode()
+        calendar_query = {"board_id": instance.pk}
+        if form.is_bound and form.is_valid():
+            for name, target in forms.KanbanFilterForm.CALENDAR_PARAMS.items():
+                values = [obj.pk for obj in form.cleaned_data.get(name) or []]
+                if values:
+                    calendar_query[target] = values
+        can_add = user.has_perm("netbox_planning.add_task")
+        can_move = user.has_perm("netbox_planning.change_task")
+        api_move = reverse("plugins-api:netbox_planning-api:task-move", kwargs={"pk": 999999999})
+        config = {
+            **drawer_config(request),
+            "boardId": instance.pk,
+            "moveUrl": api_move,
+            "cardUrl": reverse("plugins:netbox_planning:task_card", kwargs={"pk": 999999999}),
+            "quickAddUrl": reverse("plugins:netbox_planning:board_quick_add", kwargs={"pk": instance.pk}),
+            "filterQuery": filter_query,
+            "canMove": can_move,
+            "canAdd": can_add,
+            "openTask": request.GET.get("task", ""),
+            "boardStrings": {
+                "moved": gettext("Moved “{title}” to {status}."),
+                "reordered": gettext("Moved “{title}” within {status}."),
+                "added": gettext("Added “{title}” to {status}."),
+                "addedEnd": gettext("Added “{title}” at the end of {status}; show more cards to see it."),
+                "conflict": gettext(
+                    "“{title}” or its column was changed by someone else in the meantime. The column has been "
+                    "reloaded; try again."
+                ),
+                "forbidden": gettext("You don't have permission to move “{title}”. It is back where it was."),
+                "gone": gettext("“{title}” no longer exists or is no longer visible to you."),
+                "invalid": gettext("“{title}” could not be moved: {errors}"),
+                "network": gettext("The server could not be reached. “{title}” is back where it was."),
+                "session": gettext("Your session has ended or the server answered unexpectedly. Reload the page."),
+                "addFailed": gettext("The task was not added: {errors}"),
+                "dropHere": gettext("Drop here"),
+                "loadFailed": gettext("More cards could not be loaded."),
+            },
+        }
+        return {
+            "filter_form": form,
+            "filters": filters,
+            "columns": columns,
+            "shown": shown,
+            "total": total,
+            "can_add": can_add,
+            "can_move": can_move,
+            "can_add_column": user.has_perm("netbox_planning.add_taskstatus"),
+            "config": config,
+            "filter_query": filter_query,
+            "calendar_url": reverse("plugins:netbox_planning:calendar") + "?" + urlencode(calendar_query, doseq=True),
+            "add_task_url": reverse("plugins:netbox_planning:task_add")
+            + "?"
+            + urlencode({"board": instance.pk, "return_url": kanban_url(instance, filter_query)}),
+            "statuses_url": reverse("plugins:netbox_planning:taskstatus_list") + f"?board_id={instance.pk}",
+            "return_url": kanban_url(instance, filter_query),
+            # Targets of the cards' "Move to" menus: every column the viewer may see, whatever the filters.
+            "statuses": board_service.visible_statuses(user, instance, board_service.BoardFilters()),
+        }
+
+
+class BoardColumnView(ContentTypePermissionRequiredMixin, View):
+    """
+    The next page of cards of one column (its "Show more" button), as HTML. ``X-NBP-Has-More`` says whether more
+    follow and ``X-NBP-Next-Offset`` where the next page starts.
+    """
+
+    def get_required_permission(self):
+        return "netbox_planning.view_task"
+
+    def get(self, request, pk, status_pk):
+        user = request.user
+        board = get_object_or_404(Board.objects.restrict(user, "view"), pk=pk)
+        status = get_object_or_404(TaskStatus.objects.restrict(user, "view"), pk=status_pk, board=board)
+        form = forms.KanbanFilterForm(request.GET, user=user, board=board)
+        filters = form.filters()
+        try:
+            offset = max(0, int(request.GET.get("offset", 0)))
+        except ValueError:
+            offset = 0
+        cards, has_more = board_service.column_page(user, board, status, filters, offset)
+        query = request.GET.copy()
+        for name in ("offset", "task"):
+            query.pop(name, None)
+        response = HttpResponse(
+            render_to_string(
+                "netbox_planning/inc/kanban_cards.html",
+                {
+                    "cards": cards,
+                    "statuses": board_service.visible_statuses(user, board, board_service.BoardFilters()),
+                    "return_url": kanban_url(board, query.urlencode()),
+                },
+                request=request,
+            )
+        )
+        response["X-NBP-Has-More"] = "1" if has_more else "0"
+        response["X-NBP-Next-Offset"] = str(offset + len(cards))
+        return response
+
+
+def _json_or_redirect(request, url, *, status=200, message=None, level=messages.SUCCESS, **payload):
+    if wants_json(request):
+        if message:
+            payload.setdefault("message", message)
+        return JsonResponse(payload, status=status)
+    if message:
+        messages.add_message(request, level if status < 400 else messages.ERROR, message)
+    return redirect(url)
+
+
+class BoardQuickAddView(ContentTypePermissionRequiredMixin, View):
+    """Quick-add in a column (services.tasks.quick_add). JSON: 201 with the card's HTML, or 400/403/404."""
+
+    def get_required_permission(self):
+        return "netbox_planning.add_task"
+
+    def post(self, request, pk):
+        user = request.user
+        board = get_object_or_404(Board.objects.restrict(user, "view"), pk=pk)
+        back = safe_return_url(request, kanban_url(board))
+        form = forms.QuickAddForm(request.POST)
+        if not form.is_valid():
+            errors = {field: [str(m) for m in msgs] for field, msgs in form.errors.items()}
+            return _json_or_redirect(
+                request, back, status=400, errors=errors, message=" ".join(m for v in errors.values() for m in v)
+            )
+        try:
+            task = task_service.quick_add(user, board, form.cleaned_data["status"], form.cleaned_data["title"])
+        except Board.DoesNotExist as e:
+            raise Http404() from e
+        except (ValidationError, PermissionDenied) as e:
+            errors = error_messages(e)
+            code = 403 if isinstance(e, PermissionDenied) else 400
+            return _json_or_redirect(
+                request, back, status=code, errors=errors, message=" ".join(m for v in errors.values() for m in v)
+            )
+        card = board_service.decorate(user, board_service.card_queryset(Task.objects.filter(pk=task.pk)))[0]
+        html = render_to_string(
+            "netbox_planning/inc/kanban_card.html",
+            {
+                "task": card,
+                "statuses": board_service.visible_statuses(user, board, board_service.BoardFilters()),
+                "return_url": back,
+            },
+            request=request,
+        )
+        return _json_or_redirect(
+            request,
+            back,
+            status=201,
+            message=gettext("Added “{title}”.").format(title=task.title),
+            id=task.pk,
+            title=task.title,
+            status_id=task.status_id,
+            card=html,
+        )
+
+
+class BoardAddColumnView(ContentTypePermissionRequiredMixin, View):
+    """Add a column to the board (dashed rail): a status in group *unstarted*, after the last column."""
+
+    def get_required_permission(self):
+        return "netbox_planning.add_taskstatus"
+
+    def post(self, request, pk):
+        user = request.user
+        board = get_object_or_404(Board.objects.restrict(user, "view"), pk=pk)
+        back = safe_return_url(request, kanban_url(board))
+        form = forms.AddColumnForm(request.POST)
+        if not form.is_valid():
+            return _json_or_redirect(request, back, status=400, message=gettext("Enter a column name."))
+        weight = (TaskStatus.objects.filter(board=board).aggregate(m=Max("weight"))["m"] or 0) + 100
+        status = TaskStatus(
+            board=board,
+            name=form.cleaned_data["name"],
+            group=TaskStatusGroupChoices.UNSTARTED,
+            weight=min(weight, 32767),
+        )
+        try:
+            with transaction.atomic(using=router.db_for_write(TaskStatus)):
+                status.full_clean()
+                status.save()
+                if not TaskStatus.objects.restrict(user, "add").filter(pk=status.pk).exists():
+                    raise PermissionDenied(gettext("You don't have permission to add this column."))
+        except (ValidationError, PermissionDenied) as e:
+            errors = error_messages(e)
+            return _json_or_redirect(
+                request,
+                back,
+                status=403 if isinstance(e, PermissionDenied) else 400,
+                message=" ".join(m for v in errors.values() for m in v),
+            )
+        return _json_or_redirect(
+            request, back, status=201, message=gettext("Added the column “{name}”.").format(name=status.name)
+        )
+
+
+#
+# Tasks: card, keyboard move, drawer, inline fields
+#
+
+
+def _visible_task(user, pk):
+    return get_object_or_404(Task.objects.restrict(user, "view").select_related("board", "status"), pk=pk)
+
+
+def render_card(request, task, return_url=None):
+    user = request.user
+    card = board_service.decorate(user, board_service.card_queryset(Task.objects.filter(pk=task.pk)))[0]
+    return render_to_string(
+        "netbox_planning/inc/kanban_card.html",
+        {
+            "task": card,
+            "statuses": board_service.visible_statuses(user, task.board, board_service.BoardFilters()),
+            "return_url": return_url or kanban_url(task.board),
+        },
+        request=request,
+    )
+
+
+class TaskCardView(ContentTypePermissionRequiredMixin, View):
+    """One card as HTML (refreshed by board.js after a move or an edit in the drawer)."""
+
+    def get_required_permission(self):
+        return "netbox_planning.view_task"
+
+    def get(self, request, pk):
+        task = _visible_task(request.user, pk)
+        return HttpResponse(render_card(request, task, safe_return_url(request, None)))
+
+
+class TaskMoveView(ContentTypePermissionRequiredMixin, View):
+    """
+    The card's keyboard "Move to…" menu (and its fallback without JavaScript): move to the bottom of another column,
+    or one place up or down among the cards the user can see in the column.
+    """
+
+    def get_required_permission(self):
+        return "netbox_planning.change_task"
+
+    def post(self, request, pk):
+        user = request.user
+        task = _visible_task(user, pk)
+        back = safe_return_url(request, kanban_url(task.board))
+        form = forms.TaskMoveForm(request.POST)
+        if not form.is_valid():
+            return _json_or_redirect(request, back, status=400, message=gettext("Invalid move."))
+        data = form.cleaned_data
+        status_id = data.get("status") or task.status_id
+        before = after = None
+        if data.get("direction"):
+            column = Task.objects.restrict(user, "view").filter(status_id=task.status_id).exclude(pk=task.pk)
+            if data["direction"] == "up":
+                neighbour = (
+                    column.filter(Q(weight__lt=task.weight) | Q(weight=task.weight, pk__lt=task.pk))
+                    .order_by("-weight", "-pk")
+                    .first()
+                )
+                before = neighbour.pk if neighbour else None
+            else:
+                neighbour = (
+                    column.filter(Q(weight__gt=task.weight) | Q(weight=task.weight, pk__gt=task.pk))
+                    .order_by("weight", "pk")
+                    .first()
+                )
+                after = neighbour.pk if neighbour else None
+            if neighbour is None:
+                return _json_or_redirect(request, back, message=None, id=task.pk, unchanged=True)
+        try:
+            task = task_service.move(
+                user, task, status_id, before=before, after=after, expected_etag=data.get("etag") or None
+            )
+        except Task.DoesNotExist as e:
+            raise Http404() from e
+        except task_service.TaskConflict as e:
+            return _json_or_redirect(request, back, status=409, message=e.message, etag=e.etag)
+        except (ValidationError, PermissionDenied) as e:
+            errors = error_messages(e)
+            return _json_or_redirect(
+                request,
+                back,
+                status=403 if isinstance(e, PermissionDenied) else 400,
+                message=" ".join(m for v in errors.values() for m in v),
+            )
+        return _json_or_redirect(
+            request,
+            back,
+            message=gettext("Moved “{title}” to {status}.").format(title=task.title, status=task.status.name),
+            id=task.pk,
+            status_id=task.status_id,
+            weight=task.weight,
+            etag=task_service.etag(task),
+        )
+
+
+class TaskDrawerView(ContentTypePermissionRequiredMixin, View):
+    """The task drawer's content (UI_UX_SPECIFICATION 4.6), as HTML."""
+
+    def get_required_permission(self):
+        return "netbox_planning.view_task"
+
+    def get(self, request, pk):
+        task = _visible_task(request.user, pk)
+        return HttpResponse(render_drawer(request, task))
+
+
+def render_drawer(request, task, bound=None, message=None, level="danger"):
+    """The drawer's HTML; ``bound`` is a submitted TaskFieldForm whose input and errors are shown again."""
+    user = request.user
+    task = Task.objects.select_related("board", "status", "milestone", "team", "maintenance_window", "created_by").get(
+        pk=task.pk
+    )
+    can_change = Task.objects.restrict(user, "change").filter(pk=task.pk).exists()
+    current = task_service.etag(task)
+    rows = {}
+    for group in forms.TaskFieldForm.GROUPS:
+        if bound is not None and bound.group == group:
+            rows[group] = bound
+            continue
+        initial = {"etag": current}
+        rows[group] = forms.TaskFieldForm(instance=task, group=group, user=user, initial=initial)
+    for form in rows.values():
+        form.fields["etag"].initial = current
+    card = board_service.decorate(user, board_service.card_queryset(Task.objects.filter(pk=task.pk)))[0].card
+    links = (
+        TaskObject.objects.restrict(user, "view")
+        .filter(task=task)
+        .select_related("object_type")
+        .prefetch_related("object")
+        .order_by("object_type__app_label", "object_type__model", "pk")
+    )
+    groups = {}
+    for link in links:
+        if link.object is None:
+            continue
+        groups.setdefault(link.object_type, []).append(link)
+    full_page = task.get_absolute_url()
+    return_to = request.GET.get("return_url") or request.POST.get("return_url") or kanban_url(task.board)
+    return_to = f"{return_to}{'&' if '?' in return_to else '?'}task={task.pk}"
+    can_link = can_change and user.has_perm("netbox_planning.add_taskobject")
+    can_reference = can_change and user.has_perm("netbox_planning.add_taskreference")
+    return render_to_string(
+        "netbox_planning/inc/task_drawer.html",
+        {
+            "task": task,
+            "card": card,
+            "rows": rows,
+            "can_change": can_change,
+            "editable": {group: can_change and forms.TaskFieldForm.editable(group, user) for group in rows},
+            "etag": current,
+            "link_groups": list(groups.items()),
+            "references": TaskReference.objects.restrict(user, "view").filter(task=task).order_by("scheme", "pk"),
+            "milestone": card.milestone,
+            "maintenance_window": card.maintenance_window,
+            "team": card.team,
+            "people": list(_visible_people(user, task)),
+            "assigned_to_me": card.assigned_to_me,
+            "full_page_url": full_page,
+            "link_url": (
+                reverse("plugins:netbox_planning:taskobject_add")
+                + "?"
+                + urlencode({"task": task.pk, "return_url": return_to})
+                if can_link
+                else None
+            ),
+            "reference_url": (
+                reverse("plugins:netbox_planning:taskreference_add")
+                + "?"
+                + urlencode({"task": task.pk, "return_url": return_to})
+                if can_reference
+                else None
+            ),
+            "can_delete_links": user.has_perm("netbox_planning.delete_taskobject"),
+            "return_to": return_to,
+            "message": message,
+            "message_level": level,
+            "today": calendar_service.local_now(user).date(),
+            "windows_visible": MaintenanceWindow.objects.restrict(user, "view").exists(),
+            "milestones_visible": Milestone.objects.restrict(user, "view").filter(board=task.board).exists(),
+        },
+        request=request,
+    )
+
+
+def _visible_people(user, task):
+    from users.models import User
+
+    return User.objects.restrict(user, "view").filter(pk__in=task.assignees.values("pk")).order_by("username")
+
+
+class TaskFieldView(ContentTypePermissionRequiredMixin, View):
+    """
+    Save one property of a task from the drawer. JSON: ``drawer`` (the re-rendered drawer, with the user's input
+    and the errors on 400), ``card`` (the updated card), ``status_id``. 400 invalid, 403 not permitted, 404 not
+    visible, 409 changed meanwhile (``etag`` of the form is not the task's: nothing is saved, the drawer shows the
+    current values).
+    """
+
+    def get_required_permission(self):
+        return "netbox_planning.change_task"
+
+    @staticmethod
+    def invalid(request, task, form):
+        return JsonResponse(
+            {
+                "errors": {f: [str(m) for m in msgs] for f, msgs in form.errors.items()},
+                "drawer": render_drawer(request, task, bound=form),
+            },
+            status=400,
+        )
+
+    def post(self, request, pk, group):
+        user = request.user
+        if group not in forms.TaskFieldForm.GROUPS:
+            raise Http404()
+        task = _visible_task(user, pk)
+        if not Task.objects.restrict(user, "change").filter(pk=task.pk).exists() or not (
+            forms.TaskFieldForm.editable(group, user)
+        ):
+            return JsonResponse(
+                {"message": gettext("You don't have permission to change this task. Nothing was saved.")}, status=403
+            )
+        expected = request.POST.get("etag") or ""
+        try:
+            if group == "status":
+                # Through services.tasks.move (bottom of the new column), which locks the column before the task
+                # and checks the ETag itself: the same lock order as every other move.
+                form = forms.TaskFieldForm(request.POST, instance=task, group=group, user=user)
+                if not form.is_valid():
+                    return self.invalid(request, task, form)
+                locked = task_service.move(user, task, form.cleaned_data["status"], expected_etag=expected or None)
+            else:
+                with transaction.atomic(using=router.db_for_write(Task)):
+                    locked = Task.objects.select_for_update(of=("self",)).get(pk=task.pk)
+                    if expected and expected != task_service.etag(locked):
+                        raise task_service.TaskConflict(
+                            gettext(task_service.MOVED_MEANWHILE), task_service.etag(locked), stale=True
+                        )
+                    form = forms.TaskFieldForm(request.POST, instance=locked, group=group, user=user)
+                    if not form.is_valid():
+                        return self.invalid(request, locked, form)
+                    locked.snapshot()
+                    locked = form.save()
+                    if not Task.objects.restrict(user, "change").filter(pk=locked.pk).exists():
+                        raise PermissionDenied(gettext("You don't have permission to make this change."))
+        except Task.DoesNotExist:
+            return JsonResponse(
+                {"message": gettext("This task no longer exists or is no longer visible to you.")}, status=404
+            )
+        except task_service.TaskConflict as e:
+            return JsonResponse(
+                {
+                    "message": gettext(
+                        "This task was changed by someone else in the meantime. The latest version is shown; "
+                        "nothing was saved."
+                    ),
+                    "etag": e.etag,
+                    "drawer": render_drawer(request, task),
+                    "card": render_card(request, task),
+                    "status_id": Task.objects.get(pk=task.pk).status_id,
+                },
+                status=409,
+            )
+        except (ValidationError, PermissionDenied) as e:
+            errors = error_messages(e)
+            return JsonResponse(
+                {
+                    "errors": errors,
+                    "message": " ".join(m for v in errors.values() for m in v),
+                    "drawer": render_drawer(request, task),
+                },
+                status=403 if isinstance(e, PermissionDenied) else 400,
+            )
+        locked.refresh_from_db()
+        return JsonResponse(
+            {
+                "message": gettext("Saved."),
+                "id": locked.pk,
+                "title": locked.title,
+                "status_id": locked.status_id,
+                "etag": task_service.etag(locked),
+                "drawer": render_drawer(request, locked),
+                "card": render_card(request, locked),
+            }
+        )

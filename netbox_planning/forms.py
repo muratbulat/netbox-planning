@@ -1,8 +1,10 @@
 from circuits.models import Provider
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+from extras.models import Tag
 from netbox.forms import (
     NetBoxModelBulkEditForm,
     NetBoxModelFilterSetForm,
@@ -932,3 +934,242 @@ class MaintenanceImpactFilterForm(NetBoxModelFilterSetForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["object_type_id"].queryset = linkable_object_types()
+
+
+#
+# Kanban board (M3): filters, quick-add, add column, the drawer's field editors and the keyboard move menu
+#
+
+
+class _UserChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return obj.get_full_name() or obj.username
+
+
+def _plain_select(multiple=False):
+    # The drawer is loaded after the page: its selects stay native (accessible, no TomSelect; "no-ts" keeps NetBox
+    # from converting them should it initialise selects again).
+    widget = forms.SelectMultiple if multiple else forms.Select
+    return widget(attrs={"class": "form-select no-ts"})
+
+
+class KanbanFilterForm(forms.Form):
+    """
+    Board filters (``GET``). Every choice is limited to what the viewer may view (the board's statuses and
+    milestones, users with ``users.view_user``, groups with ``users.view_group``, tags), so a filter can never
+    name or confirm a hidden object; a value outside the choices is reported and ignored.
+    """
+
+    STATE_CHOICES = (("all", _("All tasks")), ("open", _("Open")), ("closed", _("Completed")))
+
+    q = forms.CharField(label=_("Search"), required=False, max_length=200)
+    state = forms.ChoiceField(label=_("State"), choices=STATE_CHOICES, required=False)
+    mine = forms.BooleanField(label=_("Assigned to me"), required=False)
+    unassigned = forms.BooleanField(label=_("Unassigned"), required=False)
+    assignee_id = _UserChoiceField(label=_("Assignees"), queryset=User.objects.none(), required=False)
+    team_id = forms.ModelMultipleChoiceField(label=_("Team"), queryset=Group.objects.none(), required=False)
+    priority = forms.MultipleChoiceField(label=_("Priority"), choices=TaskPriorityChoices, required=False)
+    status_id = forms.ModelMultipleChoiceField(label=_("Status"), queryset=TaskStatus.objects.none(), required=False)
+    milestone_id = forms.ModelMultipleChoiceField(
+        label=_("Milestone"), queryset=Milestone.objects.none(), required=False
+    )
+    tag = forms.ModelMultipleChoiceField(
+        label=_("Tags"), queryset=Tag.objects.none(), to_field_name="slug", required=False
+    )
+
+    #: Calendar filters with the same meaning (views.KanbanView: navigation to the calendar keeps them).
+    CALENDAR_PARAMS = {"assignee_id": "assignee_id", "team_id": "team_id", "status_id": "status_id"}
+
+    def __init__(self, data, *, user, board):
+        super().__init__(data)
+        self.user = user
+        if user.has_perm("users.view_user"):
+            self.fields["assignee_id"].queryset = User.objects.restrict(user, "view").order_by("username")
+        else:
+            del self.fields["assignee_id"]
+        if user.has_perm("users.view_group"):
+            self.fields["team_id"].queryset = Group.objects.restrict(user, "view").order_by("name")
+        else:
+            del self.fields["team_id"]
+        self.fields["status_id"].queryset = TaskStatus.objects.restrict(user, "view").filter(board=board)
+        self.fields["milestone_id"].queryset = Milestone.objects.restrict(user, "view").filter(board=board)
+        self.fields["tag"].queryset = Tag.objects.restrict(user, "view").order_by("name")
+        for field in self.fields.values():
+            if isinstance(field.widget, (forms.SelectMultiple, forms.Select)):
+                field.widget.attrs.setdefault("class", "form-select")
+            elif isinstance(field.widget, forms.TextInput):
+                field.widget.attrs.setdefault("class", "form-control")
+
+    def filters(self):
+        """BoardFilters from the valid fields (invalid ones are ignored and shown as errors)."""
+        from .services.board import BoardFilters
+
+        self.is_valid()
+        data = getattr(self, "cleaned_data", {})
+        return BoardFilters(
+            q=(data.get("q") or "").strip(),
+            mine=bool(data.get("mine")),
+            unassigned=bool(data.get("unassigned")),
+            assignees=list(data.get("assignee_id") or []),
+            teams=list(data.get("team_id") or []),
+            priorities=list(data.get("priority") or []),
+            statuses=list(data.get("status_id") or []),
+            tags=list(data.get("tag") or []),
+            milestones=list(data.get("milestone_id") or []),
+            state=data.get("state") or "all",
+        )
+
+
+class QuickAddForm(forms.Form):
+    """Quick-add in a column: a title only; board and status come from the column (services.tasks.quick_add)."""
+
+    status = forms.IntegerField(widget=forms.HiddenInput)
+    title = forms.CharField(label=_("Task title"), max_length=255, strip=True)
+
+
+class AddColumnForm(forms.Form):
+    """Add a column (status) from the board's rail; the group defaults to *unstarted* (Danbyte W10)."""
+
+    name = forms.CharField(label=_("Column name"), max_length=64, strip=True)
+
+
+class TaskMoveForm(forms.Form):
+    """The keyboard "Move to…" menu and its no-JavaScript fallback (services.tasks.move)."""
+
+    status = forms.IntegerField(required=False)
+    after = forms.IntegerField(required=False)
+    before = forms.IntegerField(required=False)
+    direction = forms.ChoiceField(choices=(("up", "up"), ("down", "down")), required=False)
+    etag = forms.CharField(required=False)
+
+
+class TaskFieldForm(forms.ModelForm):
+    """
+    One property of a task, edited inline in the drawer (UI_UX_SPECIFICATION 4.6). The form keeps only the fields
+    of ``group`` (see GROUPS); validation is the model's (``Task.clean()`` runs on every save, so the cross-field
+    rules of the full form apply: status and milestone of the board, due after start, a time needs its date).
+    Choices are limited to what the editor may view. Values of many-to-many fields that the editor cannot see
+    (assignees, tags) are kept when the field is saved, so an edit never removes what the editor could not see.
+    """
+
+    GROUPS = {
+        "title": ("title",),
+        "status": ("status",),
+        "priority": ("priority",),
+        "assignees": ("assignees",),
+        "team": ("team",),
+        "milestone": ("milestone",),
+        "maintenance_window": ("maintenance_window",),
+        "tags": ("tags",),
+        "start": ("start_date", "start_time"),
+        "due": ("due_date", "due_time"),
+        "description": ("description",),
+    }
+    #: Groups that also need permission to view the related model's objects to be edited.
+    NEEDS = {"assignees": "users.view_user", "team": "users.view_group"}
+
+    status = forms.ModelChoiceField(label=_("Status"), queryset=TaskStatus.objects.none(), widget=_plain_select())
+    milestone = forms.ModelChoiceField(
+        label=_("Milestone"), queryset=Milestone.objects.none(), required=False, widget=_plain_select()
+    )
+    assignees = _UserChoiceField(
+        label=_("Assignees"), queryset=User.objects.none(), required=False, widget=_plain_select(multiple=True)
+    )
+    team = forms.ModelChoiceField(
+        label=_("Team"), queryset=Group.objects.none(), required=False, widget=_plain_select()
+    )
+    maintenance_window = forms.ModelChoiceField(
+        label=_("Maintenance window"),
+        queryset=MaintenanceWindow.objects.none(),
+        required=False,
+        widget=_plain_select(),
+    )
+    tags = forms.ModelMultipleChoiceField(
+        label=_("Tags"), queryset=Tag.objects.none(), required=False, widget=_plain_select(multiple=True)
+    )
+    etag = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    class Meta:
+        model = Task
+        fields = (
+            "title",
+            "status",
+            "priority",
+            "assignees",
+            "team",
+            "milestone",
+            "maintenance_window",
+            "tags",
+            "start_date",
+            "start_time",
+            "due_date",
+            "due_time",
+            "description",
+        )
+        widgets = {
+            "title": forms.TextInput(attrs={"class": "form-control"}),
+            "priority": forms.Select(attrs={"class": "form-select no-ts"}),
+            "start_date": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
+            "due_date": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
+            "start_time": forms.TimeInput(attrs={"type": "time", "class": "form-control"}, format="%H:%M"),
+            "due_time": forms.TimeInput(attrs={"type": "time", "class": "form-control"}, format="%H:%M"),
+            "description": forms.Textarea(attrs={"class": "form-control", "rows": 6}),
+        }
+
+    def __init__(self, *args, group, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.group = group
+        self.user = user
+        task = self.instance
+        keep = set(self.GROUPS[group]) | {"etag"}
+        for name in list(self.fields):
+            if name not in keep:
+                del self.fields[name]
+        self.fields["etag"].initial = kwargs.get("initial", {}).get("etag")
+        if "status" in self.fields:
+            self.fields["status"].queryset = TaskStatus.objects.restrict(user, "view").filter(board=task.board_id)
+        if "milestone" in self.fields:
+            self.fields["milestone"].queryset = Milestone.objects.restrict(user, "view").filter(board=task.board_id)
+        if "assignees" in self.fields:
+            self.fields["assignees"].queryset = User.objects.restrict(user, "view").order_by("username")
+        if "team" in self.fields:
+            self.fields["team"].queryset = Group.objects.restrict(user, "view").order_by("name")
+        if "maintenance_window" in self.fields:
+            windows = MaintenanceWindow.objects.restrict(user, "view")
+            self.fields["maintenance_window"].queryset = windows.filter(
+                Q(pk=task.maintenance_window_id) | Q(pk__in=windows.open().values("pk"))
+            ).order_by("-starts_at")
+        if "tags" in self.fields:
+            self.fields["tags"].queryset = Tag.objects.restrict(user, "view").order_by("name")
+            if not self.is_bound:
+                self.initial["tags"] = [tag.pk for tag in task.tags.all()]
+        if "title" in self.fields:
+            self.fields["title"].widget.attrs["maxlength"] = 255
+        for name, field in self.fields.items():
+            field.widget.attrs.setdefault("id", f"nbp-drawer-{name}")
+
+    @classmethod
+    def editable(cls, group, user):
+        permission = cls.NEEDS.get(group)
+        return permission is None or user.has_perm(permission)
+
+    def clean(self):
+        data = super().clean()
+        # Clearing a date clears its time (Danbyte drawer behaviour), instead of failing "A time needs its date".
+        for date_name, time_name in (("start_date", "start_time"), ("due_date", "due_time")):
+            if date_name in self.fields and not data.get(date_name):
+                data[time_name] = None
+        return data
+
+    def _hidden_values(self, name):
+        current = getattr(self.instance, name).all()
+        return [obj for obj in current if obj not in self.fields[name].queryset]
+
+    def save(self, commit=True):
+        hidden = {name: self._hidden_values(name) for name in ("assignees", "tags") if name in self.fields}
+        task = super().save(commit=False)
+        task.save()
+        for name, values in hidden.items():
+            chosen = list(self.cleaned_data.get(name) or [])
+            getattr(task, name).set(chosen + [obj for obj in values if obj not in chosen])
+        return task

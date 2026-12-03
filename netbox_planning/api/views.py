@@ -13,17 +13,19 @@ from netbox.api.viewsets import NetBoxModelViewSet
 from netbox.api.viewsets.mixins import discard_events_on_rollback
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from rest_framework.exceptions import ValidationError as APIValidationError
 from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.routers import APIRootView
 from rest_framework.views import APIView
+from utilities.exceptions import PreconditionFailed
 
 from .. import filtersets
 from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from ..services import calendar, linking, maintenance
+from ..services import tasks as task_service
 from ..services.tasks import default_status, lock_source_key
 from ..utils.permissions import restricted_count
 from . import serializers
@@ -72,6 +74,20 @@ class TaskLinkPermission(_PostActionPermission):
 
 class TaskUpsertPermission(_PostActionPermission):
     post_permissions = ("netbox_planning.add_task", "netbox_planning.change_task")
+
+
+class TaskMovePermission(_PostActionPermission):
+    post_permissions = ("netbox_planning.change_task",)
+
+
+class TaskQuickAddPermission(_PostActionPermission):
+    post_permissions = ("netbox_planning.add_task",)
+
+
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Conflict."
+    default_code = "conflict"
 
 
 @contextmanager
@@ -230,6 +246,85 @@ class TaskViewSet(NetBoxModelViewSet):
             ):
                 item.setdefault("created_by", self.request.user)
         super().perform_create(serializer)
+
+    @extend_schema(
+        request=serializers.TaskMoveSerializer,
+        responses={200: serializers.TaskSerializer},
+        parameters=[
+            OpenApiParameter(
+                "If-Match",
+                OpenApiTypes.STR,
+                OpenApiParameter.HEADER,
+                required=False,
+                description="The task's ETag: refuse the move (412) if the task changed since it was read.",
+            )
+        ],
+    )
+    @action(detail=True, methods=["post"], url_path="move", permission_classes=[TaskMovePermission])
+    def move(self, request, pk=None):
+        """
+        Move the task to a column of its board and place it directly after ``after`` or before ``before`` (IDs of
+        tasks in that column), or at the bottom. 400: status of another board or invalid; 403: no change
+        permission (before or after the move); 404: task not visible; 409: a neighbour is no longer in that
+        column; 412: ``If-Match`` does not match the task's ETag. Only the moved task is change-logged.
+        """
+        user = request.user
+        task = Task.objects.restrict(user, "view").filter(pk=int(pk)).first() if str(pk).isdigit() else None
+        if task is None:
+            raise NotFound()
+        body = serializers.TaskMoveSerializer(data=request.data)
+        if not body.is_valid():
+            raise APIValidationError(body.errors)
+        data = body.validated_data
+        using = router.db_for_write(Task)
+        try:
+            with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+                task = task_service.move(
+                    user,
+                    task,
+                    data["status"],
+                    before=data.get("before"),
+                    after=data.get("after"),
+                    expected_etag=self._get_if_match(request),
+                )
+        except Task.DoesNotExist:
+            raise NotFound() from None
+        except task_service.TaskConflict as e:
+            if e.stale:
+                raise PreconditionFailed(etag=e.etag) from None
+            raise Conflict(e.message) from None
+        except ValidationError as e:
+            raise APIValidationError(e.message_dict if hasattr(e, "message_dict") else {"detail": e.messages}) from e
+        except DjangoPermissionDenied as e:
+            raise PermissionDenied(str(e) or None) from e
+        task = Task.objects.restrict(user, "view").get(pk=task.pk)
+        response = Response(self.get_serializer(task).data)
+        response["ETag"] = task_service.etag(task)
+        return response
+
+    @extend_schema(request=serializers.TaskQuickAddSerializer, responses={201: serializers.TaskSerializer})
+    @action(detail=False, methods=["post"], url_path="quick-add", permission_classes=[TaskQuickAddPermission])
+    def quick_add(self, request):
+        """
+        Create a task from a title at the bottom of a column (kanban quick-add). The board and the status must be
+        visible and the status must belong to the board. 201 created; 400 invalid; 403 not permitted.
+        """
+        body = serializers.TaskQuickAddSerializer(data=request.data)
+        if not body.is_valid():
+            raise APIValidationError(body.errors)
+        data = body.validated_data
+        using = router.db_for_write(Task)
+        try:
+            with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+                task = task_service.quick_add(request.user, data["board"], data["status"], data["title"])
+        except Board.DoesNotExist:
+            raise APIValidationError({"board": [_("Select a valid board.")]}) from None
+        except ValidationError as e:
+            raise APIValidationError(e.message_dict if hasattr(e, "message_dict") else {"detail": e.messages}) from e
+        except DjangoPermissionDenied as e:
+            raise PermissionDenied(str(e) or None) from e
+        task = Task.objects.restrict(request.user, "view").get(pk=task.pk)
+        return Response(self.get_serializer(task).data, status=status.HTTP_201_CREATED)
 
 
 class TaskObjectViewSet(NetBoxModelViewSet):

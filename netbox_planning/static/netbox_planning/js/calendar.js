@@ -329,6 +329,15 @@
       syncUrl(info.view);
     },
     dateClick: (info) => selectDay(isoDate(info.date)),
+    // Tasks open in the task drawer (drawer.js); a modified click still opens the task's page, which stays the
+    // accessible alternative. Milestones and maintenance windows open their pages.
+    eventClick: (info) => {
+      const p = info.event.extendedProps;
+      const modified = info.jsEvent.ctrlKey || info.jsEvent.metaKey || info.jsEvent.shiftKey || info.jsEvent.button;
+      if (p.kind !== "task" || modified || !window.nbpDrawer) return;
+      info.jsEvent.preventDefault();
+      openTask(p.id);
+    },
     eventDrop: (info) => reschedule(info, false),
     eventResize: (info) => reschedule(info, true),
     eventDidMount: (info) => {
@@ -348,4 +357,16 @@
   });
   calendar.render();
   window.nbpCalendar = calendar; // for diagnostics and browser tests
+
+  // ---------------------------------------------------------------- task drawer (M3)
+  function openTask(id) {
+    const back = new URLSearchParams(window.location.search);
+    back.delete("task");
+    window.nbpDrawer.open(id, {
+      returnUrl: `${window.location.pathname}?${back}`,
+      // Dates and statuses changed in the drawer show up at once.
+      onChange: () => calendar.refetchEvents(),
+    });
+  }
+  if (config.openTask && /^\d+$/.test(config.openTask) && window.nbpDrawer) openTask(config.openTask);
 })();

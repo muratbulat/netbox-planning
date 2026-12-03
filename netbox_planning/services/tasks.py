@@ -1,5 +1,9 @@
 """
-Task helpers shared by the REST ``upsert`` action and the Python integration API.
+Task services shared by the REST API, the kanban board, the task drawer and the Python integration API.
+
+``move`` and ``quick_add`` (M3) are the only places that decide a task's column and its position in it; the REST
+``move``/``quick-add`` actions, the board's drag and drop, its keyboard "Move to" menu, the drawer's status field
+and quick-add all call them.
 
 ``lock_source_key`` serialises concurrent upserts of one (source, external ID) pair with a PostgreSQL
 transaction-level advisory lock: the second caller waits for the first to commit and then finds the task, so a
@@ -9,12 +13,40 @@ line of defence.
 
 import hashlib
 
-from django.db import connections, router
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connections, router, transaction
+from django.db.models import Case, Max, Q, Value, When
+from django.utils.translation import gettext as _
+from netbox.api.viewsets import ETagMixin
 
 from ..choices import TaskStatusGroupChoices
-from ..models import Task, TaskStatus
+from ..constants import WEIGHT_STEP
+from ..models import Board, Task, TaskStatus
 
-__all__ = ("default_status", "lock_source_key")
+__all__ = ("TaskConflict", "default_status", "etag", "lock_source_key", "move", "quick_add")
+
+# Translated where raised (gettext at call time).
+NOT_ALLOWED_TO_MOVE = "You don't have permission to move this task."
+NOT_ALLOWED_TO_ADD = "You don't have permission to add tasks to this board."
+OTHER_BOARD = "Status belongs to a different board."
+MOVED_MEANWHILE = "The task was changed by someone else in the meantime. Reload and try again."
+NEIGHBOUR_MOVED = "The board changed in the meantime: the task next to the drop position is no longer there."
+
+
+class TaskConflict(Exception):
+    """The task (or the column around it) changed since the caller loaded it; ``etag`` is the task's current one."""
+
+    def __init__(self, message, etag=None, stale=False):
+        super().__init__(message)
+        self.message = message
+        self.etag = etag
+        # True: the task itself changed (the caller's ETag is stale); False: its column changed.
+        self.stale = stale
+
+
+def etag(task):
+    """The task's weak ETag, identical to the one NetBox's REST API sends and checks (``If-Match``)."""
+    return ETagMixin._get_etag(task)
 
 
 def default_status(board):
@@ -39,3 +71,163 @@ def lock_source_key(source, external_id):
         return
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_advisory_key(source, external_id)])
+
+
+def _can(user, action, task_id):
+    return Task.objects.restrict(user, action).filter(pk=task_id).exists()
+
+
+def _active(user):
+    return user is not None and getattr(user, "is_authenticated", False) and getattr(user, "is_active", False)
+
+
+def bottom_weight(status_id, exclude_pk=None):
+    current = Task.objects.filter(status_id=status_id).exclude(pk=exclude_pk).aggregate(m=Max("weight"))["m"]
+    return (current or 0) + WEIGHT_STEP
+
+
+def _renumber(status_id, exclude_pk):
+    """
+    Spread the weights of a column again (steps of WEIGHT_STEP, same order: weight, then pk). Every task of the
+    column is renumbered, visible to the caller or not, so the relative order of hidden and filtered-out tasks is
+    preserved. Only ``weight`` changes, in one UPDATE: renumbering is an ordering adjustment, not an edit of those
+    tasks, so it is neither change-logged nor does it touch ``last_updated`` (their ETags stay valid).
+    """
+    ids = list(
+        Task.objects.filter(status_id=status_id)
+        .exclude(pk=exclude_pk)
+        .order_by("weight", "pk")
+        .values_list("pk", flat=True)
+    )
+    if ids:
+        Task.objects.filter(pk__in=ids).update(
+            weight=Case(*[When(pk=pk, then=Value((n + 1) * WEIGHT_STEP)) for n, pk in enumerate(ids)])
+        )
+
+
+def _neighbours(column, anchor, below):
+    """The weights around the drop position: directly after ``anchor`` (below=False) or before it."""
+    if below:  # anchor is the task below the drop position
+        lower = (
+            column.filter(Q(weight__lt=anchor.weight) | Q(weight=anchor.weight, pk__lt=anchor.pk))
+            .order_by("-weight", "-pk")
+            .first()
+        )
+        return (lower.weight if lower else 0), anchor.weight
+    upper = (
+        column.filter(Q(weight__gt=anchor.weight) | Q(weight=anchor.weight, pk__gt=anchor.pk))
+        .order_by("weight", "pk")
+        .first()
+    )
+    return anchor.weight, (upper.weight if upper else None)
+
+
+def move(user, task, status, *, before=None, after=None, expected_etag=None):
+    """
+    Move ``task`` to the column ``status`` (on the same board) and place it directly after the task ``after``, or
+    directly before the task ``before``, or at the bottom of the column when neither is given. ``before``/``after``
+    are the visible neighbours at the drop position (IDs); tasks the caller cannot see or that a board filter hides
+    keep their relative order. Returns the saved task.
+
+    Raises Task.DoesNotExist (task not visible), ValidationError (status missing, not visible or of another
+    board), PermissionDenied (no change permission, before or after the move: constraints included) and
+    TaskConflict (``expected_etag`` does not match, or a neighbour is no longer in that column). Nothing is
+    written unless the move succeeds; the moved task's change is change-logged under the caller (within a request,
+    by NetBox's change logging).
+    """
+    if not _active(user):
+        raise PermissionDenied(_(NOT_ALLOWED_TO_MOVE))
+    task_id = task.pk if isinstance(task, Task) else int(task)
+    status_id = status.pk if isinstance(status, TaskStatus) else int(status)
+    with transaction.atomic(using=router.db_for_write(Task)):
+        # Lock order: the target column first, then the task. Two moves into one column queue on the column; a
+        # renumbering never waits for a task locked by a move into another column.
+        target = TaskStatus.objects.restrict(user, "view").select_for_update(of=("self",)).filter(pk=status_id).first()
+        if target is None:
+            raise ValidationError({"status": _("Select a valid status.")})
+        locked = Task.objects.restrict(user, "view").select_for_update(of=("self",)).filter(pk=task_id).first()
+        if locked is None:
+            raise Task.DoesNotExist()
+        if not _can(user, "change", task_id):
+            raise PermissionDenied(_(NOT_ALLOWED_TO_MOVE))
+        expected = [expected_etag] if isinstance(expected_etag, str) else list(expected_etag or [])
+        if expected and etag(locked) not in expected:
+            raise TaskConflict(_(MOVED_MEANWHILE), etag(locked), stale=True)
+        if target.board_id != locked.board_id:
+            raise ValidationError({"status": _(OTHER_BOARD)})
+
+        column = Task.objects.filter(status_id=target.pk).exclude(pk=task_id)
+        visible = Task.objects.restrict(user, "view").filter(status_id=target.pk).exclude(pk=task_id)
+        anchors = {}
+        for name, value in (("after", after), ("before", before)):
+            if value in (None, ""):
+                continue
+            anchor = visible.filter(pk=int(value)).first()
+            if anchor is None:
+                raise TaskConflict(_(NEIGHBOUR_MOVED), etag(locked))
+            anchors[name] = anchor
+        if "after" in anchors and "before" in anchors:
+            a, b = anchors["after"], anchors["before"]
+            if (a.weight, a.pk) >= (b.weight, b.pk):
+                raise TaskConflict(_(NEIGHBOUR_MOVED), etag(locked))
+
+        def bounds():
+            if "after" in anchors:
+                return _neighbours(column, anchors["after"], below=False)
+            if "before" in anchors:
+                return _neighbours(column, anchors["before"], below=True)
+            top = column.aggregate(m=Max("weight"))["m"]
+            return (top or 0), None
+
+        lower, upper = bounds()
+        if locked.status_id == target.pk and lower < locked.weight and (upper is None or locked.weight < upper):
+            return locked  # already there: nothing to save, nothing to log
+        if upper is not None and upper - lower < 2:
+            _renumber(target.pk, task_id)
+            for anchor in anchors.values():
+                anchor.refresh_from_db(fields=["weight"])
+            lower, upper = bounds()
+        weight = lower + WEIGHT_STEP if upper is None else (lower + upper) // 2
+
+        locked.snapshot()
+        locked.status = target
+        locked.weight = weight
+        locked.full_clean()
+        locked.save()
+        if not _can(user, "change", task_id):
+            # The move would take the task out of what the caller may change (e.g. a status constraint).
+            raise PermissionDenied(_(NOT_ALLOWED_TO_MOVE))
+    return locked
+
+
+def quick_add(user, board, status, title):
+    """
+    Create a task from a title at the bottom of a column (kanban quick-add). The board and status must be visible
+    to the user and the status must belong to the board; the new task must satisfy the user's ``add`` constraints.
+    Raises PermissionDenied, ValidationError (field errors) or Board.DoesNotExist. Returns the task.
+    """
+    if not _active(user) or not user.has_perm("netbox_planning.add_task"):
+        raise PermissionDenied(_(NOT_ALLOWED_TO_ADD))
+    board_id = board.pk if isinstance(board, Board) else int(board)
+    board = Board.objects.restrict(user, "view").filter(pk=board_id).first()
+    if board is None:
+        raise Board.DoesNotExist()
+    try:
+        status_id = status.pk if isinstance(status, TaskStatus) else int(status)
+    except (TypeError, ValueError):
+        raise ValidationError({"status": _("Select a valid status.")}) from None
+    status = TaskStatus.objects.restrict(user, "view").filter(pk=status_id).first()
+    if status is None:
+        raise ValidationError({"status": _("Select a valid status.")})
+    if status.board_id != board.pk:
+        raise ValidationError({"status": _(OTHER_BOARD)})
+    title = (title or "").strip()
+    if not title:
+        raise ValidationError({"title": _("Enter a title.")})
+    with transaction.atomic(using=router.db_for_write(Task)):
+        task = Task(board=board, status=status, title=title, created_by=user)
+        task.full_clean()
+        task.save()
+        if not Task.objects.restrict(user, "add").filter(pk=task.pk).exists():
+            raise PermissionDenied(_(NOT_ALLOWED_TO_ADD))
+    return task
