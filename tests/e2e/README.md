@@ -21,8 +21,26 @@ what only a browser shows.
 - **Own server.** `runserver` on `127.0.0.1:$NBP_E2E_PORT` (default 8010; 80, 443 and 8000 are refused). Before a
   browser starts, `guard()` in `e2e_common.py` checks that the server sets the isolated cookie names
   (`nbp_e2e_*`); a normal NetBox does not, so a suite pointed at it stops before doing anything.
-- **No persistent database connections** (`CONN_MAX_AGE = 0`): `runserver` uses a thread per request, and kept
-  connections would pile up on the PostgreSQL server shared with the installation.
+- **Bounded database connections.** The isolated server shares the PostgreSQL server (and its `max_connections`)
+  with the installation. On 2026-12-03 an earlier version of this setup, which kept connections open and used the
+  installation's role, filled all 100 slots. Since then:
+  - **Dedicated role.** The server connects as `$NBP_E2E_DB_USER` (default `netbox_planning_e2e`; the
+    configuration refuses the installation's role), a plain login role with `CONNECTION LIMIT 12`
+    (`NBP_E2E_DB_CONN_LIMIT`) that owns only the isolated database: PostgreSQL itself refuses a 13th
+    connection, whatever the server does, and the role cannot read the installation's tables. `e2e.sh setup`
+    creates it with `tools/db_budget.sh provision`; the random password is kept in `$NBP_E2E_STATE/db_password`
+    (0600) and reaches the server only as a SCRAM verifier. The installation's role is not changed.
+  - **No persistent connections** (`CONN_MAX_AGE = 0`): `runserver` uses a thread per request and each closes
+    its connection at the end of the request.
+  - **Preflight.** `e2e.sh start` refuses to start unless the server has room for the role's whole limit plus 20
+    spare slots, and the role has no connections left from an earlier run.
+  - **Live check while running.** A sampler logs every 2 s the connections in use (total and the role's) and the
+    installation's response to an unauthenticated `GET /login/` (it writes nothing). `e2e.sh stop` stops the
+    server's whole process group, waits until every connection of the role is closed (and says so if one is
+    not; it never terminates a connection) and prints the peak usage, the fewest free slots and the slowest live
+    answer.
+  - **Limited concurrency.** One browser, one page at a time, suites one after another; `max_connections` is never
+    raised.
 - **Own Redis databases, cookies and secret key** (derived from, never equal to, the base one), so sessions of the
   two instances are not interchangeable. Only this plugin is enabled.
 - **Synthetic data only.** `seed.py` creates the fixtures (sites, devices, a provider, boards, tasks, windows and two
@@ -37,7 +55,7 @@ what only a browser shows.
 ## Requirements
 
 - A NetBox 4.7 installation with this plugin's code available (the suites use `NETBOX_ROOT`, default `/opt/netbox`)
-  and passwordless `sudo -u postgres` to create and drop the isolated database.
+  and passwordless `sudo -u postgres` to create the role and to create and drop the isolated database.
 - Python with `playwright` (`pip install playwright && playwright install chromium`) where the browser runs. Set
   `NBP_E2E_CHROMIUM` to use a specific Chromium executable.
 
@@ -48,15 +66,15 @@ override the command prefix.
 ## Setup, run, teardown
 
 ```bash
-tests/e2e/e2e.sh setup      # create netbox_planning_e2e if missing, migrate it
-tests/e2e/e2e.sh start      # serve http://127.0.0.1:8010 in the background (log in $NBP_E2E_STATE)
+tests/e2e/e2e.sh setup      # create the role and netbox_planning_e2e if missing, migrate it
+tests/e2e/e2e.sh start      # preflight, then serve http://127.0.0.1:8010 in the background (log in $NBP_E2E_STATE)
 
 python tests/e2e/e2e_m1.py            # each suite seeds, runs and exits non-zero on any failure
 python tests/e2e/e2e_calendar.py
 python tests/e2e/e2e_maintenance.py   # add --headed to watch
 python tests/e2e/e2e_m2.py
 
-tests/e2e/e2e.sh stop       # stop the server
+tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
 ```
 
@@ -67,7 +85,10 @@ To test a built wheel instead of the source tree, unpack it and point `NBP_PKG` 
 | `NETBOX_ROOT` | `/opt/netbox` | NetBox installation (`netbox/manage.py`, `venv/`) |
 | `NBP_E2E_DB` | `netbox_planning_e2e` | Isolated database; must end in `_e2e` |
 | `NBP_E2E_PORT` | `8010` | Port of the isolated server |
-| `NBP_E2E_STATE` | `~/.cache/netbox-planning-e2e` | Configuration copy, sessions, server PID and log (0700) |
+| `NBP_E2E_STATE` | `~/.cache/netbox-planning-e2e` | Configuration copy, role password, sessions, server PID, logs (0700) |
+| `NBP_E2E_DB_USER` | `netbox_planning_e2e` | Dedicated role; must end in `_e2e` |
+| `NBP_E2E_DB_CONN_LIMIT` | `12` | The role's connection limit (2–30) |
+| `NBP_E2E_LIVE_URL` | `http://127.0.0.1:8000/login/` | Page sampled to check that the installation stays responsive |
 | `NBP_PKG` | repository root | Plugin code to serve (source tree or unpacked wheel) |
 | `NBP_E2E_BASE_CONFIGURATION` | `netbox.configuration` | Configuration module the overlay starts from |
 | `NBP_E2E_OUT` | `tests/e2e/output` | Screenshots and results |

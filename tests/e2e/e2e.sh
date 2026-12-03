@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Isolated NetBox for the netbox-planning browser suites (see tests/e2e/README.md).
 #
-#   e2e.sh setup       create the isolated database (if missing) and migrate it
+#   e2e.sh setup       create the dedicated role and the isolated database (if missing) and migrate it
 #   e2e.sh seed        reset and load the synthetic fixtures; prints "SEED {json}"
-#   e2e.sh start|stop  run / stop the isolated server on 127.0.0.1:$NBP_E2E_PORT (background)
+#   e2e.sh start|stop  run / stop the isolated server on 127.0.0.1:$NBP_E2E_PORT (background); start checks the
+#                      connection budget first and samples the live NetBox while it runs; stop waits until every
+#                      connection of the role is closed and prints the summary
 #   e2e.sh serve       run the server in the foreground
 #   e2e.sh status      show what would be used and whether the server is up
 #   e2e.sh shell       manage.py shell on the isolated database (code on stdin)
@@ -21,10 +23,16 @@ PY=${NETBOX_PYTHON:-$NETBOX_ROOT/venv/bin/python}
 export NBP_E2E_DB=${NBP_E2E_DB:-netbox_planning_e2e}
 export NBP_E2E_PORT=${NBP_E2E_PORT:-8010}
 export NBP_E2E_STATE=${NBP_E2E_STATE:-$HOME/.cache/netbox-planning-e2e}
+export NBP_E2E_DB_USER=${NBP_E2E_DB_USER:-netbox_planning_e2e}
+# The role's connection limit: the most connection slots the isolated server can ever hold (PostgreSQL refuses
+# more). runserver opens one per request thread and closes it at the end of the request (CONN_MAX_AGE = 0).
+NBP_E2E_DB_CONN_LIMIT=${NBP_E2E_DB_CONN_LIMIT:-12}
+LIVE_URL=${NBP_E2E_LIVE_URL:-http://127.0.0.1:8000/login/}
 PKG=${NBP_PKG:-$REPO}
 
 die() { echo "e2e.sh: $*" >&2; exit 2; }
 [[ $NBP_E2E_DB =~ ^[a-z0-9_]+_e2e$ ]] || die "database name must end in _e2e (got '$NBP_E2E_DB')"
+[[ $NBP_E2E_DB_USER =~ ^[a-z0-9_]+_e2e$ ]] || die "role name must end in _e2e (got '$NBP_E2E_DB_USER')"
 [[ $NBP_E2E_PORT =~ ^[0-9]+$ && $NBP_E2E_PORT != 8000 && $NBP_E2E_PORT != 80 && $NBP_E2E_PORT != 443 ]] \
   || die "refusing port '$NBP_E2E_PORT' (the live NetBox uses 8000/80/443)"
 [[ -x $PY && -f $NETBOX_ROOT/netbox/manage.py ]] || die "NetBox not found at $NETBOX_ROOT (set NETBOX_ROOT)"
@@ -37,6 +45,10 @@ export DJANGO_SETTINGS_MODULE=netbox.settings NETBOX_CONFIGURATION=netbox_planni
 export PYTHONPATH="$NBP_E2E_STATE/conf:$PKG:$NETBOX_ROOT/netbox"
 PIDFILE=$NBP_E2E_STATE/server.pid
 LOG=$NBP_E2E_STATE/server.log
+WATCH_PID=$NBP_E2E_STATE/watch.pid
+WATCH_LOG=$NBP_E2E_STATE/connections.log
+BUDGET="$REPO/tools/db_budget.sh"
+[[ -f $BUDGET ]] || BUDGET="$HERE/../../tools/db_budget.sh"
 cd "$NETBOX_ROOT/netbox"
 
 manage() { "$PY" manage.py "$@"; }
@@ -44,11 +56,8 @@ up() { curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$NBP_E2E_PO
 
 case ${1:-} in
   setup)
-    # The overlay validates the name; createdb only ever sees the isolated name.
-    owner=$("$PY" -c 'import netbox_planning_e2e_configuration as c; print((getattr(c, "DATABASES", None) or {"default": c.DATABASE})["default"]["USER"])')
-    if ! sudo -n -u postgres psql -At -c "select 1 from pg_database where datname='$NBP_E2E_DB'" | grep -q 1; then
-      sudo -n -u postgres createdb -O "$owner" "$NBP_E2E_DB"
-    fi
+    # Dedicated role with a connection limit, owning the isolated database; the installation's role is not used.
+    bash "$BUDGET" provision "$NBP_E2E_DB_USER" "$NBP_E2E_DB_CONN_LIMIT" "$NBP_E2E_DB" "$NBP_E2E_STATE/db_password"
     manage migrate --no-input -v 0
     echo "ready: database $NBP_E2E_DB, package $PKG"
     ;;
@@ -58,25 +67,36 @@ case ${1:-} in
   serve) exec "$PY" manage.py runserver --noreload --insecure "127.0.0.1:$NBP_E2E_PORT" ;;
   start)
     up && die "something already answers on port $NBP_E2E_PORT"
+    bash "$BUDGET" preflight "$NBP_E2E_DB_USER" || die "connection budget check failed; not starting"
     setsid nohup "$PY" manage.py runserver --noreload --insecure "127.0.0.1:$NBP_E2E_PORT" < /dev/null > "$LOG" 2>&1 &
     echo $! > "$PIDFILE"
+    : > "$WATCH_LOG"
+    setsid nohup bash "$BUDGET" watch "$NBP_E2E_DB_USER" "$WATCH_LOG" "$LIVE_URL" < /dev/null > /dev/null 2>&1 &
+    echo $! > "$WATCH_PID"
     for _ in $(seq 1 60); do up && break; sleep 1; done
     up || { tail -20 "$LOG"; die "server did not start"; }
     echo "serving http://127.0.0.1:$NBP_E2E_PORT (pid $(cat "$PIDFILE"), package $PKG)"
     ;;
   stop)
-    if [[ -f $PIDFILE ]]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; fi
+    # The server and the sampler run in their own sessions (setsid): stop each whole process group.
+    if [[ -f $PIDFILE ]]; then kill -- "-$(cat "$PIDFILE")" 2>/dev/null || kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; fi
+    bash "$BUDGET" wait-closed "$NBP_E2E_DB_USER" 20 || echo "e2e.sh: WARNING: connections of $NBP_E2E_DB_USER remain (listed above)" >&2
+    if [[ -f $WATCH_PID ]]; then
+      kill -- "-$(cat "$WATCH_PID")" 2>/dev/null || kill "$(cat "$WATCH_PID")" 2>/dev/null || true; rm -f "$WATCH_PID"
+      echo "connections during the run: $(bash "$BUDGET" summary "$WATCH_LOG")"
+    fi
     echo "stopped"
     ;;
   status)
     echo "database $NBP_E2E_DB  port $NBP_E2E_PORT  state $NBP_E2E_STATE  package $PKG"
     up && echo "server: up" || echo "server: down"
+    sudo -n -u postgres psql -X -At -c "select 'role ' || rolname || ' connection limit ' || rolconnlimit from pg_roles where rolname = '$NBP_E2E_DB_USER'"
     ;;
   teardown)
     "$0" stop
     sudo -n -u postgres dropdb --if-exists "$NBP_E2E_DB"
     rm -rf "$NBP_E2E_STATE"
-    echo "dropped $NBP_E2E_DB and removed $NBP_E2E_STATE"
+    echo "dropped $NBP_E2E_DB and removed $NBP_E2E_STATE (the role $NBP_E2E_DB_USER is kept; drop it with dropuser)"
     ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac
