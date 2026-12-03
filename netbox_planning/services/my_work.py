@@ -1,0 +1,187 @@
+"""
+My work (M5; UI_UX 2 and 10, API_SPECIFICATION 3.3): the user's open tasks grouped by due moment, the overdue
+warning on object pages and its dismissal.
+
+"My work" is ``TaskQuerySet.for_user``: tasks assigned to the user, or queued on one of the user's teams with nobody
+assigned (Danbyte ``_mine_q``). Every query starts from ``Task.objects.restrict(user, "view")``, so a hidden task
+is never listed, counted or warned about. "Today" and "now" are in the user's calendar time zone
+(``services.calendar.local_now``).
+
+Owner: the lead wrote the first version; the backend agent owns this module from M5 on.
+"""
+
+import datetime
+from dataclasses import dataclass, field
+
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Case, F, IntegerField, Q, Value, When
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
+from netbox.plugins import get_plugin_config
+
+from ..choices import TaskPriorityChoices
+from ..models import Board, Task, TaskObject, TaskOverdueDismissal, TaskStatus
+from . import board as board_service
+from . import calendar
+
+SCOPES = ("mine", "assigned", "team")
+DEFAULT_SCOPE = "mine"
+BUCKET_LIMIT = 50
+
+BUCKET_LABELS = {
+    "overdue": gettext_lazy("Overdue"),
+    "today": gettext_lazy("Due today"),
+    "upcoming": gettext_lazy("Due soon"),
+    "later": gettext_lazy("Later"),
+    "undated": gettext_lazy("No due date"),
+}
+
+
+@dataclass
+class Bucket:
+    key: str
+    label: str
+    tasks: list  # decorated with services.board.decorate (task.card) and task.board_visible / task.status_visible
+    total: int
+
+    @property
+    def more(self):
+        return max(0, self.total - len(self.tasks))
+
+
+@dataclass
+class MyWork:
+    scope: str
+    today: datetime.date
+    lookahead_days: int
+    buckets: list = field(default_factory=list)
+
+    @property
+    def total(self):
+        return sum(bucket.total for bucket in self.buckets)
+
+    @property
+    def counts(self):
+        return {bucket.key: bucket.total for bucket in self.buckets}
+
+
+def lookahead_days():
+    try:
+        return max(1, int(get_plugin_config("netbox_planning", "reminder_lookahead_days") or 7))
+    except (TypeError, ValueError):
+        return 7
+
+
+def scope_queryset(user, scope=DEFAULT_SCOPE):
+    """Open tasks the user may view, limited to ``scope`` (``mine``, ``assigned`` or ``team``)."""
+    visible = Task.objects.restrict(user, "view").open()
+    if user is None or not user.is_authenticated:
+        return visible.none()
+    if scope == "assigned":
+        return visible.filter(assignees=user)
+    if scope == "team":
+        return visible.filter(team_id__in=user.groups.values("pk"))
+    return visible.for_user(user)
+
+
+def ordered(queryset):
+    """Due date (undated last), due time (date-only first within a day), then priority, title, pk."""
+    rank = Case(
+        *(When(priority=value, then=Value(position)) for value, position in TaskPriorityChoices.RANK.items()),
+        default=Value(len(TaskPriorityChoices.RANK)),
+        output_field=IntegerField(),
+    )
+    return queryset.annotate(_priority_rank=rank).order_by(
+        F("due_date").asc(nulls_last=True), F("due_time").asc(nulls_first=True), "_priority_rank", "title", "pk"
+    )
+
+
+def bucket_filters(today, now_time, days):
+    soon = today + datetime.timedelta(days=days)
+    overdue = Q(due_date__lt=today) | Q(due_date=today, due_time__isnull=False, due_time__lte=now_time)
+    return {
+        "overdue": overdue,
+        "today": Q(due_date=today) & ~overdue,
+        "upcoming": Q(due_date__gt=today, due_date__lte=soon),
+        "later": Q(due_date__gt=soon),
+        "undated": Q(due_date__isnull=True),
+    }
+
+
+def collect(user, scope=DEFAULT_SCOPE, *, now=None, limit=BUCKET_LIMIT):
+    """The user's work in five buckets, each with its total and its first ``limit`` tasks."""
+    if scope not in SCOPES:
+        scope = DEFAULT_SCOPE
+    local = calendar.local_now(user, now)
+    days = lookahead_days()
+    work = MyWork(scope=scope, today=local.date(), lookahead_days=days)
+    ids = scope_queryset(user, scope).values("pk")
+    base = Task.objects.filter(pk__in=ids)
+    shown = []
+    for key, condition in bucket_filters(local.date(), local.time(), days).items():
+        queryset = base.filter(condition)
+        tasks = list(board_service.card_queryset(ordered(queryset)).select_related("board")[:limit])
+        total = len(tasks) if len(tasks) < limit else queryset.count()
+        work.buckets.append(Bucket(key=key, label=str(BUCKET_LABELS[key]), tasks=tasks, total=total))
+        shown.extend(tasks)
+    board_service.decorate(user, shown)
+    boards = set(
+        Board.objects.restrict(user, "view").filter(pk__in={t.board_id for t in shown}).values_list("pk", flat=True)
+    )
+    statuses = set(
+        TaskStatus.objects.restrict(user, "view")
+        .filter(pk__in={t.status_id for t in shown})
+        .values_list("pk", flat=True)
+    )
+    for task in shown:
+        task.board_visible = task.board_id in boards
+        task.status_visible = task.status_id in statuses
+    return work
+
+
+def _object_task_ids(user, obj):
+    content_type = ContentType.objects.get_for_model(obj)
+    return (
+        TaskObject.objects.restrict(user, "view").filter(object_type=content_type, object_id=obj.pk).values("task_id")
+    )
+
+
+def overdue_for(user, obj=None, *, now=None):
+    """
+    The user's own overdue tasks (``for_user``), minus those dismissed for their current due moment; only tasks
+    linked to ``obj`` (through a link the user may view) when ``obj`` is given. Ordered like My work.
+    """
+    if user is None or not user.is_authenticated:
+        return []
+    local = calendar.local_now(user, now)
+    queryset = scope_queryset(user, "mine").overdue(local.date(), local.time())
+    if obj is not None:
+        queryset = queryset.filter(pk__in=_object_task_ids(user, obj))
+    tasks = list(ordered(Task.objects.filter(pk__in=queryset.values("pk"))).select_related("status", "board"))
+    dismissed = dict(
+        TaskOverdueDismissal.objects.filter(user=user, task_id__in=[task.pk for task in tasks]).values_list(
+            "task_id", "due_key"
+        )
+    )
+    return [task for task in tasks if dismissed.get(task.pk) != task.due_key]
+
+
+def is_users_work(user, task):
+    return scope_queryset(user, "mine").filter(pk=task.pk).exists()
+
+
+def dismiss_overdue(user, task):
+    """
+    Dismiss the overdue warning of ``task`` for its current due moment (a later reschedule warns again). The caller
+    has already fetched ``task`` through ``restrict(user, "view")`` (404 otherwise). Raises ``PermissionDenied``
+    when the task is not the user's work and ``ValidationError`` when it has no due date.
+    """
+    if not task.due_date:
+        raise ValidationError(_("This task has no due date."))
+    if not is_users_work(user, task):
+        raise PermissionDenied(_("Only the task's assignees can dismiss this."))
+    dismissal, _created = TaskOverdueDismissal.objects.update_or_create(
+        user=user, task=task, defaults={"due_key": task.due_key}
+    )
+    return dismissal
