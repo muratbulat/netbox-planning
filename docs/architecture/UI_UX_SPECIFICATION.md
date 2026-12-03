@@ -73,14 +73,14 @@ The board's `ObjectView` with tabs **Board** (default), **Tasks** (table),
 >   confirmation when there are unsaved changes), opened by a card title or
 >   `?task=<id>`. Edit controls appear only for fields the user may change.
 >   Journal comments are not in the drawer; the *Open full page* link leads to them.
-> - Filters (assignee, unassigned, team, priority, milestone, tag, search)
+> - Filters (search, state, assigned to me, unassigned, assignee, team, priority, status, milestone, tag; assignee needs `users.view_user`, team `users.view_group`)
 >   submit by GET reload; the state is in the URL.
 > - Columns show `column_page_size` cards (plugin setting, default 100,
 >   1–500) with *Show more*.
 > - Keyboard and no-JavaScript alternative: the card *⋯* menu (*Move to
 >   status*, *Move up*, *Move down*).
 > - The task page has an *Open on board* link. Calendar task events open
->   the drawer (a modified click opens the task page); the calendar has a
+>   the drawer (Ctrl, Cmd, Shift or a non-left button opens the task page); the calendar has a
 >   *Board* button when exactly one board is visible, carrying the
 >   assignee, team and status filters the user may use.
 >
