@@ -108,10 +108,12 @@ class TaskModelTest(TestCase):
         self.assertIsNone(task.closed_at)
 
     def test_status_in_use_is_protected(self):
+        # RESTRICT, not PROTECT: deleting the status alone is refused, but deleting its board
+        # (which deletes the tasks too) is allowed (M1 browser verification, D4).
         self.make().save()
-        from django.db.models import ProtectedError
+        from django.db.models import RestrictedError
 
-        with self.assertRaises(ProtectedError):
+        with self.assertRaises(RestrictedError):
             self.todo.delete()
 
     def test_queryset_helpers(self):

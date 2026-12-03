@@ -36,3 +36,7 @@ All notable changes to this project are documented here. The format follows
   unchanged and no migration is needed (NetBox ignores verbose-name changes).
 - Edit forms no longer show a Help button that led to a 404: the plugin ships
   no NetBox model documentation (D3).
+- Boards that have tasks can be deleted again; previously the delete was
+  refused because Task→TaskStatus was `PROTECT` (D4). It is now `RESTRICT`
+  (migration `0002`, no schema change): a status that tasks still use can
+  only go with its board.

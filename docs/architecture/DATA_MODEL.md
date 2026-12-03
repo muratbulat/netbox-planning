@@ -43,7 +43,7 @@ erDiagram
     Board ||--o{ TaskStatus : columns
     Board ||--o{ Milestone : has
     Board ||--o{ Task : holds
-    TaskStatus ||--o{ Task : "PROTECT"
+    TaskStatus ||--o{ Task : "RESTRICT"
     Milestone |o--o{ Task : "SET_NULL"
     MaintenanceWindow |o--o{ Task : "SET_NULL"
     User }o--o{ Task : assignees
@@ -119,9 +119,12 @@ custom fields, created/last_updated.
   To do/unstarted/#3b82f6/200, In progress/started/#f59e0b/300,
   Done/completed/#10b981/400 (Danbyte `planning/models.py:64-69`).
 - **On delete**: cascades statuses, milestones and tasks (and through them
-  links, references, planned changes and dismissals). Django allows
-  `PROTECT` from Task→TaskStatus here because both sides are in the same
-  deletion; a test pins this.
+  links, references, planned changes and dismissals). Task→TaskStatus is
+  `RESTRICT`, not `PROTECT`: Django allows a `RESTRICT`ed status to be
+  deleted when the tasks that use it are deleted in the same cascade (the
+  board's), whereas `PROTECT` would block deleting any board with tasks.
+  Deleting a status that tasks still use is refused (409 in the API).
+  Pinned by `tests/test_ui_regressions.py::BoardDeletion*`.
 
 ### 4.2 TaskStatus (`NetBoxModel`)
 
@@ -158,7 +161,7 @@ leaves its tasks (FK on Task is `SET_NULL`).
 | Field | Type | Notes |
 |---|---|---|
 | `board` | FK `Board`, `CASCADE` | |
-| `status` | FK `TaskStatus`, `PROTECT` | must belong to `board` |
+| `status` | FK `TaskStatus`, `RESTRICT` | must belong to `board`; a status in use cannot be deleted on its own |
 | `title` | `CharField(255)` | required |
 | `description` | `TextField` | blank; markdown (rendered with NetBox's sanitising `markdown` filter) |
 | `priority` | `CharField(10)`, `TaskPriorityChoices` | default `none` |

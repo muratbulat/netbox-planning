@@ -21,7 +21,7 @@ class Task(NoModelDocsMixin, NetBoxModel):
         to="netbox_planning.Board", on_delete=models.CASCADE, related_name="tasks", verbose_name=_("board")
     )
     status = models.ForeignKey(
-        to="netbox_planning.TaskStatus", on_delete=models.PROTECT, related_name="tasks", verbose_name=_("status")
+        to="netbox_planning.TaskStatus", on_delete=models.RESTRICT, related_name="tasks", verbose_name=_("status")
     )
     title = models.CharField(verbose_name=_("title"), max_length=255)
     description = models.TextField(
