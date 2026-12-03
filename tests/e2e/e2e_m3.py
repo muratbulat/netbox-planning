@@ -14,8 +14,20 @@ import datetime as dt
 import re
 import time
 
-from e2e_common import BASE, check, csrf_headers, finish, guard, launch, new_context, output_dir, record, seed
-from e2e_common import sessions, shell
+from e2e_common import (
+    BASE,
+    check,
+    csrf_headers,
+    finish,
+    guard,
+    launch,
+    new_context,
+    output_dir,
+    record,
+    seed,
+    sessions,
+    shell,
+)
 from playwright.sync_api import sync_playwright
 
 guard()
@@ -160,7 +172,7 @@ def menu_move(page, key, *, status=None, direction=None):
 
 def changelog_rows(page, key):
     go(page, f"/plugins/planning/tasks/{IDS[key]}/changelog/")
-    return page.locator("table tbody tr:has(a[href*=\"/changelog/\"])").count()
+    return page.locator('table tbody tr:has(a[href*="/changelog/"])').count()
 
 
 def post_field(page, key, group, data):
@@ -214,9 +226,13 @@ with sync_playwright() as pw:
     check(
         "board: columns in weight order with their custom names",
         lambda: (
-            page.eval_on_selector_all("[data-testid=kanban-column] [id^=nbp-column-title]", "e => e.map(x => x.textContent.trim())")
+            page.eval_on_selector_all(
+                "[data-testid=kanban-column] [id^=nbp-column-title]", "e => e.map(x => x.textContent.trim())"
+            )
             == NAMES,
-            page.eval_on_selector_all("[data-testid=kanban-column] [id^=nbp-column-title]", "e => e.map(x => x.textContent.trim())"),
+            page.eval_on_selector_all(
+                "[data-testid=kanban-column] [id^=nbp-column-title]", "e => e.map(x => x.textContent.trim())"
+            ),
         ),
     )
     colours = page.eval_on_selector_all(
@@ -225,12 +241,14 @@ with sync_playwright() as pw:
     check(
         "board: column colours come from the statuses",
         lambda: (
-            colours[1] == "rgb(59, 130, 246)" and colours[3] == "rgb(168, 85, 247)" and colours[4] == "rgb(239, 68, 68)",
+            colours[1] == "rgb(59, 130, 246)"
+            and colours[3] == "rgb(168, 85, 247)"
+            and colours[4] == "rgb(239, 68, 68)",
             colours,
         ),
     )
     contrast = page.evaluate(
-        """() => [...document.querySelectorAll('[data-testid=kanban-column] .nbp-status-badge')].map(el => {
+        r"""() => [...document.querySelectorAll('[data-testid=kanban-column] .nbp-status-badge')].map(el => {
             const lum = (c) => { const v = c.match(/\d+/g).slice(0, 3).map(Number).map(x => { x /= 255;
                 return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
                 return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
@@ -301,7 +319,16 @@ with sync_playwright() as pw:
     html = page.content()
     leaks = [
         w
-        for w in ("K Echo", "Hidden Person", "hidden-person", "E2E Hidden Team", "CVE-2026-0002", "e2e-k-sw2", "Secret", "Other board")
+        for w in (
+            "K Echo",
+            "Hidden Person",
+            "hidden-person",
+            "E2E Hidden Team",
+            "CVE-2026-0002",
+            "e2e-k-sw2",
+            "Secret",
+            "Other board",
+        )
         if w in text or w in html
     ]
     check("viewer: hidden task, user, team, device, reference and boards never in the page", lambda: (not leaks, leaks))
@@ -346,7 +373,8 @@ with sync_playwright() as pw:
     check(
         "viewer: direct requests for the hidden task are 404 (card, drawer, ?task=)",
         lambda: (
-            [get_status(page, f"/plugins/planning/tasks/{IDS['k_echo']}/{p}/") for p in ("card", "drawer")] == [404, 404]
+            [get_status(page, f"/plugins/planning/tasks/{IDS['k_echo']}/{p}/") for p in ("card", "drawer")]
+            == [404, 404]
             and get_status(page, f"/plugins/planning/tasks/{IDS['k_echo']}/") == 404,
             [get_status(page, f"/plugins/planning/tasks/{IDS['k_echo']}/{p}/") for p in ("card", "drawer")],
         ),
@@ -354,7 +382,10 @@ with sync_playwright() as pw:
     go(page, BOARD + f"?task={IDS['k_echo']}")
     check(
         "viewer: ?task= for a hidden task shows only the not-visible message, no title",
-        lambda: ("K Echo" not in body_text(page) and "K Echo" not in page.locator("dialog#nbp-drawer").inner_text(), page.locator("dialog#nbp-drawer").inner_text()[:80]),
+        lambda: (
+            "K Echo" not in body_text(page) and "K Echo" not in page.locator("dialog#nbp-drawer").inner_text(),
+            page.locator("dialog#nbp-drawer").inner_text()[:80],
+        ),
     )
     # drawer of a visible task: read-only, no hidden names
     go(page, BOARD)
@@ -449,7 +480,10 @@ with sync_playwright() as pw:
     go(page, other + f"?task={IDS['k_alpha']}")
     check(
         "tenant: ?task= of another board's task shows only the not-visible message, no title",
-        lambda: ("K Alpha" not in body_text(page) and "K Alpha" not in page.locator("dialog#nbp-drawer").inner_text(), page.locator("dialog#nbp-drawer").inner_text()[:80]),
+        lambda: (
+            "K Alpha" not in body_text(page) and "K Alpha" not in page.locator("dialog#nbp-drawer").inner_text(),
+            page.locator("dialog#nbp-drawer").inner_text()[:80],
+        ),
     )
     move = page.request.post(
         BASE + f"/api/plugins/planning/tasks/{IDS['k_alpha']}/move/",
@@ -473,7 +507,9 @@ with sync_playwright() as pw:
     )
     page.reload(wait_until="networkidle")
     shown2 = [t for s in STATUS for t in titles(page, s)]
-    check("filter: survives a reload", lambda: ("priority=high" in page.url and sorted(shown2) == sorted(shown), page.url))
+    check(
+        "filter: survives a reload", lambda: ("priority=high" in page.url and sorted(shown2) == sorted(shown), page.url)
+    )
     check(
         "filter: counts of the columns follow the filter (To do 1, In progress 1, others 0)",
         lambda: ([c[0] for c in counts(page)] == [0, 1, 1, 0, 0, 0], counts(page)),
@@ -490,7 +526,10 @@ with sync_playwright() as pw:
     go(page, BOARD + "?tag=k-net")
     check(
         "filter: tag in the URL",
-        lambda: (titles(page, "to_do") == ["K Alpha overdue"] and page.locator("[data-testid=kanban-card]").count() == 1, ""),
+        lambda: (
+            titles(page, "to_do") == ["K Alpha overdue"] and page.locator("[data-testid=kanban-card]").count() == 1,
+            "",
+        ),
     )
     go(page, BOARD)
     page.check("#nbp-filter-mine")
@@ -513,13 +552,19 @@ with sync_playwright() as pw:
     go(page, BOARD + "?state=open")
     check(
         "filter: open excludes the closed column's task",
-        lambda: ("K Kilo finished" not in [t for s in STATUS for t in titles(page, s)] and counts(page)[5] == [0, 0], counts(page)),
+        lambda: (
+            "K Kilo finished" not in [t for s in STATUS for t in titles(page, s)] and counts(page)[5] == [0, 0],
+            counts(page),
+        ),
     )
     go(page, BOARD + "?state=open&priority=high")
     with page.expect_navigation():
         page.locator("a.btn-outline-danger", has_text="Reset").click()
     page.wait_for_load_state("networkidle")
-    check("filter: Reset clears the URL and shows all 11 cards", lambda: ("?" not in page.url and page.locator("[data-testid=kanban-card]").count() == 11, page.url))
+    check(
+        "filter: Reset clears the URL and shows all 11 cards",
+        lambda: ("?" not in page.url and page.locator("[data-testid=kanban-card]").count() == 11, page.url),
+    )
     ctx.close()
 
     # ================================================================ moves (admin)
@@ -530,7 +575,10 @@ with sync_playwright() as pw:
     resp = drag_card(page, card(page, "k_delta"), "in_progress")
     check(
         "drag: card moves to another column (PATCH-free REST move answers 200)",
-        lambda: (resp is not None and resp.status == 200 and "K Delta plain" in titles(page, "in_progress"), resp.status if resp else None),
+        lambda: (
+            resp is not None and resp.status == 200 and "K Delta plain" in titles(page, "in_progress"),
+            resp.status if resp else None,
+        ),
     )
     check(
         "drag: counts follow (To do 4, In progress 3)",
@@ -553,13 +601,17 @@ with sync_playwright() as pw:
     resp = drag_card(page, card(page, "k_charlie"), "to_do", before=card(page, "k_alpha"))
     check(
         "drag: reorder inside a column (Charlie above Alpha)",
-        lambda: (resp is not None and resp.status == 200 and titles(page, "to_do")[0] == "K Charlie future", titles(page, "to_do")),
+        lambda: (
+            resp is not None and resp.status == 200 and titles(page, "to_do")[0] == "K Charlie future",
+            titles(page, "to_do"),
+        ),
     )
     go(page, BOARD)
     check(
         "drag: reordered column persists after reload",
         lambda: (
-            titles(page, "to_do") == ["K Charlie future", "K Alpha overdue", "K Bravo due today", "K Echo urgent hidden"],
+            titles(page, "to_do")
+            == ["K Charlie future", "K Alpha overdue", "K Bravo due today", "K Echo urgent hidden"],
             titles(page, "to_do"),
         ),
     )
@@ -567,7 +619,13 @@ with sync_playwright() as pw:
     go(page, BOARD)
     check(
         "drag: into an empty column (Blocked) persists",
-        lambda: (resp is not None and resp.status == 200 and titles(page, "blocked") == ["K Hotel review"] and titles(page, "review") == [], board_state(page)),
+        lambda: (
+            resp is not None
+            and resp.status == 200
+            and titles(page, "blocked") == ["K Hotel review"]
+            and titles(page, "review") == [],
+            board_state(page),
+        ),
     )
 
     # keyboard alternative
@@ -578,7 +636,7 @@ with sync_playwright() as pw:
         lambda: (
             r1.status == 200
             and titles(page, "review") == ["K Hotel review"]
-            and page.evaluate("!!document.activeElement.closest(\"[data-testid=kanban-card]\")"),
+            and page.evaluate('!!document.activeElement.closest("[data-testid=kanban-card]")'),
             [r1.status, page.evaluate("document.activeElement.className")],
         ),
     )
@@ -588,7 +646,9 @@ with sync_playwright() as pw:
     check(
         "keyboard: Move up / Move down persist (Delta, Foxtrot, Golf)",
         lambda: (
-            r2.status == 200 and r3.status == 200 and titles(page, "in_progress") == ["K Delta plain", "K Foxtrot", "K Golf"],
+            r2.status == 200
+            and r3.status == 200
+            and titles(page, "in_progress") == ["K Delta plain", "K Foxtrot", "K Golf"],
             titles(page, "in_progress"),
         ),
     )
@@ -604,13 +664,20 @@ with sync_playwright() as pw:
     check(
         "conflict: a card changed in another session is refused (409/412), restored, with a message",
         lambda: (
-            status_b == 200 and resp is not None and resp.status in (409, 412) and board_state(page) == before_state and bool(seen),
+            status_b == 200
+            and resp is not None
+            and resp.status in (409, 412)
+            and board_state(page) == before_state
+            and bool(seen),
             [status_b, resp.status if resp else None, seen],
         ),
     )
     ctx_b.close()
     go(page, BOARD)
-    check("conflict: nothing moved on the server", lambda: (board_state(page) == before_state, board_state(page)["review"]))
+    check(
+        "conflict: nothing moved on the server",
+        lambda: (board_state(page) == before_state, board_state(page)["review"]),
+    )
 
     # ================================================================ quick-add (admin)
     go(page, BOARD)
@@ -658,7 +725,8 @@ with sync_playwright() as pw:
         "xss: markup in a title renders as text on the card and nothing runs",
         lambda: (
             card(page, "k_xss").locator(".nbp-card-title").inner_text() == XSS_TITLE
-            and card(page, "k_xss").locator(".nbp-card-title b, .nbp-card-title img, .nbp-card-title script").count() == 0
+            and card(page, "k_xss").locator(".nbp-card-title b, .nbp-card-title img, .nbp-card-title script").count()
+            == 0
             and page.evaluate("window.__xss === undefined")
             and not dialogs,
             [card(page, "k_xss").locator(".nbp-card-title").inner_text(), dialogs],
@@ -669,7 +737,8 @@ with sync_playwright() as pw:
         "xss: the drawer shows the same title as text",
         lambda: (
             page.locator("[data-testid=drawer-title]").input_value() == XSS_TITLE
-            and page.locator("dialog#nbp-drawer .nbp-drawer-inner b, dialog#nbp-drawer .nbp-drawer-inner img").count() == 0
+            and page.locator("dialog#nbp-drawer .nbp-drawer-inner b, dialog#nbp-drawer .nbp-drawer-inner img").count()
+            == 0
             and page.evaluate("window.__xss === undefined")
             and not dialogs,
             dialogs,
@@ -690,7 +759,9 @@ with sync_playwright() as pw:
             drawer_open(page)
             and focus_in_drawer(page)
             and page.locator("[data-testid=drawer-title]").input_value() == "K Alpha overdue"
-            and page.locator("[data-testid=drawer-full-page]").get_attribute("href").endswith(f"/tasks/{IDS['k_alpha']}/"),
+            and page.locator("[data-testid=drawer-full-page]")
+            .get_attribute("href")
+            .endswith(f"/tasks/{IDS['k_alpha']}/"),
             page.url,
         ),
     )
@@ -707,12 +778,19 @@ with sync_playwright() as pw:
     page.wait_for_selector("dialog#nbp-drawer[open] .nbp-drawer-inner", timeout=8000)
     check(
         "drawer: ?task=<id> opens it on load",
-        lambda: (drawer_open(page) and page.locator("[data-testid=drawer-title]").input_value() == "K Alpha overdue", page.url),
+        lambda: (
+            drawer_open(page) and page.locator("[data-testid=drawer-title]").input_value() == "K Alpha overdue",
+            page.url,
+        ),
     )
     title = page.locator("[data-testid=drawer-title]")
     title.fill("K Alpha renamed")
     page.keyboard.press("Enter")
-    wf(page, "document.querySelector(\"[data-testid=kanban-card][data-pk='%d']\").dataset.title === 'K Alpha renamed'" % IDS["k_alpha"])
+    wf(
+        page,
+        f'document.querySelector("[data-testid=kanban-card]'
+        f"[data-pk='{IDS['k_alpha']}']\").dataset.title === 'K Alpha renamed'",
+    )
     check(
         "drawer: title edit with Enter saves and the board card updates (no reload)",
         lambda: (card(page, "k_alpha").locator(".nbp-card-title").inner_text() == "K Alpha renamed", ""),
@@ -726,18 +804,30 @@ with sync_playwright() as pw:
         lambda: (title.input_value() == "K Alpha renamed" and drawer_open(page), title.input_value()),
     )
     page.locator("#nbp-drawer-priority").select_option(label="Low")
-    ok = wf(page, "document.querySelector(\"[data-testid=kanban-card][data-pk='%d'] .nbp-priority\").dataset.priority === 'low'" % IDS["k_alpha"])
+    ok = wf(
+        page,
+        f'document.querySelector("[data-testid=kanban-card]'
+        f"[data-pk='{IDS['k_alpha']}'] .nbp-priority\").dataset.priority === 'low'",
+    )
     check("drawer: priority autosaves and the card badge updates (no reload)", lambda: (ok, "low"))
     page.wait_for_timeout(800)  # let the drawer re-render after the previous autosave
     page.locator("#nbp-drawer-status").select_option(label="Review")
-    ok = wf(page, "document.querySelector(\"[data-testid=kanban-card][data-pk='%d']\").parentElement.dataset.status === '%d'" % (IDS["k_alpha"], STATUS["review"]), timeout=5000)
+    ok = wf(
+        page,
+        f'document.querySelector("[data-testid=kanban-card]'
+        f"[data-pk='{IDS['k_alpha']}']\").parentElement.dataset.status === '{STATUS['review']}'",
+        timeout=5000,
+    )
     check(
         "drawer: status autosave moves the card to that column on the board (no reload)",
         lambda: (ok and "K Alpha renamed" in titles(page, "review"), [titles(page, "to_do"), titles(page, "review")]),
     )
     future = (dt.date.fromisoformat(IDS["today"]) + __import__("datetime").timedelta(days=9)).isoformat()
     page.locator("#nbp-drawer-due_date").fill(future)
-    ok = wf(page, "!document.querySelector(\"[data-testid=kanban-card][data-pk='%d']\").classList.contains('nbp-overdue')" % IDS["k_alpha"])
+    ok = wf(
+        page,
+        f"!document.querySelector(\"[data-testid=kanban-card][data-pk='{IDS['k_alpha']}']\").classList.contains('nbp-overdue')",
+    )
     check("drawer: due date autosaves (card no longer overdue, no reload)", lambda: (ok, future))
     early = (dt.date.fromisoformat(IDS["today"]) - __import__("datetime").timedelta(days=30)).isoformat()
     page.locator("#nbp-drawer-due_date").fill(early)
@@ -767,7 +857,10 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     confirm_open = page.evaluate("document.getElementById('nbp-drawer-confirm').open")
     shot(page, "en-light-drawer-unsaved")
-    check("drawer: Escape with an unsaved description asks to confirm", lambda: (confirm_open and drawer_open(page), confirm_open))
+    check(
+        "drawer: Escape with an unsaved description asks to confirm",
+        lambda: (confirm_open and drawer_open(page), confirm_open),
+    )
     page.locator("#nbp-drawer-confirm-keep").click()
     page.wait_for_timeout(300)
     check(
@@ -786,7 +879,11 @@ with sync_playwright() as pw:
     open_drawer(page, "k_alpha")
     check(
         "drawer: Discard closes it and the description is unchanged",
-        lambda: ("unsaved" not in page.locator("dialog#nbp-drawer").inner_text() and "Alpha" in page.locator("dialog#nbp-drawer").inner_text(), ""),
+        lambda: (
+            "unsaved" not in page.locator("dialog#nbp-drawer").inner_text()
+            and "Alpha" in page.locator("dialog#nbp-drawer").inner_text(),
+            "",
+        ),
     )
     close_drawer(page)
 
@@ -801,7 +898,10 @@ with sync_playwright() as pw:
     seen = wait_message(page)
     check(
         "drawer: editing a task changed elsewhere shows the conflict message and the current value",
-        lambda: (bool(seen) and page.locator("#nbp-drawer-priority").input_value() == "urgent", [seen, page.locator("#nbp-drawer-priority").input_value()]),
+        lambda: (
+            bool(seen) and page.locator("#nbp-drawer-priority").input_value() == "urgent",
+            [seen, page.locator("#nbp-drawer-priority").input_value()],
+        ),
     )
     shot(page, "en-light-drawer-conflict")
     close_drawer(page)
@@ -812,7 +912,10 @@ with sync_playwright() as pw:
     go(page, BOARD)
     open_drawer(page, "k_golf")
     before_priority = page.locator("#nbp-drawer-priority").input_value()
-    shell(f"from users.models import ObjectPermission\nObjectPermission.objects.get(pk={IDS['revoked_perm']}).users.clear()\n")
+    shell(
+        "from users.models import ObjectPermission\n"
+        f"ObjectPermission.objects.get(pk={IDS['revoked_perm']}).users.clear()\n"
+    )
     page.locator("#nbp-drawer-priority").select_option(label="Low")
     seen = wait_message(page)
     check(
@@ -847,7 +950,10 @@ with sync_playwright() as pw:
     open_drawer(page, "k_charlie")
     editable = page.locator("dialog#nbp-drawer .nbp-field-form").count()
     close_drawer(page)
-    check("constrained: drawer has no controls on a locked card, controls on an editable one", lambda: (locked == 0 and editable > 0, [locked, editable]))
+    check(
+        "constrained: drawer has no controls on a locked card, controls on an editable one",
+        lambda: (locked == 0 and editable > 0, [locked, editable]),
+    )
     ctx.close()
 
     # ================================================================ large board
@@ -881,12 +987,22 @@ with sync_playwright() as pw:
     more = todo.locator("[data-testid=kanban-show-more]")
     more.scroll_into_view_if_needed()
     more.click()
-    wf(page, "document.querySelectorAll('.nbp-column-cards[data-status=\"%d\"] > .nbp-card').length === 200" % IDS["large_todo"])
+    wf(
+        page,
+        f"document.querySelectorAll('"
+        f'.nbp-column-cards[data-status="{IDS["large_todo"]}"] > .nbp-card\').length === 200',
+    )
     more = todo.locator("[data-testid=kanban-show-more]")
     check("large: Show more loads the next page (200)", lambda: (more.count() == 1, ""))
     more.click()
-    wf(page, "document.querySelectorAll('.nbp-column-cards[data-status=\"%d\"] > .nbp-card').length === 250" % IDS["large_todo"])
-    all_titles = page.eval_on_selector_all(f".nbp-column-cards[data-status='{IDS['large_todo']}'] > .nbp-card", "e => e.map(x => x.dataset.title)")
+    wf(
+        page,
+        f"document.querySelectorAll('"
+        f'.nbp-column-cards[data-status="{IDS["large_todo"]}"] > .nbp-card\').length === 250',
+    )
+    all_titles = page.eval_on_selector_all(
+        f".nbp-column-cards[data-status='{IDS['large_todo']}'] > .nbp-card", "e => e.map(x => x.dataset.title)"
+    )
     check(
         "large: the last page completes the column in order without duplicates; button gone",
         lambda: (
@@ -908,7 +1024,9 @@ with sync_playwright() as pw:
     check(
         "calendar: Board button points to the kanban board with the status filter",
         lambda: (
-            link.count() == 1 and f"/boards/{KB}/kanban/" in link.get_attribute("href") and f"status_id={STATUS['to_do']}" in link.get_attribute("href"),
+            link.count() == 1
+            and f"/boards/{KB}/kanban/" in link.get_attribute("href")
+            and f"status_id={STATUS['to_do']}" in link.get_attribute("href"),
             link.get_attribute("href") if link.count() else None,
         ),
     )
@@ -920,7 +1038,9 @@ with sync_playwright() as pw:
     check(
         "calendar: clicking a task event opens the drawer",
         lambda: (
-            drawer_open(page) and focus_in_drawer(page) and page.locator("[data-testid=drawer-title]").input_value() == "K Bravo due today",
+            drawer_open(page)
+            and focus_in_drawer(page)
+            and page.locator("[data-testid=drawer-title]").input_value() == "K Bravo due today",
             "",
         ),
     )
@@ -949,7 +1069,10 @@ with sync_playwright() as pw:
     page.wait_for_load_state("networkidle")
     check(
         "calendar: back from the board, board and filter preserved",
-        lambda: ("/calendar/" in page.url and f"board_id={KB}" in page.url and f"status_id={STATUS['to_do']}" in page.url, page.url),
+        lambda: (
+            "/calendar/" in page.url and f"board_id={KB}" in page.url and f"status_id={STATUS['to_do']}" in page.url,
+            page.url,
+        ),
     )
     ctx.close()
 
@@ -964,8 +1087,13 @@ with sync_playwright() as pw:
                 lambda theme=theme: (
                     page.evaluate("document.documentElement.getAttribute('data-bs-theme')") == theme
                     and page.locator("[data-testid=kanban-column]").count() == 6
-                    and page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2"),
-                    [page.evaluate("document.documentElement.scrollWidth"), page.evaluate("document.documentElement.clientWidth")],
+                    and page.evaluate(
+                        "document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2"
+                    ),
+                    [
+                        page.evaluate("document.documentElement.scrollWidth"),
+                        page.evaluate("document.documentElement.clientWidth"),
+                    ],
                 ),
             )
             open_drawer(page, "k_bravo")
@@ -973,7 +1101,11 @@ with sync_playwright() as pw:
             tr_text = page.locator("dialog#nbp-drawer").inner_text()
             check(
                 f"[{language}/{theme}] drawer opens with its fields",
-                lambda: (drawer_open(page) and "K Bravo due today" in page.locator("[data-testid=drawer-title]").input_value(), tr_text[:120]),
+                lambda: (
+                    drawer_open(page)
+                    and "K Bravo due today" in page.locator("[data-testid=drawer-title]").input_value(),
+                    tr_text[:120],
+                ),
             )
             close_drawer(page)
             if language == "tr":
