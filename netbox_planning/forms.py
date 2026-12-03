@@ -1,7 +1,8 @@
 from circuits.models import Provider
 from django import forms
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.db.models import Q
+from django.forms.models import ModelChoiceIterator
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from extras.models import Tag
@@ -941,7 +942,29 @@ class MaintenanceImpactFilterForm(NetBoxModelFilterSetForm):
 #
 
 
-class _UserChoiceField(forms.ModelMultipleChoiceField):
+#: Options rendered for the board's and the drawer's user, team and tag selects. Validation still accepts any
+#: object the viewer may view (the queryset is not sliced), so a bigger installation can still filter by a URL
+#: parameter; only the rendered list is bounded (selected values beyond the cap are not pre-selected).
+CHOICE_CAP = 500
+
+
+class _CappedChoices(ModelChoiceIterator):
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield "", self.field.empty_label
+        for obj in self.queryset[:CHOICE_CAP]:
+            yield self.choice(obj)
+
+
+class _CappedChoiceField(forms.ModelChoiceField):
+    iterator = _CappedChoices
+
+
+class _CappedMultipleChoiceField(forms.ModelMultipleChoiceField):
+    iterator = _CappedChoices
+
+
+class _UserChoiceField(_CappedMultipleChoiceField):
     def label_from_instance(self, obj):
         return obj.get_full_name() or obj.username
 
@@ -967,15 +990,13 @@ class KanbanFilterForm(forms.Form):
     mine = forms.BooleanField(label=_("Assigned to me"), required=False)
     unassigned = forms.BooleanField(label=_("Unassigned"), required=False)
     assignee_id = _UserChoiceField(label=_("Assignees"), queryset=User.objects.none(), required=False)
-    team_id = forms.ModelMultipleChoiceField(label=_("Team"), queryset=Group.objects.none(), required=False)
+    team_id = _CappedMultipleChoiceField(label=_("Team"), queryset=Group.objects.none(), required=False)
     priority = forms.MultipleChoiceField(label=_("Priority"), choices=TaskPriorityChoices, required=False)
     status_id = forms.ModelMultipleChoiceField(label=_("Status"), queryset=TaskStatus.objects.none(), required=False)
     milestone_id = forms.ModelMultipleChoiceField(
         label=_("Milestone"), queryset=Milestone.objects.none(), required=False
     )
-    tag = forms.ModelMultipleChoiceField(
-        label=_("Tags"), queryset=Tag.objects.none(), to_field_name="slug", required=False
-    )
+    tag = _CappedMultipleChoiceField(label=_("Tags"), queryset=Tag.objects.none(), to_field_name="slug", required=False)
 
     #: Calendar filters with the same meaning (views.KanbanView: navigation to the calendar keeps them).
     CALENDAR_PARAMS = {"assignee_id": "assignee_id", "team_id": "team_id", "status_id": "status_id"}
@@ -1075,16 +1096,14 @@ class TaskFieldForm(forms.ModelForm):
     assignees = _UserChoiceField(
         label=_("Assignees"), queryset=User.objects.none(), required=False, widget=_plain_select(multiple=True)
     )
-    team = forms.ModelChoiceField(
-        label=_("Team"), queryset=Group.objects.none(), required=False, widget=_plain_select()
-    )
+    team = _CappedChoiceField(label=_("Team"), queryset=Group.objects.none(), required=False, widget=_plain_select())
     maintenance_window = forms.ModelChoiceField(
         label=_("Maintenance window"),
         queryset=MaintenanceWindow.objects.none(),
         required=False,
         widget=_plain_select(),
     )
-    tags = forms.ModelMultipleChoiceField(
+    tags = _CappedMultipleChoiceField(
         label=_("Tags"), queryset=Tag.objects.none(), required=False, widget=_plain_select(multiple=True)
     )
     etag = forms.CharField(widget=forms.HiddenInput, required=False)
@@ -1160,6 +1179,19 @@ class TaskFieldForm(forms.ModelForm):
             if date_name in self.fields and not data.get(date_name):
                 data[time_name] = None
         return data
+
+    def add_error(self, field, error):
+        """
+        ``Task.clean()`` reports a problem under the field it concerns (e.g. ``due_date`` when the start moved past
+        it), but this form keeps only one group's fields: errors for a field the form does not have go to the form
+        as a whole instead of raising ``ValueError`` (a 500) and are shown in the drawer's message.
+        """
+        if field is None and isinstance(error, ValidationError) and hasattr(error, "error_dict"):
+            mapped = {}
+            for name, errors in error.error_dict.items():
+                mapped.setdefault(name if name in self.fields else NON_FIELD_ERRORS, []).extend(errors)
+            error = ValidationError(mapped)
+        super().add_error(field, error)
 
     def _hidden_values(self, name):
         current = getattr(self.instance, name).all()

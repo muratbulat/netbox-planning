@@ -569,7 +569,8 @@ class PackagingTest(TestCase):
         for asset in lock["assets"]:
             with self.subTest(asset=asset["dest"]):
                 self.assertEqual(hashlib.sha256((vendor / asset["dest"]).read_bytes()).hexdigest(), asset["sha256"])
-                self.assertEqual(asset["version"], "6.1.22")
+                expected = "1.15.7" if asset["package"] == "sortablejs" else "6.1.22"
+                self.assertEqual(asset["version"], expected)
 
     def test_release_gate_lists_calendar_files(self):
         gate = (REPO / "tools" / "verify_release.py").read_text(encoding="utf-8")

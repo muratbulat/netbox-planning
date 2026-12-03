@@ -11,12 +11,13 @@ with a message, so the keyboard "Move to" menu, quick-add and the column rail al
 """
 
 import logging
+from contextlib import contextmanager
 from urllib.parse import urlencode
 
+from core.signals import clear_events
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import router, transaction
-from django.db.models import Max, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect
@@ -30,7 +31,6 @@ from netbox.views import generic
 from utilities.views import ContentTypePermissionRequiredMixin, ViewTab, register_model_view
 
 from . import forms
-from .choices import TaskStatusGroupChoices
 from .models import Board, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from .services import board as board_service
 from .services import calendar as calendar_service
@@ -48,6 +48,25 @@ __all__ = (
     "TaskFieldView",
     "TaskMoveView",
 )
+
+
+#: Largest ``offset`` accepted by the paging endpoints (the column's size is bounded by smallint-sized weights).
+MAX_OFFSET = 1_000_000
+
+
+@contextmanager
+def guarded_write(sender, model):
+    """
+    One transaction for a write, and no queued webhook or event-rule events when it fails: a write that is
+    saved and then refused (the permission re-check after saving) is rolled back, and NetBox's change logging
+    has queued its events already. Mirrors ``discard_events_on_rollback`` of the REST actions.
+    """
+    try:
+        with transaction.atomic(using=router.db_for_write(model)):
+            yield
+    except Exception:
+        clear_events.send(sender=sender)
+        raise
 
 
 def wants_json(request):
@@ -205,7 +224,7 @@ class BoardColumnView(ContentTypePermissionRequiredMixin, View):
         form = forms.KanbanFilterForm(request.GET, user=user, board=board)
         filters = form.filters()
         try:
-            offset = max(0, int(request.GET.get("offset", 0)))
+            offset = min(MAX_OFFSET, max(0, int(request.GET.get("offset", 0))))
         except ValueError:
             offset = 0
         cards, has_more = board_service.column_page(user, board, status, filters, offset)
@@ -255,7 +274,8 @@ class BoardQuickAddView(ContentTypePermissionRequiredMixin, View):
                 request, back, status=400, errors=errors, message=" ".join(m for v in errors.values() for m in v)
             )
         try:
-            task = task_service.quick_add(user, board, form.cleaned_data["status"], form.cleaned_data["title"])
+            with guarded_write(self, Task):
+                task = task_service.quick_add(user, board, form.cleaned_data["status"], form.cleaned_data["title"])
         except Board.DoesNotExist as e:
             raise Http404() from e
         except (ValidationError, PermissionDenied) as e:
@@ -264,16 +284,10 @@ class BoardQuickAddView(ContentTypePermissionRequiredMixin, View):
             return _json_or_redirect(
                 request, back, status=code, errors=errors, message=" ".join(m for v in errors.values() for m in v)
             )
-        card = board_service.decorate(user, board_service.card_queryset(Task.objects.filter(pk=task.pk)))[0]
-        html = render_to_string(
-            "netbox_planning/inc/kanban_card.html",
-            {
-                "task": card,
-                "statuses": board_service.visible_statuses(user, board, board_service.BoardFilters()),
-                "return_url": back,
-            },
-            request=request,
-        )
+        try:
+            html = render_card(request, _visible_task(user, task.pk), back)
+        except Http404:  # added, but outside what the viewer may see: nothing to show
+            html = ""
         return _json_or_redirect(
             request,
             back,
@@ -299,19 +313,9 @@ class BoardAddColumnView(ContentTypePermissionRequiredMixin, View):
         form = forms.AddColumnForm(request.POST)
         if not form.is_valid():
             return _json_or_redirect(request, back, status=400, message=gettext("Enter a column name."))
-        weight = (TaskStatus.objects.filter(board=board).aggregate(m=Max("weight"))["m"] or 0) + 100
-        status = TaskStatus(
-            board=board,
-            name=form.cleaned_data["name"],
-            group=TaskStatusGroupChoices.UNSTARTED,
-            weight=min(weight, 32767),
-        )
         try:
-            with transaction.atomic(using=router.db_for_write(TaskStatus)):
-                status.full_clean()
-                status.save()
-                if not TaskStatus.objects.restrict(user, "add").filter(pk=status.pk).exists():
-                    raise PermissionDenied(gettext("You don't have permission to add this column."))
+            with guarded_write(self, TaskStatus):
+                status = board_service.add_column(user, board, form.cleaned_data["name"])
         except (ValidationError, PermissionDenied) as e:
             errors = error_messages(e)
             return _json_or_redirect(
@@ -335,7 +339,9 @@ def _visible_task(user, pk):
 
 
 def render_card(request, task, return_url=None):
+    """One card; 404 when the task is gone or no longer visible to the viewer (never an unrestricted read)."""
     user = request.user
+    task = _visible_task(user, task.pk)
     card = board_service.decorate(user, board_service.card_queryset(Task.objects.filter(pk=task.pk)))[0]
     return render_to_string(
         "netbox_planning/inc/kanban_card.html",
@@ -379,27 +385,15 @@ class TaskMoveView(ContentTypePermissionRequiredMixin, View):
         status_id = data.get("status") or task.status_id
         before = after = None
         if data.get("direction"):
-            column = Task.objects.restrict(user, "view").filter(status_id=task.status_id).exclude(pk=task.pk)
-            if data["direction"] == "up":
-                neighbour = (
-                    column.filter(Q(weight__lt=task.weight) | Q(weight=task.weight, pk__lt=task.pk))
-                    .order_by("-weight", "-pk")
-                    .first()
-                )
-                before = neighbour.pk if neighbour else None
-            else:
-                neighbour = (
-                    column.filter(Q(weight__gt=task.weight) | Q(weight=task.weight, pk__gt=task.pk))
-                    .order_by("weight", "pk")
-                    .first()
-                )
-                after = neighbour.pk if neighbour else None
+            neighbour = task_service.neighbour(user, task, data["direction"])
             if neighbour is None:
                 return _json_or_redirect(request, back, message=None, id=task.pk, unchanged=True)
+            before, after = (neighbour.pk, None) if data["direction"] == "up" else (None, neighbour.pk)
         try:
-            task = task_service.move(
-                user, task, status_id, before=before, after=after, expected_etag=data.get("etag") or None
-            )
+            with guarded_write(self, Task):
+                task = task_service.move(
+                    user, task, status_id, before=before, after=after, expected_etag=data.get("etag") or None
+                )
         except Task.DoesNotExist as e:
             raise Http404() from e
         except task_service.TaskConflict as e:
@@ -437,8 +431,11 @@ class TaskDrawerView(ContentTypePermissionRequiredMixin, View):
 def render_drawer(request, task, bound=None, message=None, level="danger"):
     """The drawer's HTML; ``bound`` is a submitted TaskFieldForm whose input and errors are shown again."""
     user = request.user
-    task = Task.objects.select_related("board", "status", "milestone", "team", "maintenance_window", "created_by").get(
-        pk=task.pk
+    task = get_object_or_404(
+        Task.objects.restrict(user, "view").select_related(
+            "board", "status", "milestone", "team", "maintenance_window", "created_by"
+        ),
+        pk=task.pk,
     )
     can_change = Task.objects.restrict(user, "change").filter(pk=task.pk).exists()
     current = task_service.etag(task)
@@ -465,7 +462,7 @@ def render_drawer(request, task, bound=None, message=None, level="danger"):
             continue
         groups.setdefault(link.object_type, []).append(link)
     full_page = task.get_absolute_url()
-    return_to = request.GET.get("return_url") or request.POST.get("return_url") or kanban_url(task.board)
+    return_to = safe_return_url(request, kanban_url(task.board))
     return_to = f"{return_to}{'&' if '?' in return_to else '?'}task={task.pk}"
     can_link = can_change and user.has_perm("netbox_planning.add_taskobject")
     can_reference = can_change and user.has_perm("netbox_planning.add_taskreference")
@@ -473,6 +470,9 @@ def render_drawer(request, task, bound=None, message=None, level="danger"):
         "netbox_planning/inc/task_drawer.html",
         {
             "task": task,
+            # The drawer names the board and the status only when the viewer may view them.
+            "board_visible": Board.objects.restrict(user, "view").filter(pk=task.board_id).exists(),
+            "status_visible": TaskStatus.objects.restrict(user, "view").filter(pk=task.status_id).exists(),
             "card": card,
             "rows": rows,
             "can_change": can_change,
@@ -530,6 +530,12 @@ class TaskFieldView(ContentTypePermissionRequiredMixin, View):
         return "netbox_planning.change_task"
 
     @staticmethod
+    def gone():
+        return JsonResponse(
+            {"message": gettext("This task no longer exists or is no longer visible to you.")}, status=404
+        )
+
+    @staticmethod
     def invalid(request, task, form):
         return JsonResponse(
             {
@@ -552,32 +558,30 @@ class TaskFieldView(ContentTypePermissionRequiredMixin, View):
             )
         expected = request.POST.get("etag") or ""
         try:
-            if group == "status":
-                # Through services.tasks.move (bottom of the new column), which locks the column before the task
-                # and checks the ETag itself: the same lock order as every other move.
-                form = forms.TaskFieldForm(request.POST, instance=task, group=group, user=user)
-                if not form.is_valid():
-                    return self.invalid(request, task, form)
-                locked = task_service.move(user, task, form.cleaned_data["status"], expected_etag=expected or None)
-            else:
-                with transaction.atomic(using=router.db_for_write(Task)):
-                    locked = Task.objects.select_for_update(of=("self",)).get(pk=task.pk)
-                    if expected and expected != task_service.etag(locked):
-                        raise task_service.TaskConflict(
-                            gettext(task_service.MOVED_MEANWHILE), task_service.etag(locked), stale=True
-                        )
-                    form = forms.TaskFieldForm(request.POST, instance=locked, group=group, user=user)
+            with guarded_write(self, Task):
+                if group == "status":
+                    # Through services.tasks.move (bottom of the new column), which locks the columns before the
+                    # task and checks the ETag itself: the same lock order as every other move.
+                    form = forms.TaskFieldForm(request.POST, instance=task, group=group, user=user)
                     if not form.is_valid():
-                        return self.invalid(request, locked, form)
-                    locked.snapshot()
-                    locked = form.save()
-                    if not Task.objects.restrict(user, "change").filter(pk=locked.pk).exists():
-                        raise PermissionDenied(gettext("You don't have permission to make this change."))
+                        return self.invalid(request, task, form)
+                    locked = task_service.move(user, task, form.cleaned_data["status"], expected_etag=expected or None)
+                else:
+                    locked, form = task_service.update_fields(
+                        user,
+                        task,
+                        lambda instance: forms.TaskFieldForm(request.POST, instance=instance, group=group, user=user),
+                        expected_etag=expected or None,
+                    )
+                    if not form.is_valid():
+                        return self.invalid(request, task, form)
         except Task.DoesNotExist:
-            return JsonResponse(
-                {"message": gettext("This task no longer exists or is no longer visible to you.")}, status=404
-            )
+            return self.gone()
         except task_service.TaskConflict as e:
+            try:
+                drawer, card = render_drawer(request, task), render_card(request, task)
+            except Http404:
+                return self.gone()
             return JsonResponse(
                 {
                     "message": gettext(
@@ -585,23 +589,27 @@ class TaskFieldView(ContentTypePermissionRequiredMixin, View):
                         "nothing was saved."
                     ),
                     "etag": e.etag,
-                    "drawer": render_drawer(request, task),
-                    "card": render_card(request, task),
-                    "status_id": Task.objects.get(pk=task.pk).status_id,
+                    "drawer": drawer,
+                    "card": card,
+                    "status_id": Task.objects.filter(pk=task.pk).values_list("status_id", flat=True).first(),
                 },
                 status=409,
             )
         except (ValidationError, PermissionDenied) as e:
             errors = error_messages(e)
+            try:
+                drawer = render_drawer(request, task)
+            except Http404:
+                return self.gone()
             return JsonResponse(
-                {
-                    "errors": errors,
-                    "message": " ".join(m for v in errors.values() for m in v),
-                    "drawer": render_drawer(request, task),
-                },
+                {"errors": errors, "message": " ".join(m for v in errors.values() for m in v), "drawer": drawer},
                 status=403 if isinstance(e, PermissionDenied) else 400,
             )
         locked.refresh_from_db()
+        try:
+            drawer, card = render_drawer(request, locked), render_card(request, locked)
+        except Http404:  # saved, but now outside what the viewer may see
+            return JsonResponse({"message": gettext("Saved."), "id": locked.pk, "gone": True})
         return JsonResponse(
             {
                 "message": gettext("Saved."),
@@ -609,7 +617,7 @@ class TaskFieldView(ContentTypePermissionRequiredMixin, View):
                 "title": locked.title,
                 "status_id": locked.status_id,
                 "etag": task_service.etag(locked),
-                "drawer": render_drawer(request, locked),
-                "card": render_card(request, locked),
+                "drawer": drawer,
+                "card": card,
             }
         )

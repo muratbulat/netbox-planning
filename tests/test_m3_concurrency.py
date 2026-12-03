@@ -5,7 +5,9 @@ page and the card fragment use a constant number of queries whatever the number 
 than one page per column.
 """
 
+import contextlib
 import threading
+from unittest import mock
 
 from core.models import ObjectType
 from dcim.models import Site
@@ -87,7 +89,9 @@ class ConcurrentMoveTest(TransactionTestCase):
     def test_same_etag_only_one_writer_wins(self):
         task = Task.objects.create(board=self.board, status=self.todo, title="Contested")
         tag = task_service.etag(task)
-        targets = [self.doing if n % 2 else self.todo for n in range(self.THREADS)]
+        # Every writer needs a real change (a new column): a writer whose drop position equals the task's current
+        # one is a no-op that legitimately succeeds without changing the ETag, which would make the winner ambiguous.
+        targets = [self.doing] * self.THREADS
         others = [Task.objects.create(board=self.board, status=s, title=f"O{n}") for n, s in enumerate(targets)]
 
         def call_for(status, other):
@@ -103,6 +107,78 @@ class ConcurrentMoveTest(TransactionTestCase):
         self.assertEqual(len(results), 1, (results, errors))
         self.assertEqual(len(conflicts), self.THREADS - 1)
         self.assertTrue(all(c.stale for c in conflicts))
+
+    def test_opposite_moves_between_two_full_columns_do_not_deadlock(self):
+        # M2(a): A moves D -> C and B moves C -> D, neither column has a gap, so both renumber the column they move
+        # into. Locking source and target in primary-key order serialises them; before, each held rows the other
+        # needed (PostgreSQL raised "deadlock detected").
+        c, d = self.todo, self.doing
+        for status in (c, d):
+            for n in range(3):
+                Task.objects.create(board=self.board, status=status, title=f"{status.name}{n}", weight=10 + n)
+        a = Task.objects.create(board=self.board, status=d, title="A", weight=20)
+        b = Task.objects.create(board=self.board, status=c, title="B", weight=20)
+        anchor_c = Task.objects.get(status=c, title=f"{c.name}0")
+        anchor_d = Task.objects.get(status=d, title=f"{d.name}0")
+        original = task_service._renumber
+        barrier = threading.Barrier(2)
+
+        def slow_renumber(*args, **kwargs):
+            with contextlib.suppress(threading.BrokenBarrierError):
+                barrier.wait(timeout=2)  # both inside their renumbering at once, if the locks allow it
+            return original(*args, **kwargs)
+
+        calls = [
+            lambda user: task_service.move(user, Task.objects.get(pk=a.pk), c, after=anchor_c.pk),
+            lambda user: task_service.move(user, Task.objects.get(pk=b.pk), d, after=anchor_d.pk),
+        ]
+        with mock.patch.object(task_service, "_renumber", slow_renumber):
+            results, errors = self.race(calls)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(results), 2)
+        for status in (c, d):
+            weights = list(Task.objects.filter(status=status).values_list("weight", flat=True))
+            self.assertEqual(len(weights), len(set(weights)))
+
+    def test_move_does_not_block_a_save_that_only_points_at_the_column(self):
+        # M2(b): the column lock is FOR NO KEY UPDATE, so inserting or saving a task of that column (a foreign-key
+        # share lock) does not wait for a move that is holding it.
+        a = Task.objects.create(board=self.board, status=self.doing, title="A", weight=10)
+        Task.objects.create(board=self.board, status=self.todo, title="X", weight=1)
+        Task.objects.create(board=self.board, status=self.todo, title="Y", weight=2)  # no gap before X: renumbers
+        original = task_service._renumber
+        inside, release = threading.Event(), threading.Event()
+        outcome = []
+
+        def holding_renumber(*args, **kwargs):
+            inside.set()
+            release.wait(timeout=15)
+            return original(*args, **kwargs)
+
+        def writer():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '3s'")
+                Task.objects.create(board=self.board, status=self.todo, title="Late", weight=99999)
+                outcome.append("saved")
+            except Exception as exc:  # noqa: BLE001 - asserted below
+                outcome.append(exc)
+            finally:
+                connection.close()
+
+        def mover(user):
+            return task_service.move(user, Task.objects.get(pk=a.pk), self.todo, before=Task.objects.get(title="X").pk)
+
+        with mock.patch.object(task_service, "_renumber", holding_renumber):
+            thread = threading.Thread(target=self.race, args=([mover],))
+            thread.start()
+            self.assertTrue(inside.wait(timeout=15))
+            other = threading.Thread(target=writer)
+            other.start()
+            other.join(timeout=10)
+            release.set()
+            thread.join(timeout=30)
+        self.assertEqual(outcome, ["saved"])
 
     def test_rollback_leaves_no_partial_move(self):
         # Constrained change permission: the move fails its post-save check and must leave nothing behind.
@@ -226,3 +302,41 @@ class LargeBoardTest(TestCase):
         self.fill(2000)  # 510 in the column
         n = self.move_queries(status)
         self.assertEqual(n, small)  # one UPDATE renumbers the column, not one per task
+
+    def test_every_filter_keeps_a_flat_bounded_query_shape(self):
+        """
+        Regression: a tag filter plus a constrained permission used to nest ``pk IN (SELECT ... pk IN (SELECT ...))``
+        subqueries three deep; on a few ten thousand tasks PostgreSQL ran the count for minutes. The filters are now
+        EXISTS tests on the one restricted query, whatever the combination.
+        """
+        from netbox_planning.services import board as board_service
+
+        self.fill(3000)
+        user = User.objects.create_user(username="limited-viewer")
+        for model, constraints in ((Board, None), (TaskStatus, None), (Task, {"board__slug": "big"})):
+            perm = ObjectPermission.objects.create(
+                name=f"limited {model.__name__}", actions=["view"], constraints=constraints
+            )
+            perm.object_types.add(ObjectType.objects.get_for_model(model))
+            perm.users.add(user)
+        user.__dict__.pop("_object_perm_cache", None)
+        combos = {
+            "none": board_service.BoardFilters(),
+            "tag": board_service.BoardFilters(tags=[self.tag]),
+            "mine": board_service.BoardFilters(mine=True),
+            "unassigned": board_service.BoardFilters(unassigned=True),
+            "assignee": board_service.BoardFilters(assignees=[self.user]),
+            "text+open": board_service.BoardFilters(q="Bulk", state="open"),
+            "all": board_service.BoardFilters(
+                q="Bulk", state="closed", tags=[self.tag], mine=True, milestones=[self.milestone]
+            ),
+        }
+        for name, filters in combos.items():
+            with self.subTest(filters=name), CaptureQueriesContext(connection) as ctx:
+                columns, shown, total = board_service.board_columns(user, self.board, filters)
+                self.assertEqual(total, 3000)
+                self.assertEqual(sum(c.count for c in columns), shown)
+                self.assertTrue(all(len(c.cards) <= 100 for c in columns))
+                for query in ctx.captured_queries:
+                    # The permission constraint and the visible statuses: two IN (SELECT ...), never nested.
+                    self.assertLessEqual(query["sql"].count("IN (SELECT"), 2, query["sql"][:400])
