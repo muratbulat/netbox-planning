@@ -33,19 +33,15 @@ class UpcomingMaintenancePanel(PluginTemplateExtension):
             return ""
 
         object_type = ContentType.objects.get_for_model(obj)
-        impacts = {
-            impact.window_id: impact
-            for impact in MaintenanceImpact.objects.restrict(user, "view").filter(
-                object_type=object_type, object_id=obj.pk
-            )
-        }
-        if not impacts:
-            return ""
+        # Filtered in the database: an object's ended windows (its whole history) are never loaded.
+        visible_impacts = MaintenanceImpact.objects.restrict(user, "view").filter(
+            object_type=object_type, object_id=obj.pk
+        )
         windows = (
             MaintenanceWindow.objects.restrict(user, "view")
             .open()
             .with_effective_end()
-            .filter(pk__in=list(impacts), _effective_end__gt=timezone.now())
+            .filter(pk__in=visible_impacts.values("window_id"), _effective_end__gt=timezone.now())
             .select_related("provider")
             .order_by("starts_at", "pk")
         )
@@ -53,6 +49,7 @@ class UpcomingMaintenancePanel(PluginTemplateExtension):
         if not total:
             return ""
         shown = list(windows[:PANEL_LIMIT])
+        impacts = {impact.window_id: impact for impact in visible_impacts.filter(window_id__in=[w.pk for w in shown])}
         warnings = conflicts.window_conflicts(user, shown)
         now = timezone.now()
         rows = [
