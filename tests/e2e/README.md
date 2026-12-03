@@ -1,6 +1,6 @@
 # Browser tests (Playwright)
 
-Four suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
+Five suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
 
 | Suite | Covers |
 |---|---|
@@ -8,6 +8,7 @@ Four suites exercise the plugin in a real Chromium against an **isolated** NetBo
 | `e2e_calendar.py` | Calendar views, filters, add-with-date, drag/resize with confirm/cancel, 412 conflict, server validation, permission loss, read-only events, maintenance and outages with warnings, 07:00 scroll, time zone/DST, en/tr × light/dark |
 | `e2e_maintenance.py` | Affected objects on window create (HTMX type switch, validation round trip), the *Upcoming maintenance* panel on a device page (en/tr × light/dark, hidden without permission), provider-notice ingestion over the API (201/200/400/403) |
 | `e2e_m2.py` | The *Tasks* tab on a device and a site (badge, Open/All, empty state, en/tr × light/dark), *Add task* with the device pre-linked, linking several objects at once, a constrained user who never sees the hidden board's task (tab, badge, GraphQL by list and ID), GraphQL through the browser session, link cleanup when a linked site is deleted |
+| `e2e_m3.py` | The kanban board and task drawer: columns, colours and counts; hidden tasks, objects, users and other boards never shown to restricted users (viewer, constrained editor, tenant); mouse drag and keyboard moves that persist or are refused (constrained user, stale ETag, revoked permission); quick-add; "Show more" on a 250-task column; URL filters; the drawer (focus, Escape, autosave, validation, unsaved changes, conflict); the calendar round trip; markup in titles; en/tr × light/dark screenshots |
 
 The unit and integration tests (`tests/test_*.py`, run by `just test`) remain the main gate; these suites check
 what only a browser shows.
@@ -44,9 +45,9 @@ what only a browser shows.
 - **Own Redis databases, cookies and secret key** (derived from, never equal to, the base one), so sessions of the
   two instances are not interchangeable. Only this plugin is enabled.
 - **Synthetic data only.** `seed.py` creates the fixtures (sites, devices, a provider, boards, tasks, windows and two
-  users, `e2e-admin` and `e2e-limited`, both with unusable passwords) and first removes what earlier runs created,
+  users, `e2e-admin` and `e2e-limited`, plus the M3 kanban boards and the users `e2e-viewer`, `e2e-constrained`, `e2e-tenant` and `e2e-revoked`, all with unusable passwords) and first removes what earlier runs created,
   so every run starts from the same state.
-- **No credentials.** The suites never log in with a password: `seed.py` creates server-side sessions for the two
+- **No credentials.** The suites never log in with a password: `seed.py` creates server-side sessions for the synthetic
   synthetic users and writes them to `$NBP_E2E_STATE/sessions.json` (mode 0600, outside the repository). Each
   browser context is fresh and discarded; no browser profile is kept.
 - **Outputs.** Screenshots, logs and `results.json` go to `tests/e2e/output/` (ignored by git). They contain only
@@ -73,6 +74,7 @@ python tests/e2e/e2e_m1.py            # each suite seeds, runs and exits non-zer
 python tests/e2e/e2e_calendar.py
 python tests/e2e/e2e_maintenance.py   # add --headed to watch
 python tests/e2e/e2e_m2.py
+python tests/e2e/e2e_m3.py            # kanban board and drawer (a 250-task board; screenshots in output/m3, account names masked)
 
 tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
