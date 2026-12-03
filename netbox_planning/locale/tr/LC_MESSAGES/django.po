@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 18:31+0000\n"
+"POT-Creation-Date: 2026-12-03 23:10+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -39,6 +39,9 @@ msgstr ""
 "Etkiler oluşturma sırasında verilir; değiştirmek için maintenance-impacts/ "
 "kullanın."
 
+msgid "Conflict."
+msgstr "Çakışma."
+
 msgid "Expected a single object."
 msgstr "Tek bir nesne bekleniyor."
 
@@ -53,6 +56,9 @@ msgstr "Bu kaynak ve harici kimliğe ait görevi değiştiremezsiniz."
 
 msgid "A task with this source and external ID already exists."
 msgstr "Bu kaynak ve harici kimliğe sahip bir görev zaten var."
+
+msgid "Select a valid board."
+msgstr "Geçerli bir pano seçin."
 
 msgid ""
 "Ingesting notices needs permission to add and change maintenance windows."
@@ -428,6 +434,27 @@ msgstr "Etki"
 msgid "Level"
 msgstr "Düzey"
 
+msgid "All tasks"
+msgstr "Tüm görevler"
+
+msgid "Search"
+msgstr "Ara"
+
+msgid "State"
+msgstr "Durum"
+
+msgid "Assigned to me"
+msgstr "Bana atananlar"
+
+msgid "Tags"
+msgstr "Etiketler"
+
+msgid "Task title"
+msgstr "Görev başlığı"
+
+msgid "Column name"
+msgstr "Sütun adı"
+
 msgid "An active user is required."
 msgstr "Etkin bir kullanıcı gereklidir."
 
@@ -454,6 +481,112 @@ msgstr "Bu alan zorunludur."
 #, python-brace-format
 msgid "Ensure this value has at most {count} characters."
 msgstr "Bu değerin en fazla {count} karakter olduğundan emin olun."
+
+msgid "You don't have permission to do this."
+msgstr "Bunu yapma izniniz yok."
+
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+msgid "The task could not be loaded."
+msgstr "Görev yüklenemedi."
+
+msgid "Saved."
+msgstr "Kaydedildi."
+
+#, python-brace-format
+msgid "Not saved: {errors}"
+msgstr "Kaydedilmedi: {errors}"
+
+msgid ""
+"This task was changed by someone else in the meantime. The latest version is "
+"shown; nothing was saved."
+msgstr "Bu görev bu arada başka biri tarafından değiştirildi. En son sürüm gösteriliyor; hiçbir şey kaydedilmedi."
+
+msgid "You don't have permission to change this task. Nothing was saved."
+msgstr "Bu görevi değiştirme izniniz yok. Hiçbir şey kaydedilmedi."
+
+msgid "This task no longer exists or is no longer visible to you."
+msgstr "Bu görev artık mevcut değil veya sizin için görünür değil."
+
+msgid "The server could not be reached. Nothing was saved."
+msgstr "Sunucuya ulaşılamadı. Hiçbir şey kaydedilmedi."
+
+msgid ""
+"Your session has ended or the server answered unexpectedly. Reload the page."
+msgstr "Oturumunuz sona erdi veya sunucu beklenmedik bir yanıt verdi. Sayfayı yenileyin."
+
+msgid "Discard unsaved changes?"
+msgstr "Kaydedilmemiş değişiklikler silinsin mi?"
+
+msgid "You have changes that are not saved yet."
+msgstr "Henüz kaydedilmemiş değişiklikleriniz var."
+
+msgid "Discard changes"
+msgstr "Değişiklikleri sil"
+
+msgid "Keep editing"
+msgstr "Düzenlemeye devam et"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "Kanban"
+msgstr "Kanban"
+
+msgid "Moved “{title}” to {status}."
+msgstr "“{title}” {status} sütununa taşındı."
+
+msgid "Moved “{title}” within {status}."
+msgstr "“{title}” {status} sütununda yeniden sıralandı."
+
+msgid "Added “{title}” to {status}."
+msgstr "“{title}” {status} sütununa eklendi."
+
+#, python-brace-format
+msgid "Added “{title}” at the end of {status}; show more cards to see it."
+msgstr "“{title}” {status} sütununun sonuna eklendi; görmek için daha fazla kart gösterin."
+
+msgid ""
+"“{title}” or its column was changed by someone else in the meantime. The "
+"column has been reloaded; try again."
+msgstr "“{title}” veya sütunu bu arada başka biri tarafından değiştirildi. Sütun yeniden yüklendi; tekrar deneyin."
+
+msgid "You don't have permission to move “{title}”. It is back where it was."
+msgstr "“{title}” öğesini taşıma izniniz yok. Eski yerine döndü."
+
+#, python-brace-format
+msgid "“{title}” no longer exists or is no longer visible to you."
+msgstr "“{title}” artık mevcut değil veya sizin için görünür değil."
+
+msgid "“{title}” could not be moved: {errors}"
+msgstr "“{title}” taşınamadı: {errors}"
+
+msgid "The server could not be reached. “{title}” is back where it was."
+msgstr "Sunucuya ulaşılamadı. “{title}” eski yerine döndü."
+
+#, python-brace-format
+msgid "The task was not added: {errors}"
+msgstr "Görev eklenmedi: {errors}"
+
+msgid "Drop here"
+msgstr "Buraya bırakın"
+
+msgid "More cards could not be loaded."
+msgstr "Daha fazla kart yüklenemedi."
+
+msgid "Added “{title}”."
+msgstr "“{title}” eklendi."
+
+msgid "Enter a column name."
+msgstr "Bir sütun adı girin."
+
+#, python-brace-format
+msgid "Added the column “{name}”."
+msgstr "“{name}” sütunu eklendi."
+
+msgid "Invalid move."
+msgstr "Geçersiz taşıma."
 
 msgid "name"
 msgstr "ad"
@@ -758,6 +891,9 @@ msgstr ""
 "Planlama takviminde “bugün” ve “şimdi”nin ne olduğunu belirler. Görev "
 "saatleri girildiği gibi gösterilir."
 
+msgid "You don't have permission to add this column."
+msgstr "Bu sütunu ekleme izniniz yok."
+
 msgid "Expected YYYY-MM-DD."
 msgstr "YYYY-AA-GG biçimi bekleniyor."
 
@@ -815,6 +951,30 @@ msgstr "Etkileri silmek için izniniz olmalıdır."
 msgid "An object is listed more than once."
 msgstr "Bir nesne birden fazla kez listelenmiş."
 
+msgid "You don't have permission to make this change."
+msgstr "Bu değişikliği yapma izniniz yok."
+
+msgid "You don't have permission to move this task."
+msgstr "Bu görevi taşıma izniniz yok."
+
+msgid "You don't have permission to add tasks to this board."
+msgstr "Bu panoya görev ekleme izniniz yok."
+
+msgid ""
+"The task was changed by someone else in the meantime. Reload and try again."
+msgstr "Görev bu arada başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin."
+
+msgid ""
+"The board changed in the meantime: the task next to the drop position is no "
+"longer there."
+msgstr "Pano bu arada değişti: bırakma konumundaki komşu görev artık orada değil."
+
+msgid "Select a valid status."
+msgstr "Geçerli bir durum seçin."
+
+msgid "Enter a title."
+msgstr "Bir başlık girin."
+
 msgid "A linked object was deleted, so its link was removed."
 msgstr "Bağlı bir nesne silindiği için bağlantısı kaldırıldı."
 
@@ -858,14 +1018,73 @@ msgstr "Bitiş"
 msgid "ETR"
 msgstr "ETR"
 
-msgid "Add task"
-msgstr "Görev ekle"
+msgid "Board filters"
+msgstr "Pano filtreleri"
+
+#, python-format
+msgid "%(shown)s of %(total)s tasks"
+msgstr "%(total)s görevden %(shown)s tanesi"
+
+msgid "%(counter)s task"
+msgid_plural "%(counter)s tasks"
+msgstr[0] "%(counter)s görev"
+msgstr[1] "%(counter)s görev"
 
 msgid "Reset"
 msgstr "Sıfırla"
 
 msgid "Apply"
 msgstr "Uygula"
+
+msgid "Add task"
+msgstr "Görev ekle"
+
+msgid "Some filter values are not available to you and were ignored."
+msgstr "Bazı filtre değerleri sizin için kullanılamıyor ve yok sayıldı."
+
+msgid ""
+"Filters are on: a card you move is placed next to the visible cards around "
+"it; tasks hidden by the filters keep their order."
+msgstr "Filtreler açık: taşıdığınız kart, çevresindeki görünür kartların yanına yerleştirilir; filtrelerle gizlenen görevler sıralarını korur."
+
+msgid "This board has no columns you can see."
+msgstr "Bu panoda görebileceğiniz sütun yok."
+
+msgid "Add one below."
+msgstr "Aşağıdan bir tane ekleyin."
+
+msgid "Board columns"
+msgstr "Pano sütunları"
+
+msgid "Completed or cancelled"
+msgstr "Tamamlandı veya iptal edildi"
+
+#, python-format
+msgid "Add a task to %(name)s"
+msgstr "%(name)s sütununa görev ekle"
+
+msgid "Tasks in %(name)s"
+msgstr "%(name)s sütunundaki görevler"
+
+msgid "Nothing here yet."
+msgstr "Burada henüz bir şey yok."
+
+#, python-format
+msgid "Show more (%(shown)s of %(n)s shown)"
+msgstr "Daha fazla göster (%(n)s içinden %(shown)s gösteriliyor)"
+
+#, python-format
+msgid "New task in %(name)s"
+msgstr "%(name)s sütununda yeni görev"
+
+msgid "Task title — Enter to add"
+msgstr "Görev başlığı — eklemek için Enter"
+
+msgid "Add column"
+msgstr "Sütun ekle"
+
+msgid "Manage columns"
+msgstr "Sütunları yönet"
 
 msgid ""
 "Assignee, team and status filters apply to tasks only: milestones, "
@@ -889,6 +1108,88 @@ msgstr "Tarihli görevleri liste olarak göster"
 
 msgid "Schedule warnings"
 msgstr "Zamanlama uyarıları"
+
+msgid "More tags"
+msgstr "Diğer etiketler"
+
+msgid "Assigned to %(name)s"
+msgstr "%(name)s kişisine atandı"
+
+msgid "More assignees"
+msgstr "Diğer atanan kişiler"
+
+msgid "Assigned to you"
+msgstr "Size atandı"
+
+msgid "More linked objects"
+msgstr "Diğer bağlı nesneler"
+
+msgid "+%(n)s more"
+msgstr "+%(n)s tane daha"
+
+msgid "Has a description"
+msgstr "Açıklaması var"
+
+msgid "Move “%(title)s”"
+msgstr "“%(title)s” öğesini taşı"
+
+msgid "Move to"
+msgstr "Taşı:"
+
+msgid "Move up"
+msgstr "Yukarı taşı"
+
+msgid "Move down"
+msgstr "Aşağı taşı"
+
+msgid "Open full page"
+msgstr "Tam sayfayı aç"
+
+msgid "Enter saves, Escape reverts."
+msgstr "Enter kaydeder, Escape geri alır."
+
+msgid "Properties"
+msgstr "Özellikler"
+
+msgid "Save assignees"
+msgstr "Atanan kişileri kaydet"
+
+msgid "Start"
+msgstr "Başlangıç"
+
+msgid "Time (optional)"
+msgstr "Saat (isteğe bağlı)"
+
+msgid "Save tags"
+msgstr "Etiketleri kaydet"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "No description."
+msgstr "Açıklama yok."
+
+msgid "Save description"
+msgstr "Açıklamayı kaydet"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Link objects"
+msgstr "Nesne bağla"
+
+#, python-format
+msgid "Remove the link to %(name)s"
+msgstr "%(name)s bağlantısını kaldır"
+
+msgid "No linked objects."
+msgstr "Bağlı nesne yok."
+
+msgid "Add reference"
+msgstr "Referans ekle"
+
+msgid "No references."
+msgstr "Referans yok."
 
 msgid "Upcoming maintenance"
 msgstr "Yaklaşan bakım"
@@ -919,6 +1220,41 @@ msgstr ""
 "Planlı değişiklik denetimleri (bakım pencereleri ve değişiklik dondurmaları) "
 "planlı değişikliklerle birlikte kullanılabilir olacak."
 
+msgid "Done {date}"
+msgstr "{date} tarihinde tamamlandı"
+
+msgid "Done"
+msgstr "Tamamlandı"
+
+msgid "Starts {date}"
+msgstr "{date} tarihinde başlar"
+
+#, python-brace-format
+msgid "{n} day overdue · {date}"
+msgid_plural "{n} days overdue · {date}"
+msgstr[0] "{n} gün gecikmiş · {date}"
+msgstr[1] "{n} gün gecikmiş · {date}"
+
+msgid "Overdue · {date}"
+msgstr "Gecikmiş · {date}"
+
+#, python-brace-format
+msgid "Due today · {date}"
+msgstr "Bugün bitiyor · {date}"
+
+#, python-brace-format
+msgid "Due tomorrow · {date}"
+msgstr "Yarın bitiyor · {date}"
+
+#, python-brace-format
+msgid "Due in {n} day · {date}"
+msgid_plural "Due in {n} days · {date}"
+msgstr[0] "{n} gün sonra bitiyor · {date}"
+msgstr[1] "{n} gün sonra bitiyor · {date}"
+
+msgid "Due {date}"
+msgstr "Bitiş {date}"
+
 msgid "Start time"
 msgstr "Başlangıç saati"
 
@@ -931,6 +1267,9 @@ msgstr "Sağlayıcı referansı"
 msgid "External ID"
 msgstr "Harici kimlik"
 
+msgid "Open on board"
+msgstr "Panoda aç"
+
 msgid "Add status"
 msgstr "Durum ekle"
 
@@ -942,9 +1281,6 @@ msgstr "Entegrasyon"
 
 msgid "Link object"
 msgstr "Nesne bağla"
-
-msgid "Add reference"
-msgstr "Referans ekle"
 
 msgid "Add impact"
 msgstr "Etki ekle"
@@ -962,9 +1298,6 @@ msgstr "“{title}” {when} tarihine taşınsın mı?"
 msgid "Reschedule"
 msgstr "Yeniden planla"
 
-msgid "Cancel"
-msgstr "İptal"
-
 #, python-brace-format
 msgid "Rescheduled “{title}” to {when}."
 msgstr "“{title}” {when} tarihine yeniden planlandı."
@@ -976,17 +1309,11 @@ msgstr "Yeniden planlama iptal edildi; hiçbir şey değiştirilmedi."
 msgid ""
 "“{title}” was changed by someone else in the meantime. The calendar has been "
 "refreshed; check the new dates and try again."
-msgstr ""
-"“{title}” bu arada başka biri tarafından değiştirildi. Takvim yenilendi; "
-"yeni tarihleri kontrol edip tekrar deneyin."
+msgstr "“{title}” bu arada başka biri tarafından değiştirildi. Takvim yenilendi; yeni tarihleri kontrol edip tekrar deneyin."
 
 #, python-brace-format
 msgid "You don't have permission to change “{title}”. Nothing was changed."
 msgstr "“{title}” öğesini değiştirme izniniz yok. Hiçbir şey değiştirilmedi."
-
-#, python-brace-format
-msgid "“{title}” no longer exists or is no longer visible to you."
-msgstr "“{title}” artık mevcut değil veya sizin için görünür değil."
 
 #, python-brace-format
 msgid "“{title}” could not be rescheduled: {errors}"
@@ -1016,9 +1343,7 @@ msgstr "{date} teslimli görev ekle"
 msgid ""
 "Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · "
 "Warnings: {warnings}"
-msgstr ""
-"Görevler: {tasks} · Kilometre taşları: {milestones} · Bakım: {maintenance} · "
-"Uyarılar: {warnings}"
+msgstr "Görevler: {tasks} · Kilometre taşları: {milestones} · Bakım: {maintenance} · Uyarılar: {warnings}"
 
 msgid "No tasks are linked to this object."
 msgstr "Bu nesneye bağlı görev yok."

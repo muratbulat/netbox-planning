@@ -55,6 +55,10 @@ def read_po(path):
             current[field] += ast.literal_eval(line)
         else:
             field, _, value = line.partition(" ")
+            if field == "msgstr[0]":  # plural entries: the first form stands for the entry
+                field = "msgstr"
+            elif field.startswith("msgstr["):
+                field = "msgstr_" + field[7:-1]
             current[field] = ast.literal_eval(value)
     flush()
     return entries, fuzzy
@@ -153,7 +157,7 @@ class CatalogTest(TestCase):
                     if not msgstr:
                         continue
                     key = f"{context}\x04{msgid}" if context else msgid
-                    self.assertEqual(compiled.get(key), msgstr, f"stale .mo, run `just compilemessages`: {msgid}")
+                    self.assertEqual(compiled.get(key, compiled.get((key, 0))), msgstr, f"stale .mo, run `just compilemessages`: {msgid}")
 
     def test_placeholders_survive_translation(self):
         entries, _ = read_po(LOCALE / "tr" / "LC_MESSAGES" / "django.po")

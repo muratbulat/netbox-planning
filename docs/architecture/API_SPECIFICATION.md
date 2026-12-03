@@ -165,7 +165,9 @@ above, `before` = the card below); without either it goes to the bottom of
 the column. The response carries the task's `ETag`; send it back as
 `If-Match` to be refused (412) when the task changed meanwhile. Moving to a
 status of another board is refused: there are no cross-board moves.
-Session-authenticated calls (the board's own requests) need the CSRF token;
+When the result is not visible to the caller (permission constraints after
+the write), `move` answers 204 and `quick-add` answers 201, both without a
+body. Session-authenticated calls (the board's own requests) need the CSRF token;
 token-authenticated calls do not. Ordering rules: [DATA_MODEL §4.4](DATA_MODEL.md).
 
 ## 4. Planned changes
