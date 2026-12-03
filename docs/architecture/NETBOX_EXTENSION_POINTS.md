@@ -802,3 +802,25 @@ Gotcha: ObjectType pk == ContentType pk, so an FK to `contenttypes.ContentType` 
   django-timezone-field 7.2.2, drf-spectacular 0.30.0.
 - Suggested plugin bounds: `min_version='4.7.0'` (graphql extensions, breadcrumbs, pluggable event rule actions, `NestedLtreeGroupModel`
   are 4.7 features), `max_version='4.7.99'`.
+
+---
+
+### A24. M3 additions (Kanban board, task drawer, native navigation)
+**Status: VERIFIED at v4.7.6** (`git show v4.7.6:<path>`)
+
+| API used by M3 | Where (v4.7.6) | Notes |
+|---|---|---|
+| `register_model_view(model, name, path=, detail=, kwargs=)` | `utilities/views.py:356` | The Kanban tab is `register_model_view(Board, "kanban", path="kanban")` -> URL name `plugins:netbox_planning:board_kanban`. |
+| `ViewTab(label, visible, badge, weight, permission, hide_if_empty)` | `utilities/views.py:246` | `permission=` and `weight=` are real parameters; `permission` only hides the tab, the view enforces access itself. |
+| `ContentTypePermissionRequiredMixin` | `utilities/views.py:70` | Model-level check only (no object constraints); a user without the permission gets 403 (not 404). Object-level visibility is applied by `.restrict()`. |
+| `RestrictedQuerySet.restrict(user, action)` | `utilities/querysets.py:114` | Used for every visibility decision, including link targets. |
+| ETag helpers | `netbox/api/viewsets/__init__.py:42-75` (`ETagMixin`) | Weak ETags `W/"<last_updated iso>"`, `If-Match` parsed as a comma-separated list, `*` ignored. The plugin computes its own task ETag (`services/tasks.etag`) and compares it with the same list semantics; the viewset for `move` does not inherit `ETagMixin`. |
+| `PreconditionFailed(detail, code, etag)` | `utilities/exceptions.py:44` | HTTP 412; `etag` is copied into the response `ETag` header only by `ETagMixin.handle_exception` (58-75), so the plugin's viewset sets the header itself when it raises it. |
+| `ObjectAction`, `CloneObject/EditObject/DeleteObject` | `netbox/object_actions.py:25` | Native detail-page buttons: `ObjectView.actions` (`views/generic/object_views.py:40`), permission-filtered by `ActionsMixin.get_permitted_actions` (`views/generic/mixins.py:12`) and rendered by `{% action_buttons actions object %}` (`templates/generic/object.html:91`, `utilities/templatetags/buttons.py:32`; `render(context, obj, **kwargs)` returns HTML). M3 adds two link actions (`views.KanbanAction`, `views.OpenOnBoardAction`) with their own `render()` so they can apply checks beyond a model permission (view_task, or visibility of the task's board). In a class body that also uses the `netbox.ui.actions` module, assign `actions = (...)` last or the name is shadowed. |
+| `fgcolor` filter | `utilities/templatetags/builtins/filters.py:76` | `{{ color\|fgcolor }}` returns a hex colour (no `#`) readable on the given background; builtin, no `{% load %}` needed. |
+| `json_script` filter | Django built-in (`django.template.defaultfilters`) | Not a NetBox API; escapes `<`, `>`, `&` so config can embed user text safely. |
+| `{% tag %}` tag | `utilities/templatetags/builtins/tags.py:35` | `inclusion_tag('builtins/tag.html')`, `{% tag obj viewname %}`; builtin. Renders the tag's name and colour: pass only tags the viewer may see. |
+
+Navigation decision: no new menu item. Boards list -> board page (*Kanban* button and tab) -> Kanban; the calendar has a *Board*
+button when exactly one visible board is selected, the task page an *Open on board* link. A menu entry would have to pick a
+board for the viewer, which cannot be done without revealing or guessing board names.
