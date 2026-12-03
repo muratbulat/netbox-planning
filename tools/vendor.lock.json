@@ -1,5 +1,5 @@
 {
-  "_comment": "Pinned third-party frontend assets (see tools/vendor_assets.py). FullCalendar 6.1.22 standard bundle and its locale bundle (M4); SortableJS arrives in M3. Digests were checked against the npm registry's sha512 integrity values before pinning.",
+  "_comment": "Pinned third-party frontend assets (see tools/vendor_assets.py). FullCalendar 6.1.22 standard bundle and its locale bundle (M4); SortableJS 1.15.7 (M3). Digests were checked against the npm registry's sha512 integrity values of the tarballs before pinning.",
   "assets": [
     {
       "package": "fullcalendar",
@@ -27,6 +27,24 @@
       "member": "package/locales-all.global.min.js",
       "dest": "fullcalendar/locales-all.global.min.js",
       "sha256": "8689b78fe8d49aef0ad93c183a46976b276677ecbe7e28d6506053ed9c4229e7"
+    },
+    {
+      "package": "sortablejs",
+      "version": "1.15.7",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz",
+      "member": "package/Sortable.min.js",
+      "dest": "sortablejs/Sortable.min.js",
+      "sha256": "bf4241bc73fef7f11c59a283a69fe8051cdd31c6d8ff5a2b9ba219e7831fcf76"
+    },
+    {
+      "package": "sortablejs",
+      "version": "1.15.7",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz",
+      "member": "package/LICENSE",
+      "dest": "sortablejs/LICENSE",
+      "sha256": "e94dfc31e800d169257569db270457c9f028440c9ccae41e7eb78b2db18f1298"
     }
   ]
 }
