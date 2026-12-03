@@ -3,7 +3,7 @@
 {# tasks/<pk>/field/<group>/ (TaskFieldView), with the task's ETag; read-only users see plain values only. #}
 <div class="nbp-drawer-inner" data-pk="{{ task.pk }}" data-etag="{{ etag }}" data-status="{{ task.status_id }}" data-can-change="{{ can_change|yesno:'true,false' }}">
   <div class="nbp-drawer-top d-flex align-items-center gap-2 px-3 py-2 border-bottom">
-    <span class="text-secondary small text-truncate"><i class="mdi mdi-view-column-outline" aria-hidden="true"></i> {{ task.board }}</span>
+    <span class="text-secondary small text-truncate">{% if board_visible %}<i class="mdi mdi-view-column-outline" aria-hidden="true"></i> {{ task.board }}{% endif %}</span>
     <a href="{{ full_page_url }}" class="btn btn-sm btn-outline-primary ms-auto" data-testid="drawer-full-page">
       <i class="mdi mdi-open-in-new" aria-hidden="true"></i> {% trans "Open full page" %}
     </a>
@@ -43,7 +43,7 @@
                 {% for error in rows.status.status.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
               </form>
             {% else %}
-              <span class="badge" style="background-color: #{{ task.status.color }}; color: #{{ task.status.color|fgcolor }}">{{ task.status }}</span>
+              {% if status_visible %}<span class="badge" style="background-color: #{{ task.status.color }}; color: {{ task.status.color|fgcolor }}">{{ task.status }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}
             {% endif %}
           </td>
         </tr>
