@@ -47,3 +47,16 @@ gates and is the only one that deploys.
 - **Reports**: every agent reports files changed, commit hash, tests run,
   dependencies and limitations; the lead measures wall-clock time instead
   of estimating it.
+- **Speed** (lessons from M3): the lead writes the shared groundwork
+  (models, the milestone's single migration, routes, thin service functions
+  that several agents call) and a contracts file before spawning, so no
+  agent waits for another; implementation agents prepare their own test and
+  browser fixtures; every agent passes its targeted tests, `ruff check` and
+  `ruff format --check` before reporting; the docs/i18n agent translates
+  incrementally as branches merge; the lead verifies the Playwright venv and
+  `NBP_E2E_CHROMIUM` before spawning and gives each browser-testing agent its
+  own e2e instance (database, port, state directory, Redis pair); browser
+  suites wait for conditions, not fixed sleeps.
+- **Exit codes**: `tools/lab_test.sh` and `tools/run_tests.py` exit 5 when the
+  labels match no tests; a browser suite with no checks fails; `e2e.sh stop`
+  fails when connections of the e2e role remain.
