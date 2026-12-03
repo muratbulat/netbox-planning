@@ -100,11 +100,11 @@ NetBox mechanisms are verified against v4.7.6 in
 |---|---|---|---|---|---|---|---|
 | Link tasks to any object | L S | `TaskLink` (type label + UUID), view permission on target, immutable, no duplicates | `TaskObject` generic FK (`ObjectType` + integer id); target `view` permission checked; unique constraint | Parity | M2 | Tested | M1 (pulled forward); `test_permissions`, `test_models`, e2e M1 |
 | Which types are linkable | L | ~30 registered types | Any **public** NetBox model (core and plugins) with an API, optionally limited by `PLUGINS_CONFIG` `linkable_models` | Adapted | M2 | Tested | `linkable_models` setting; denied-type tests |
-| Multi-select linking | L S | Picker with checkboxes; one POST per object | One form, `DynamicModelMultipleChoiceField`; bulk create | Parity | M2 | Not implemented | single-object `GenericObjectChoiceField` form only (M2) |
+| Multi-select linking | L S | Picker with checkboxes; one POST per object | One form, `DynamicModelMultipleChoiceField`; bulk create | Parity | M2 | Tested | M2: one type + several objects, all or nothing, existing links kept; also REST `link`; `test_m2_linking`, e2e M2 |
 | Device link card with faceplate | L | Rich card, front/rear image toggle | Compact device row; device-type image when present | Adapted | M6 | Not implemented | M6 |
-| Tasks tab on object pages | S | `withTasksTab` on detail shells, Open/All | `register_model_view(model, "tasks")` + `ViewTab` badge, on configured models | Parity | M2 | Not implemented | no `register_model_view(..., 'tasks')` on core models (M2) |
+| Tasks tab on object pages | S | `withTasksTab` on detail shells, Open/All | `register_model_view(model, "tasks")` + `ViewTab` badge, on configured models | Parity | M2 | Tested | M2: `planning_tasks` tab on the nine `object_tab_models`, open-task badge, Open/All, empty states, pagination; `test_m2_tabs`, e2e M2 (en/tr, light/dark) |
 | Overdue warning on object pages (dismissible) | S | Assignee-only, per due moment, re-arms on reschedule | `PluginTemplateExtension.alerts()` + `TaskOverdueDismissal` | Parity | M5 | Not implemented | M5 |
-| Add task from an object | S | Dialog pre-links the object | Task add form with `link_object_type`/`link_object_id` initial data | Parity | M2 | Not implemented | M2 |
+| Add task from an object | S | Dialog pre-links the object | Task add form with `link_object_type`/`link_object_id` initial data | Parity | M2 | Tested | M2: tab button and *Add task* button on object pages; `test_m2_linking`, `test_m2_tabs`, e2e M2 |
 
 ## 5. Calendar
 
@@ -159,14 +159,14 @@ NetBox mechanisms are verified against v4.7.6 in
 | Daily digest section | S | Monitoring digest "Planned work" | Covered by the reminder e-mail | Omitted | — | Omitted | — |
 | Event-rule integration | — | — | Model events flow through NetBox event rules / webhooks automatically | Extension | M1 | Implemented | inherited from `NetBoxModel`; no plugin test |
 | iCalendar feed | S | `calendar.ics?token=<API token>`; no DTSTAMP; task times dropped | Per-user, revocable, read-only **feed token**; RFC 5545 compliant (DTSTAMP, times kept) | Improved | M5 | Not implemented | M5 |
-| REST API | L S | `/api/planning/...` | `/api/plugins/planning/...` NetBox REST conventions, brief mode, filters | Parity | M1–M6 | Partial | M1 and M4 endpoints tested, OpenAPI schema tested; M2 `link`/`upsert`, M3 `move`, M5, M6 actions missing |
-| GraphQL | — | — | Strawberry types for all models | Extension | M2 | Not implemented | no `graphql_schema` (M2) |
+| REST API | L S | `/api/planning/...` | `/api/plugins/planning/...` NetBox REST conventions, brief mode, filters | Parity | M1–M6 | Partial | M1, M2 (`link`, `upsert`, link/reference filters) and M4 endpoints tested, OpenAPI schema tested; M3 `move`, M5, M6 actions missing |
+| GraphQL | — | — | Strawberry types for all models | Extension | M2 | Tested | M2: `planning_*` queries for the eight models so far, nested permissions; `test_m2_graphql`, e2e M2 |
 
 ## 9. Integration with future plugins
 
 | Feature | Ev. | Danbyte behaviour | NetBox mechanism | Class | MS | Status (2026-12-03) | Evidence |
 |---|---|---|---|---|---|---|---|
-| Create remediation tasks from another plugin | — | Danbyte's vulnerabilities app has no link to planning | Stable Python service API + REST upsert keyed by (`source`, `external_id`) | Extension | M7 | Partial | `Task.source`/`external_id` (unique, filter) tested; no service API or REST upsert (M2/M7) |
+| Create remediation tasks from another plugin | — | Danbyte's vulnerabilities app has no link to planning | Stable Python service API + REST upsert keyed by (`source`, `external_id`) | Extension | M7 | Tested | M2: `netbox_planning.integration` 1.0 (`ensure_task`, `link_objects`, `add_reference`, `find_tasks`) and REST `upsert`, incl. concurrency; `test_m2_integration`, `test_m2_linking` |
 | Attach external identifiers (e.g. CVE) to tasks | — | — | `TaskReference` (scheme, identifier, url) | Extension | M2 | Tested | `TaskReference` (M1, pulled forward) |
 | Signals for task lifecycle | — | — | `task_created`, `task_closed`, `planned_change_applied` Django signals | Extension | M7 | Not implemented | M7 |
 
@@ -185,14 +185,14 @@ NetBox mechanisms are verified against v4.7.6 in
 (Recounted from the rows on 2026-12-03; the first version of this table
 listed 86, one too many in five classes.)
 
-### Implementation status (2026-12-03)
+### Implementation status (2026-12-03, after M2)
 
 | Status | Rows |
 |---|---|
-| Tested | 30 |
+| Tested | 35 |
 | Implemented | 4 |
-| Partial | 9 |
-| Not implemented | 31 |
+| Partial | 8 |
+| Not implemented | 27 |
 | Deferred | 4 |
 | Omitted | 3 |
 | **Total** | **81** |

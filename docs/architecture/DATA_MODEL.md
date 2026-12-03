@@ -210,9 +210,21 @@ Links a task to any NetBox object.
   `Index(object_type, object_id)` for the reverse lookup used by object tabs.
 - Links are **immutable** except `note` (Danbyte: "Links cannot be
   retargeted; delete and re-add.").
-- When the target object is deleted, a `pre_delete` receiver removes its
-  links (NetBox's own pattern for generic relations without
-  `GenericRelation` on core models) and writes a journal entry on the task.
+- When the target object is deleted, a `pre_delete` receiver
+  (`netbox_planning/signals.py`, implemented in M2) removes its links
+  (NetBox's own pattern for generic relations without `GenericRelation` on
+  core models) and writes an *info* journal entry on the task: "A linked
+  object was deleted, so its link was removed." The entry names neither the
+  object nor its type, because the task's readers may not be allowed to see
+  what was linked. Details:
+  - Runs for every deleted object, whatever the path (UI, REST, bulk
+    delete, cascade, scripts), inside the deleting transaction: if the
+    deletion rolls back, the links and the journal entry roll back too.
+  - Each link is removed with `delete()`, so NetBox records an
+    `ObjectChange` per link, attributed to the deleting request's user.
+  - The task, its other links and its references are untouched.
+  - NetBox core is not modified; objects of this plugin and of the
+    deny-listed apps are skipped.
 
 ### 4.6 TaskReference (`ChangeLoggedModel`) — extension
 
@@ -283,6 +295,15 @@ the task's current key is ignored, so rescheduling re-arms the warning
 `UniqueConstraint(window, object_type, object_id)`;
 `Index(object_type, object_id)`. Immutable target ("An impact can't be
 retargeted - remove and re-add.").
+
+Retention when the target is deleted (decided in M2): impacts are **kept**,
+unlike task links, so a window's record is not rewritten after the fact.
+An impact whose target no longer exists is hidden from every user except
+superusers (`MaintenanceImpactQuerySet.restrict()` needs view permission
+on an existing target), so it is not shown, counted or exported for them;
+superusers, whose querysets are not restricted, see it without an object.
+It is removed with its window. A cleanup or a "deleted object" placeholder is an M7
+candidate.
 
 ### 4.10 PlannedChange (`NetBoxModel`)
 

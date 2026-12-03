@@ -48,6 +48,11 @@ apply, so approval can be limited, e.g. to changes whose
 | Edit columns | `add/change/delete_taskstatus` |
 | Link an object to a task | `change_task` + `add_taskobject` + **`view` on the target object** (Danbyte: "You can't link an object you can't view.") |
 | See a linked object | `view_taskobject` + **`view` on the target**; links to hidden targets are excluded by `restrict()` everywhere (M1) |
+| Link several objects at once (form, REST `link`, `upsert`, integration API) | as above for **every** object; one missing or hidden object refuses the whole request, nothing is linked (M2) |
+| Upsert a task by source and external ID (REST) | `add_task` + `change_task` and a write-enabled token; an existing task needs `change` on it (constraints included) (M2) |
+| See the *Tasks* tab of an object / its badge | `view_task` and `view` on the object; lists and counts only visible tasks through visible links (M2) |
+| *Add task* / *Link existing task* buttons | `add_task` + `change_task` + `add_taskobject` / `change_task` + `add_taskobject` (M2) |
+| GraphQL | the same `view` permissions on every object and relation; users only with `users.view_user` (M2) |
 | Reference a board, status, milestone, user or group | `view` on that object, in forms (restricted selectors) and the REST API (same error as for a missing object) (M1) |
 | Assign users / a team | `users.view_user` / `users.view_group`, constraints allowed (NetBox selector behaviour) (M1) |
 | Record an impact | `add_maintenanceimpact` + `view` on the target |
@@ -98,14 +103,17 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | T11 | @mention spam / enumeration | Mentions resolve only to active users who can view the task; unknown names ignored silently. |
 | T12 | Denial of service via large calendar ranges or boards | Range limit (`calendar_max_days`), column pagination, `MAX_PAGE_SIZE`, indexed queries; feed responses cached 5 min per token. |
 | T13 | Supply chain (vendored JS) | Pinned versions with SHA-256 lock file verified in CI; no CDN; licences recorded; Dependabot for GitHub Actions only. |
-| T14 | Integration API abuse by another plugin | Functions require an explicit `user` and perform the same permission checks; `user=None` (system) is only accepted from background jobs and recorded as such. |
+| T14 | Integration API abuse by another plugin | Functions require an explicit, active `user` and perform the same permission checks, constraints included; `None`, anonymous and inactive users are refused (no implicit superuser: jobs act as a service user). Changes are change-logged under that user. Missing and hidden objects give the same error (implemented and tested in M2). |
+| T16 | Disclosure through object integration (M2): the *Tasks* tab and its badge, task filters by linked object or reference, GraphQL nested objects and filters, link and upsert errors, journal entries of the deletion cleanup | Only tasks the viewer may see, through links the viewer may see, are listed and counted; filters count only visible links and references; GraphQL restricts every level (hidden related object → `null`, hidden list items left out, single hidden object → same error as missing); a hidden or missing link target gets the same 403 message and nothing is linked; the cleanup journal entry names neither the object nor its type. |
+| T17 | Duplicate tasks or links from concurrent integrations | (`source`, `external_id`) unique; upserts serialised by a PostgreSQL advisory lock and a row lock; link and reference writes lock the task row; unique constraints as the last line. Tested with eight concurrent connections. |
 | T15 | Race conditions on apply (double apply) | `select_for_update` on the PlannedChange row; state checked inside the transaction; `confirm` flag required. |
 
 ## 3. Audit logging
 
 | Event | Where it is recorded |
 |---|---|
-| Any create/update/delete of plugin models | `core.ObjectChange` (NetBox change log), with user, request id, pre/post data |
+| Any create/update/delete of plugin models | `core.ObjectChange` (NetBox change log), with user, request id, pre/post data; integration API calls outside a request get their own request id |
+| Link removed because its object was deleted | ObjectChange (delete) on the link, attributed to the deleting user; *info* journal entry on the task without the object's name |
 | Approve, revoke, apply, cancel, fail | ObjectChange on the PlannedChange (state fields) + journal entry on the task |
 | Apply writing to a target object | ObjectChange on the **target** by the applying user, same `request_id` stored on the PlannedChange; journal entry on the target "Applied planned change from task «T»: Field: from → to" (Danbyte wording) |
 | Feed token create/revoke | ObjectChange is not used (token model is not change-logged); a log line on the `netbox_planning.security` logger and a journal-style entry in the user's token list |

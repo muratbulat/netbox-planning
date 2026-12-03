@@ -70,8 +70,45 @@ All notable changes to this project are documented here. The format follows
   `object_tab_models`).
 - Not yet available: planned changes on the calendar and the planned-change
   warnings (M6).
+- M2 object integration: a *Tasks* tab (badge of open tasks, Open/All,
+  *Add task* with the object pre-linked, *Link existing task*) on the pages
+  of the `object_tab_models`, and an *Add task* button on those pages. Only
+  tasks the viewer may see, through links the viewer may see, are listed and
+  counted.
+- Linking several objects at once: the *Add linked object* form takes one
+  object type and several objects; all or nothing, links that exist are
+  kept. REST `POST /api/plugins/planning/tasks/{id}/link/` does the same.
+- REST `POST /api/plugins/planning/tasks/upsert/`: create or update the task
+  of a `source`/`external_id` pair (safe under concurrent calls) and add
+  links and references in the same transaction. Task filters
+  `object_type`/`object_id`, `reference` and `reference_scheme`; single-task
+  responses list the task's visible `object_links` and `references`.
+- GraphQL (read-only): `planning_*` queries for boards, statuses,
+  milestones, tasks, links, references, maintenance windows and impacts,
+  with filters (including linked object and reference) and object
+  permissions applied on every level.
+- Python integration API 1.0, `netbox_planning.integration`: `ensure_task`,
+  `link_objects`, `add_reference`, `find_tasks`, each with an explicit,
+  active user (no implicit superuser), permission checks, transactions and
+  change logging. See `docs/integration.md`.
+- When a linked object is deleted (UI, API, bulk delete or cascade), its task
+  links are removed, change-logged, and the task gets a journal entry that
+  does not name the object. The task and its other links and references are
+  kept. Maintenance impacts of deleted objects are retained (hidden).
 
 ### Fixed
+- Creating the first link to an object type (UI or REST) failed with
+  "Operation failed due to object-level permissions violation"; links of a
+  type that already had links were unaffected.
+- Editing a linked object's note failed with "This field is required." on
+  the (read-only) object field.
+- The task add form no longer shows empty rows for the hidden linked-object
+  fields, and names the linked object's type capitalised.
+- `just messages` no longer fails once the plugin has a `graphql` package
+  (it ran Django with the package directory first on `sys.path`).
+- Browser suites: the isolated server no longer keeps one PostgreSQL
+  connection per request; a long run could exhaust the connection slots of
+  the PostgreSQL server it shares with the installation.
 - OpenAPI schema: maintenance window responses document `impacts`
   (single-window responses) and `tasks` as arrays of impacts and brief
   tasks; component descriptions no longer show an internal docstring.
