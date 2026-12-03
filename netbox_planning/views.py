@@ -7,6 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.middleware.csrf import get_token
 from django.shortcuts import render
+from django.template import loader
 from django.urls import reverse
 from django.utils import translation
 from django.utils.translation import gettext
@@ -14,7 +15,16 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 from extras.ui.panels import CustomFieldsPanel, TagsPanel
 from netbox.context import current_request
-from netbox.object_actions import AddObject, BulkDelete, BulkExport, BulkImport
+from netbox.object_actions import (
+    AddObject,
+    BulkDelete,
+    BulkExport,
+    BulkImport,
+    CloneObject,
+    DeleteObject,
+    EditObject,
+    ObjectAction,
+)
 from netbox.plugins import get_plugin_config
 from netbox.ui import actions, attrs, layout, panels
 from netbox.views import generic
@@ -152,6 +162,64 @@ def _pk(ctx):
 
 
 #
+# Native navigation (M3): board page -> Kanban, task page -> its place on the board
+#
+
+
+class _NavigationAction(ObjectAction):
+    """A link button on an object page, rendered only when ``get_link`` returns a URL for this viewer."""
+
+    template_name = "netbox_planning/inc/nav_button.html"
+    icon = ""
+    testid = ""
+
+    @classmethod
+    def get_link(cls, user, obj):
+        raise NotImplementedError
+
+    @classmethod
+    def render(cls, context, obj, **kwargs):
+        url = cls.get_link(context["request"].user, obj)
+        if not url:
+            return ""
+        return loader.render_to_string(
+            cls.template_name, {"url": url, "label": cls.label, "icon": cls.icon, "testid": cls.testid}
+        )
+
+
+class KanbanAction(_NavigationAction):
+    """Board page: open the board's Kanban view (the same page as the *Kanban* tab)."""
+
+    name = "kanban"
+    label = _("Kanban")
+    icon = "mdi mdi-view-column-outline"
+    testid = "board-kanban-button"
+
+    @classmethod
+    def get_link(cls, user, obj):
+        if not user.has_perm("netbox_planning.view_task"):
+            return None
+        return reverse("plugins:netbox_planning:board_kanban", kwargs={"pk": obj.pk})
+
+
+class OpenOnBoardAction(_NavigationAction):
+    """Task page: the task's card on its board, opened in the task drawer."""
+
+    name = "open_on_board"
+    label = _("Open on board")
+    icon = "mdi mdi-view-column-outline"
+    testid = "task-open-on-board"
+
+    @classmethod
+    def get_link(cls, user, obj):
+        # A task may be visible while its board is not: never link to (or hint at) a board the viewer can't see.
+        if not Board.objects.restrict(user, "view").filter(pk=obj.board_id).exists():
+            return None
+        url = reverse("plugins:netbox_planning:board_kanban", kwargs={"pk": obj.board_id})
+        return f"{url}?{urlencode({'task': obj.pk})}"
+
+
+#
 # Boards
 #
 
@@ -211,6 +279,9 @@ class BoardView(GetRelatedModelsMixin, generic.ObjectView):
             ),
         ],
     )
+
+    # Last: the name would hide the netbox.ui ``actions`` module used by the layout above.
+    actions = (CloneObject, EditObject, DeleteObject, KanbanAction)
 
     def get_extra_context(self, request, instance):
         return {"related_models": self.get_related_models(request, instance)}
@@ -458,6 +529,9 @@ class TaskView(GetRelatedModelsMixin, generic.ObjectView):
             ),
         ],
     )
+
+    # Last: the name would hide the netbox.ui ``actions`` module used by the layout above.
+    actions = (CloneObject, EditObject, DeleteObject, OpenOnBoardAction)
 
     def get_extra_context(self, request, instance):
         return {"related_models": self.get_related_models(request, instance)}
@@ -802,12 +876,20 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
         board = Board.objects.restrict(request.user, "view").filter(pk=int(board_ids[0])).first()
         if board is None:
             return None
-        query = [
-            (name, value)
-            for name in forms.KanbanFilterForm.CALENDAR_PARAMS.values()
-            for value in request.GET.getlist(name)
-            if value.isdigit()
-        ]
+        user = request.user
+        query = []
+        for name in forms.KanbanFilterForm.CALENDAR_PARAMS.values():
+            if name in CalendarView.FILTER_PERMISSIONS and not user.has_perm(CalendarView.FILTER_PERMISSIONS[name]):
+                continue  # the kanban form has no such filter for this viewer
+            values = [v for v in request.GET.getlist(name) if v.isdigit()]
+            if name == "status_id":  # only this board's statuses the viewer can see
+                allowed = set(
+                    TaskStatus.objects.restrict(user, "view")
+                    .filter(board=board, pk__in=[int(v) for v in values])
+                    .values_list("pk", flat=True)
+                )
+                values = [v for v in values if int(v) in allowed]
+            query.extend((name, value) for value in values)
         url = reverse("plugins:netbox_planning:board_kanban", kwargs={"pk": board.pk})
         return f"{url}?{urlencode(query)}" if query else url
 
