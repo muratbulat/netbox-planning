@@ -4,8 +4,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
-from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema_field
 from netbox.api.fields import ChoiceField, ContentTypeField, SerializedPKRelatedField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import (
@@ -15,6 +13,7 @@ from netbox.api.serializers import (
     ValidatedModelSerializer,
 )
 from rest_framework import serializers
+from rest_framework.fields import SkipField
 from tenancy.api.serializers import TenantSerializer
 from users.api.serializers import GroupSerializer, UserSerializer
 from users.models import User
@@ -51,6 +50,7 @@ __all__ = (
     "TaskReferenceSerializer",
     "TaskSerializer",
     "TaskStatusSerializer",
+    "WindowImpactSerializer",
 )
 
 # Marked for extraction here and translated when raised, so the constants stay language-independent.
@@ -60,14 +60,13 @@ CANNOT_IMPACT = gettext_noop("You can't record an impact on an object you can't 
 
 
 class ReferenceAccessMixin:
-    """
-    Refuse references to objects the requesting user may not view.
-
-    NetBox resolves nested related objects given by numeric ID without a permission check
-    (utilities.api.get_related_object_by_attrs), so without this a user could attach a task to a
-    board, status, milestone, user or group they cannot see. The error matches the one for a
-    missing object so the response does not confirm that a hidden object exists.
-    """
+    # Refuse references to objects the requesting user may not view.
+    #
+    # NetBox resolves nested related objects given by numeric ID without a permission check
+    # (utilities.api.get_related_object_by_attrs), so without this a user could attach a task to a
+    # board, status, milestone, user or group they cannot see. The error matches the one for a
+    # missing object so the response does not confirm that a hidden object exists.
+    # (A comment, not a docstring: drf-spectacular would publish a docstring as every component's description.)
 
     def validate(self, data):
         user = getattr(self.context.get("request"), "user", None)
@@ -181,6 +180,75 @@ class ImpactSpecSerializer(serializers.Serializer):
 DETAIL_ACTIONS = {"retrieve", "create", "update", "partial_update", "ingest"}
 
 
+def _request_user(context):
+    return getattr(context.get("request"), "user", None)
+
+
+class WindowImpactsField(serializers.Field):
+    """
+    ``impacts`` of a maintenance window (schema: api/schema.py).
+
+    Write, on create only: a list of ImpactSpecSerializer entries. Read: the impacts the requester may view, on
+    single-object responses only; omitted from lists, brief and nested representations.
+
+    ``source="*"`` keeps NetBox from deriving ``prefetch_related("impacts")`` from the field name: that would load
+    every impact of every listed window (unrestricted, and never serialized).
+    """
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("required", False)
+        kwargs["source"] = "*"
+        super().__init__(**kwargs)
+
+    def get_attribute(self, instance):
+        view = self.context.get("view")
+        if (
+            getattr(self.parent, "nested", False)
+            or getattr(view, "action", None) not in DETAIL_ACTIONS
+            or getattr(view, "brief", False)
+        ):
+            raise SkipField()
+        return instance
+
+    def to_representation(self, window):
+        user = _request_user(self.context)
+        impacts = (
+            MaintenanceImpact.objects.restrict(user, "view").filter(window=window).select_related("object_type")
+            if user is not None
+            else MaintenanceImpact.objects.none()
+        )
+        return WindowImpactSerializer(impacts, many=True, context=self.context).data
+
+    def to_internal_value(self, data):
+        specs = ImpactSpecSerializer(data=data, many=True, context=self.context)
+        if not specs.is_valid():
+            raise serializers.ValidationError(specs.errors)
+        return {"impacts": specs.validated_data}  # merged into validated_data (source="*")
+
+
+class WindowTasksField(serializers.Field):
+    """
+    Tasks scheduled in a window that the requester may view, brief (schema: api/schema.py). The viewset prefetches
+    the restricted set as ``visible_tasks``; ``source="*"`` keeps NetBox from adding an unrestricted ``tasks``
+    prefetch.
+    """
+
+    def __init__(self, **kwargs):
+        kwargs["read_only"] = True
+        kwargs["source"] = "*"
+        super().__init__(**kwargs)
+
+    def get_attribute(self, instance):
+        return instance
+
+    def to_representation(self, window):
+        tasks = getattr(window, "visible_tasks", None)  # prefetched by MaintenanceWindowViewSet
+        if tasks is None:
+            user = _request_user(self.context)
+            tasks = window.tasks.restrict(user, "view") if user is not None else window.tasks.none()
+        return TaskSerializer(tasks, many=True, nested=True, context=self.context).data
+
+
 class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
     kind = ChoiceField(choices=MaintenanceKindChoices, required=False)
     status = ChoiceField(choices=MaintenanceStatusChoices, required=False)
@@ -190,9 +258,11 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
     is_open = serializers.BooleanField(read_only=True)
     # Annotated by the viewset with a permission-restricted count.
     impact_count = serializers.IntegerField(read_only=True, default=None)
-    # Write: optional impacts created with the window (create only). Read: see to_representation().
-    impacts = ImpactSpecSerializer(many=True, write_only=True, required=False)
-    tasks = serializers.SerializerMethodField(read_only=True)
+    impacts = WindowImpactsField(
+        help_text="Write: impacts created with the window (create only). Read: the impacts you may view, in "
+        "single-window responses only (absent from lists)."
+    )
+    tasks = WindowTasksField(help_text="Tasks scheduled in this window that you may view.")
 
     class Meta:
         model = MaintenanceWindow
@@ -228,34 +298,7 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
         brief_fields = ("id", "url", "display", "name", "kind", "status", "starts_at")
 
     def _user(self):
-        return getattr(self.context.get("request"), "user", None)
-
-    @extend_schema_field(OpenApiTypes.OBJECT)
-    def get_tasks(self, obj):
-        """Tasks scheduled in this window that the requester may view (brief)."""
-        tasks = getattr(obj, "visible_tasks", None)
-        if tasks is None:
-            user = self._user()
-            tasks = obj.tasks.restrict(user, "view") if user is not None else obj.tasks.none()
-        return TaskSerializer(tasks, many=True, nested=True, context=self.context).data
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        view = self.context.get("view")
-        if not self.nested and getattr(view, "action", None) in DETAIL_ACTIONS and not getattr(view, "brief", False):
-            user = self._user()
-            impacts = (
-                MaintenanceImpact.objects.restrict(user, "view").filter(window=instance).select_related("object_type")
-                if user is not None
-                else MaintenanceImpact.objects.none()
-            )
-            data["impacts"] = MaintenanceImpactSerializer(
-                impacts,
-                many=True,
-                fields=("id", "url", "display", "object_type", "object_id", "object", "level", "note"),
-                context=self.context,
-            ).data
-        return data
+        return _request_user(self.context)
 
     def validate(self, data):
         impacts = data.pop("impacts", None)
@@ -442,3 +485,13 @@ class MaintenanceImpactSerializer(ReferenceAccessMixin, ChangeLogMessageSerializ
             if target is None or user is None or not can_view_object(user, target):
                 raise serializers.ValidationError({"object_id": _(CANNOT_IMPACT)})
         return super().validate(data)
+
+
+class WindowImpactSerializer(MaintenanceImpactSerializer):
+    """An impact as listed in its window's ``impacts`` (the window itself omitted)."""
+
+    class Meta(MaintenanceImpactSerializer.Meta):
+        fields = ("id", "url", "display", "object_type", "object_id", "object", "level", "note")
+
+
+from . import schema  # noqa: E402,F401  (registers the OpenAPI extensions for the fields above)

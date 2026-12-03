@@ -72,6 +72,18 @@ All notable changes to this project are documented here. The format follows
   warnings (M6).
 
 ### Fixed
+- OpenAPI schema: maintenance window responses document `impacts`
+  (single-window responses) and `tasks` as arrays of impacts and brief
+  tasks; component descriptions no longer show an internal docstring.
+- Window lists no longer prefetch every impact of the listed windows (loaded
+  but never returned).
+- Provider notices: two first notices for the same reference at once no
+  longer fail with a duplicate error or a server error; the second updates
+  the window.
+- Notice ingestion with impacts no longer reveals an impact the caller
+  cannot view on a listed object ("already impacted"); that impact is kept.
+- The *Upcoming maintenance* panel no longer loads an object's ended
+  windows.
 - `just messages` updates only the plugin's own languages; with `--all` it
   also created plugin catalogs for every language in NetBox's `LOCALE_PATHS`.
 - Task add and edit forms now show the Description field (M1 browser

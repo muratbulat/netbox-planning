@@ -276,8 +276,17 @@ Actions:
   match is updated in place (row-locked, change-logged) if the caller may
   `change` it, else 403. `impacts` present replaces the impacts the caller
   can see (add, change level/note, remove; each needs the matching impact
-  permission); impacts on objects the caller cannot view are kept. 201 when
-  created, 200 when updated; the response is the window with `impacts`.
+  permission); impacts the caller cannot view are kept, also when the
+  request lists their target (no "already impacted" answer reveals them).
+  201 when created, 200 when updated; the response is the window with
+  `impacts`. Concurrent first notices for one reference: the unique
+  constraint keeps one window and the other request is retried once as an
+  update (200), with nothing left from the failed attempt.
+- OpenAPI (`/api/schema/`): `MaintenanceWindow.impacts` is an array of
+  `WindowImpact` (optional: absent from list responses);
+  `MaintenanceWindow.tasks` is an array of `BriefTask`; requests take
+  `impacts` as `ImpactSpecRequest` items; `ingest` documents 200 and 201.
+  `tests/test_api_schema.py` checks the schema against real responses.
 
 ## 6. Calendar JSON feed
 

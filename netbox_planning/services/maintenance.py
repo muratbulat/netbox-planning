@@ -9,7 +9,8 @@ rules:
   same refusal, so the answer never confirms that a hidden object exists (SECURITY_AND_PERMISSIONS 1.2).
 - Adding, changing and removing impacts needs the matching ``netbox_planning`` permission, constraints
   included (checked on the saved rows, as NetBox does for its own writes).
-- Replacing the set touches only impacts the user can see; impacts on objects the user cannot view are kept.
+- Replacing the set touches only impacts the user can see; impacts the user cannot view are kept, also when the
+  request lists their target (the answer must not reveal them).
 
 Callers run inside a transaction: any refusal raises, and the caller's transaction rolls everything back.
 """
@@ -101,15 +102,19 @@ def add_impacts(user, window, specs, *, message=CANNOT_VIEW):
 def replace_impacts(user, window, specs):
     """
     Make the user-visible impacts of ``window`` equal ``specs``: add missing targets, update level and note,
-    remove visible impacts that are not listed. Impacts the user cannot see are left alone.
+    remove visible impacts that are not listed. Impacts the user cannot see are left alone, also when their target
+    is listed: adding a second impact would fail on the unique constraint and so reveal the hidden one.
     """
-    wanted = {(target._meta.label_lower, target.pk): (target, spec) for target, spec in resolve_targets(user, specs)}
+    wanted = {(spec.object_type.pk, target.pk): (target, spec) for target, spec in resolve_targets(user, specs)}
     visible = {
-        (impact.object_type.model_class()._meta.label_lower, impact.object_id): impact
-        for impact in MaintenanceImpact.objects.restrict(user, "view")
-        .filter(window=window)
-        .select_related("object_type")
+        (impact.object_type_id, impact.object_id): impact
+        for impact in MaintenanceImpact.objects.restrict(user, "view").filter(window=window)
     }
+    hidden = set(
+        MaintenanceImpact.objects.filter(window=window)
+        .exclude(pk__in=[impact.pk for impact in visible.values()])
+        .values_list("object_type_id", "object_id")
+    )
     removed = [impact for key, impact in visible.items() if key not in wanted]
     if removed:
         _require(user, "delete", NO_DELETE)
@@ -136,7 +141,7 @@ def replace_impacts(user, window, specs):
             _save(impact, user)
         _check_constraints(user, "change", changed, NO_CHANGE)
 
-    new = [spec for key, (_target, spec) in wanted.items() if key not in visible]
+    new = [spec for key, (_target, spec) in wanted.items() if key not in visible and key not in hidden]
     return add_impacts(user, window, new)
 
 

@@ -2,7 +2,7 @@
   "board:api_list_objects": 12,
   "board:list_objects_with_permission": 16,
   "maintenanceimpact:api_list_objects": 14,
-  "maintenancewindow:api_list_objects": 15,
+  "maintenancewindow:api_list_objects": 14,
   "maintenancewindow:list_objects_with_permission": 17,
   "milestone:api_list_objects": 13,
   "milestone:list_objects_with_permission": 16,

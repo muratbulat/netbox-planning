@@ -186,7 +186,7 @@ class NestedImpactTest(MaintenanceIntegrationBase):
 #
 
 
-class IngestTest(MaintenanceIntegrationBase):
+class IngestBase(MaintenanceIntegrationBase):
     def setUp(self):
         super().setUp()
         self.grant_windows()
@@ -209,6 +209,8 @@ class IngestTest(MaintenanceIntegrationBase):
     def ingest(self, body):
         return self.api().post(reverse(INGEST), body, format="json")
 
+
+class IngestTest(IngestBase):
     def test_create_then_update_by_reference(self):
         response = self.ingest(self.notice(impacts=[self.impact(self.core)]))
         self.assertEqual(response.status_code, 201, response.content)
@@ -397,7 +399,7 @@ class AffectedObjectsFormTest(MaintenanceIntegrationBase):
 #
 
 
-class UpcomingPanelTest(MaintenanceIntegrationBase):
+class UpcomingPanelBase(MaintenanceIntegrationBase):
     def setUp(self):
         super().setUp()
         self.see_sites()
@@ -411,6 +413,8 @@ class UpcomingPanelTest(MaintenanceIntegrationBase):
     def page(self, **headers):
         return self.client.get(self.core.get_absolute_url(), **headers).content.decode()
 
+
+class UpcomingPanelTest(UpcomingPanelBase):
     def test_lists_open_upcoming_and_active_windows(self):
         self.grant(MaintenanceWindow, ["view"])
         self.mw("Next week", soon(24 * 7), soon(24 * 7 + 2))
@@ -460,3 +464,206 @@ class UpcomingPanelTest(MaintenanceIntegrationBase):
         self.assertIn("Yaklaşan bakım", page)
         self.assertEqual(page.count("data-window="), 5)
         self.assertIn("2 tane daha", page)
+
+
+#
+# Technical review regressions (M4 finalization)
+#
+
+
+class IngestRaceTest(IngestBase):
+    """
+    Two first notices for one reference can race: both look up the reference, find nothing and create. The unique
+    constraint keeps one window; the loser must update it (200) instead of failing with a 400 duplicate or a 500.
+    A test case has one connection, so the race is reproduced by hiding the winner from the first lookup.
+    """
+
+    def winner(self):
+        return MaintenanceWindow.objects.create(
+            name="Winner",
+            starts_at=soon(48),
+            ends_at=soon(52),
+            provider=self.provider,
+            external_ref="FC-1001",
+            status="tentative",
+        )
+
+    def test_lost_race_detected_by_validation_becomes_update(self):
+        from unittest import mock
+
+        from netbox_planning.services import maintenance as service
+
+        winner = self.winner()
+        real = service.find_by_reference
+        calls = []
+
+        def stale_first(provider, external_ref):
+            calls.append(external_ref)
+            return None if len(calls) == 1 else real(provider, external_ref)
+
+        with mock.patch.object(service, "find_by_reference", side_effect=stale_first):
+            response = self.ingest(self.notice(status="confirmed", impacts=[self.impact(self.core)]))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["id"], winner.pk)
+        self.assertEqual(MaintenanceWindow.objects.count(), 1)
+        winner.refresh_from_db()
+        self.assertEqual(winner.status, "confirmed")
+        self.assertEqual(list(winner.impacts.values_list("object_id", flat=True)), [self.core.pk])
+
+    def test_lost_race_at_insert_becomes_update(self):
+        from unittest import mock
+
+        from netbox_planning.services import maintenance as service
+
+        winner = self.winner()
+        real_find = service.find_by_reference
+        real_validate = MaintenanceWindow.validate_constraints
+        state = {"find": 0, "validate": 0}
+
+        def stale_first(provider, external_ref):
+            state["find"] += 1
+            return None if state["find"] == 1 else real_find(provider, external_ref)
+
+        def blind_first(instance, *args, **kwargs):
+            # The winner commits between the loser's validation and its INSERT.
+            state["validate"] += 1
+            if state["validate"] == 1:
+                return None
+            return real_validate(instance, *args, **kwargs)
+
+        with (
+            mock.patch.object(service, "find_by_reference", side_effect=stale_first),
+            mock.patch.object(MaintenanceWindow, "validate_constraints", blind_first),
+        ):
+            response = self.ingest(self.notice(status="confirmed"))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["id"], winner.pk)
+        self.assertEqual(MaintenanceWindow.objects.count(), 1)
+        # The failed attempt left no change record behind.
+        self.assertFalse(
+            ObjectChange.objects.filter(changed_object_type__model="maintenancewindow", action="create").exists()
+        )
+
+
+class ReplaceImpactsHiddenRowTest(IngestBase):
+    """A target the caller can view may carry an impact row the caller cannot view (impact constraints)."""
+
+    def setUp(self):
+        super().setUp()
+        from users.models import ObjectPermission
+
+        # Impacts are visible only at the outage level.
+        ObjectPermission.objects.filter(name__startswith="netbox_planning.maintenanceimpact").update(
+            constraints={"level": "outage"}
+        )
+        self.window = MaintenanceWindow.objects.create(
+            name="Splice", starts_at=soon(48), ends_at=soon(52), provider=self.provider, external_ref="FC-1001"
+        )
+        self.hidden = MaintenanceImpact.objects.create(window=self.window, object=self.core, level="degraded")
+
+    def test_hidden_row_is_kept_and_not_revealed(self):
+        response = self.ingest(self.notice(impacts=[self.impact(self.core, level="outage"), self.impact(self.edge)]))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn("already exists", response.content.decode())
+        # The hidden impact is untouched; the visible request added only the new target.
+        self.hidden.refresh_from_db()
+        self.assertEqual(self.hidden.level, "degraded")
+        self.assertEqual(
+            sorted(self.window.impacts.values_list("object_id", flat=True)), sorted([self.core.pk, self.edge.pk])
+        )
+        self.assertEqual([i["object_id"] for i in response.json()["impacts"]], [self.edge.pk])
+
+
+class UpcomingPanelScalingTest(UpcomingPanelBase):
+    """The panel's queries do not grow with the number of windows, and an object's history is not loaded."""
+
+    def render_panel(self):
+        from unittest import mock
+
+        from django.db import connection
+        from django.test import RequestFactory
+        from django.test.utils import CaptureQueriesContext
+        from users.models import User
+
+        from netbox_planning.template_content import UpcomingMaintenancePanel
+
+        request = RequestFactory().get("/")
+        request.user = User.objects.get(pk=self.user.pk)  # fresh permission cache for every measurement
+        loaded = []
+        real = MaintenanceImpact.from_db.__func__
+
+        def counting(cls, *args, **kwargs):
+            loaded.append(1)
+            return real(cls, *args, **kwargs)
+
+        with (
+            mock.patch.object(MaintenanceImpact, "from_db", classmethod(counting)),
+            CaptureQueriesContext(connection) as queries,
+        ):
+            html = UpcomingMaintenancePanel({"object": self.core, "request": request}).right_page()
+        return len(queries), len(loaded), html
+
+    def test_queries_constant_and_history_not_loaded(self):
+        self.grant(MaintenanceWindow, ["view"])
+        self.mw("First", soon(10), soon(12))
+        small, _, html = self.render_panel()
+        self.assertEqual(html.count("data-window="), 1)
+
+        for i in range(8):  # more than the panel shows, overlapping (warnings computed)
+            self.mw(f"Next {i}", soon(11 + i), soon(13 + i), kind="outage" if i % 2 else "maintenance")
+        for i in range(40):  # ended: history
+            self.mw(f"Old {i}", soon(-500 - i), soon(-499 - i))
+        large, loaded, html = self.render_panel()
+        self.assertEqual(html.count("data-window="), 5)
+        self.assertEqual(large, small)
+        self.assertLess(loaded, 40)  # only the shown windows' impacts and their overlaps
+
+
+class CalendarFeedScalingTest(MaintenanceIntegrationBase):
+    """The calendar feed's queries do not grow with windows, impacts and their warnings."""
+
+    FEED = "plugins-api:netbox_planning-api:calendar"
+    PARAMS = {"start": "2026-03-01", "end": "2026-04-01"}
+
+    def setUp(self):
+        super().setUp()
+        self.grant(MaintenanceWindow, ["view"])
+        self.grant(MaintenanceImpact, ["view"])
+        self.grant(Task, ["view"])
+        self.see_sites()
+        self.board = Board.objects.create(name="Ops", slug="ops")
+        self.add(0, [self.core])
+
+    def add(self, i, targets, **kw):
+        start = datetime.datetime(2026, 3, 10, 8, tzinfo=datetime.UTC) + datetime.timedelta(hours=i)
+        window = MaintenanceWindow.objects.create(
+            name=f"W{i}", starts_at=start, ends_at=start + datetime.timedelta(hours=3), change_freeze=bool(i % 3), **kw
+        )
+        for target in targets:
+            MaintenanceImpact.objects.create(window=window, object=target)
+        Task.objects.create(
+            board=self.board,
+            status=self.board.statuses.first(),
+            title=f"T{i}",
+            due_date=datetime.date(2026, 3, 10),
+            maintenance_window=window,
+        )
+
+    def measure(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        client = self.api()
+        with CaptureQueriesContext(connection) as queries:
+            data = client.get(reverse(self.FEED), self.PARAMS).json()
+        return len(queries), data
+
+    def test_queries_constant(self):
+        small, data = self.measure()
+        self.assertEqual(len(data["maintenance"]), 1)
+        for i in range(1, 25):  # overlapping windows, outages and freezes: many warnings
+            self.add(i, [self.core, self.edge], **({"kind": "outage", "status": "reported"} if i % 2 else {}))
+        large, data = self.measure()
+        self.assertEqual(len(data["maintenance"]), 25)
+        self.assertTrue(sum(len(m["warnings"]) for m in data["maintenance"]) > 25)
+        self.assertEqual(large, small)
