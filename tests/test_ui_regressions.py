@@ -1,9 +1,9 @@
-"""Regression tests for defects found during M1 browser verification (D1-D3)."""
+"""Regression tests for defects found during M1 browser verification (D1-D4)."""
 
 from dcim.models import Site
 from django.test import override_settings
 from django.urls import reverse
-from utilities.testing import TestCase
+from utilities.testing import APITestCase, TestCase
 
 from netbox_planning.models import Board, Milestone, Task, TaskObject, TaskReference, TaskStatus
 
@@ -163,3 +163,48 @@ class HelpButtonTest(UIRegressionBase):
                 self.assertHttpStatus(response, 200)
                 self.assertNotContains(response, "View model documentation")
                 self.assertNotContains(response, "/static/docs/models/netbox_planning/")
+
+
+class BoardDeletionTest(UIRegressionBase):
+    """D4: a board with tasks can be deleted; a status that tasks use cannot be deleted on its own."""
+
+    def test_delete_board_with_tasks_via_ui(self):
+        response = self.client.post(url("board_delete", self.board.pk), {"confirm": True})
+        self.assertHttpStatus(response, 302)
+        self.assertFalse(Board.objects.filter(pk=self.board.pk).exists())
+        self.assertFalse(Task.objects.filter(pk=self.task.pk).exists())
+        self.assertFalse(TaskStatus.objects.filter(board_id=self.board.pk).exists())
+        self.assertFalse(TaskObject.objects.filter(pk=self.link.pk).exists())
+        self.assertTrue(Site.objects.filter(pk=self.site.pk).exists())
+
+    def test_bulk_delete_boards_with_tasks(self):
+        data = {"pk": [self.board.pk], "confirm": True, "_confirm": True}
+        self.assertHttpStatus(self.client.post(url("board_bulk_delete"), data), 302)
+        self.assertFalse(Board.objects.exists())
+
+    def test_status_in_use_cannot_be_deleted_via_ui(self):
+        response = self.client.post(url("taskstatus_delete", self.todo.pk), {"confirm": True})
+        self.assertTrue(TaskStatus.objects.filter(pk=self.todo.pk).exists())
+        self.assertIn(response.status_code, (200, 302))
+
+
+class BoardDeletionAPITest(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.board = Board.objects.create(name="Ops", slug="ops")
+        cls.todo = cls.board.statuses.get(name="To do")
+        Task.objects.create(board=cls.board, status=cls.todo, title="T")
+
+    def setUp(self):
+        super().setUp()
+        self.user.is_superuser = True
+        self.user.save()
+
+    def test_delete_board_with_tasks(self):
+        path = reverse("plugins-api:netbox_planning-api:board-detail", args=[self.board.pk])
+        self.assertEqual(self.client.delete(path, **self.header).status_code, 204)
+        self.assertFalse(Task.objects.exists())
+
+    def test_status_in_use_returns_conflict(self):
+        path = reverse("plugins-api:netbox_planning-api:taskstatus-detail", args=[self.todo.pk])
+        self.assertEqual(self.client.delete(path, **self.header).status_code, 409)
