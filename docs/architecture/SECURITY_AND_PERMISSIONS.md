@@ -108,6 +108,29 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | T17 | Duplicate tasks or links from concurrent integrations | (`source`, `external_id`) unique; upserts serialised by a PostgreSQL advisory lock and a row lock; link and reference writes lock the task row; unique constraints as the last line. Tested with eight concurrent connections. |
 | T15 | Race conditions on apply (double apply) | `select_for_update` on the PlannedChange row; state checked inside the transaction; `confirm` flag required. |
 
+## 2b. Kanban board and drawer (M3)
+
+- **Move** needs `change_task` on the task and `view` on the target status.
+  The save runs in one transaction; the task's constraints are re-checked
+  after it and the move is rolled back if the result leaves the user's scope.
+  Locks are taken in the order target status, then task. A stale ETag is
+  refused (412 with `If-Match`; 409 for a neighbour that moved).
+- **Quick add** needs `add_task` (re-checked after the save).
+- **No disclosure through cards and drawer**: names and counts of hidden
+  related objects are never shown. Assignees need `users.view_user`, the
+  team `users.view_group`; milestone, maintenance window, links and
+  references each follow their own `view` permission. The viewer's own
+  assignment is shown as "assigned to you"; tags are shown as in NetBox
+  core. Filter choices are restricted, and column and board counts are of
+  visible tasks only.
+- **Drawer editing**: controls exist only for permitted fields. Hidden
+  assignees and tags are kept when a user saves the ones they can see.
+- **CSRF** protects every POST (fetch requests send the token). **XSS**:
+  server-rendered fragments are escaped by Django; Markdown is sanitised.
+- Known limitation: the M1 task detail page shows assignees to anyone who
+  can view the task; the stricter rule applies only to the M2 GraphQL API
+  and the M3 board and drawer.
+
 ## 3. Audit logging
 
 | Event | Where it is recorded |

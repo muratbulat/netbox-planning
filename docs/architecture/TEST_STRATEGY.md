@@ -124,3 +124,21 @@ just migrations-check
 
 A `docker compose` development stack (NetBox 4.7.6 image + plugin mounted
 editable) is described in `docs/development.md`.
+
+### 6.1 Parallel agents and browser instances
+
+`tools/lab_test.sh <slot> <labels>` runs Django test labels from the
+checkout it lives in. Each slot (`lead`, `backend`, `frontend`,
+`integration`, `qa`) has its own test database `test_nbp_<slot>` (the lead's
+is `test_netbox_planning`; a new one is cloned from it) and its own Redis
+pair. A global semaphore allows two runs at once, and the role
+`netbox_planning_test` (`CONNECTION LIMIT 24`) is the cap for all of them.
+Each run goes through `tools/db_budget.sh run` with `DB_BUDGET_DB` set to
+the slot's database, so a run waits only for its own connections.
+
+Browser instances are independent: `tests/e2e/e2e.sh` takes `NBP_E2E_DB`
+(must end in `_e2e`), `NBP_E2E_PORT` (never 8000, 80 or 443),
+`NBP_E2E_STATE` and `NBP_E2E_REDIS_DB`. They share the role
+`netbox_planning_e2e` (`CONNECTION LIMIT 20`) and one password file
+(`NBP_E2E_PWFILE`). Every configuration uses `CONN_MAX_AGE = 0` so that
+idle connections do not hold slots. Setup details: [tests/e2e/README.md](../../tests/e2e/README.md).
