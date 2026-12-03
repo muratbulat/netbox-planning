@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, router, transaction
 from django.db.models import Prefetch
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenPermissions
@@ -86,7 +87,7 @@ class TaskQuickAddPermission(_PostActionPermission):
 
 class Conflict(APIException):
     status_code = status.HTTP_409_CONFLICT
-    default_detail = "Conflict."
+    default_detail = gettext_noop("Conflict.")
     default_code = "conflict"
 
 
@@ -249,7 +250,7 @@ class TaskViewSet(NetBoxModelViewSet):
 
     @extend_schema(
         request=serializers.TaskMoveSerializer,
-        responses={200: serializers.TaskSerializer},
+        responses={200: serializers.TaskSerializer, 204: None},
         parameters=[
             OpenApiParameter(
                 "If-Match",
@@ -266,7 +267,8 @@ class TaskViewSet(NetBoxModelViewSet):
         Move the task to a column of its board and place it directly after ``after`` or before ``before`` (IDs of
         tasks in that column), or at the bottom. 400: status of another board or invalid; 403: no change
         permission (before or after the move); 404: task not visible; 409: a neighbour is no longer in that
-        column; 412: ``If-Match`` does not match the task's ETag. Only the moved task is change-logged.
+        column; 412: ``If-Match`` does not match the task's ETag; 204: moved, but the task is no longer visible to the
+        caller. Only the moved task is change-logged.
         """
         user = request.user
         task = Task.objects.restrict(user, "view").filter(pk=int(pk)).first() if str(pk).isdigit() else None
@@ -297,7 +299,10 @@ class TaskViewSet(NetBoxModelViewSet):
             raise APIValidationError(e.message_dict if hasattr(e, "message_dict") else {"detail": e.messages}) from e
         except DjangoPermissionDenied as e:
             raise PermissionDenied(str(e) or None) from e
-        task = Task.objects.restrict(user, "view").get(pk=task.pk)
+        # The move may have left the task outside what the caller may view (constraints): answer without a body.
+        task = Task.objects.restrict(user, "view").filter(pk=task.pk).first()
+        if task is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
         response = Response(self.get_serializer(task).data)
         response["ETag"] = task_service.etag(task)
         return response
@@ -323,8 +328,10 @@ class TaskViewSet(NetBoxModelViewSet):
             raise APIValidationError(e.message_dict if hasattr(e, "message_dict") else {"detail": e.messages}) from e
         except DjangoPermissionDenied as e:
             raise PermissionDenied(str(e) or None) from e
-        task = Task.objects.restrict(request.user, "view").get(pk=task.pk)
-        return Response(self.get_serializer(task).data, status=status.HTTP_201_CREATED)
+        created = Task.objects.restrict(request.user, "view").filter(pk=task.pk).first()
+        if created is None:  # added, but outside what the caller may view: confirm without a body
+            return Response(status=status.HTTP_201_CREATED)
+        return Response(self.get_serializer(created).data, status=status.HTTP_201_CREATED)
 
 
 class TaskObjectViewSet(NetBoxModelViewSet):

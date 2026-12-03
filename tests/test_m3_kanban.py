@@ -7,6 +7,7 @@ every path; hidden tasks are never shown, counted or used as neighbours.
 import datetime
 import json
 import uuid
+from unittest import mock
 
 from core.models import ObjectChange, ObjectType
 from dcim.models import Site
@@ -796,5 +797,190 @@ class PermissionChangeDuringSessionTest(PermissionMixin, BoardFixture, TestCase)
         (task,) = self.make(["Vanish"])
         self.assertEqual(self.client.get(reverse(KANBAN, args=[self.board.pk])).context["total"], 1)
         view.delete()
-        self.assertEqual(self.client.get(reverse("plugins:netbox_planning:task_card", args=[task.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("plugins:netbox_planning:task_card", args=[task.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse(KANBAN, args=[self.board.pk])).context["total"], 0)
+
+    def test_constrained_view_permission_that_no_longer_matches_answers_404(self):
+        constrained = self.grant(Task, ["view"], {"title": "Vanish"})
+        self.grant(Board, ["view"])
+        self.grant(TaskStatus, ["view"])
+        (task,) = self.make(["Vanish"])
+        url = reverse("plugins:netbox_planning:task_card", args=[task.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        Task.objects.filter(pk=task.pk).update(title="Renamed")
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(reverse(KANBAN, args=[self.board.pk])).context["total"], 0)
+        constrained.delete()
+
+
+@override_settings(EXEMPT_VIEW_PERMISSIONS=[], LOGIN_REQUIRED=True)
+class ReviewFixesTest(PermissionMixin, BoardFixture, TestCase):
+    """Findings of the M3 security review (H1, M1, M3, L1, L2, L3)."""
+
+    def field(self, task, group, data):
+        url = reverse("plugins:netbox_planning:task_field", args=[task.pk, group])
+        return self.client.post(url, {"etag": task_service.etag(Task.objects.get(pk=task.pk)), **data}, **JSON)
+
+    def test_field_edits_are_change_logged_with_the_true_pre_change_state(self):
+        # H1: the form wrote the new values into the instance before snapshot(), so nothing (or a wrong
+        # prechange) was logged.
+        self.board_user("change")
+        (task,) = self.make(["Before"])
+        Task.objects.filter(pk=task.pk).update(description="old text", priority="low")
+        for group, data, field, old, new in (
+            ("title", {"title": "After"}, "title", "Before", "After"),
+            ("priority", {"priority": "urgent"}, "priority", "low", "urgent"),
+            ("due", {"due_date": "2026-12-31"}, "due_date", None, "2026-12-31"),
+            ("description", {"description": "new text"}, "description", "old text", "new text"),
+        ):
+            with self.subTest(group=group):
+                count = ObjectChange.objects.filter(changed_object_id=task.pk, action="update").count()
+                self.assertEqual(self.field(task, group, data).status_code, 200)
+                changes = ObjectChange.objects.filter(changed_object_id=task.pk, action="update").order_by("pk")
+                self.assertEqual(changes.count(), count + 1)
+                change = changes.last()
+                self.assertEqual(change.prechange_data[field], old)
+                self.assertEqual(change.postchange_data[field], new)
+
+    def test_refused_writes_discard_queued_events(self):
+        # M1: a write saved and then refused by the permission re-check must not leave events to be flushed.
+        user = self.user
+        self.grant(Board, ["view"])
+        self.grant(TaskStatus, ["view"])
+        self.grant(Task, ["view"])
+        self.grant(Task, ["change"], {"status__name": "To do", "title__startswith": "Keep"})
+        self.grant(Task, ["add"], {"title__startswith": "ok"})
+        self.grant(TaskStatus, ["add"], {"name": "Fine"})
+        (task,) = self.make(["Keep me"])
+        refused = {
+            "move": (
+                reverse("plugins:netbox_planning:task_move", args=[task.pk]),
+                {"status": self.doing.pk},
+            ),
+            "field": (reverse("plugins:netbox_planning:task_field", args=[task.pk, "title"]), {"title": "Lost"}),
+            "quick_add": (
+                reverse("plugins:netbox_planning:board_quick_add", args=[self.board.pk]),
+                {"status": self.todo.pk, "title": "bad"},
+            ),
+            "add_column": (reverse("plugins:netbox_planning:board_add_column", args=[self.board.pk]), {"name": "Nope"}),
+        }
+        for name, (url, data) in refused.items():
+            with self.subTest(view=name), mock.patch("netbox_planning.kanban_views.clear_events") as signal:
+                response = self.client.post(url, data, **JSON)
+                self.assertEqual(response.status_code, 403, response.content[:200])
+                signal.send.assert_called_once()
+        self.assertEqual(Task.objects.get(pk=task.pk).status, self.todo)
+        self.assertEqual(Task.objects.get(pk=task.pk).title, "Keep me")
+        self.assertFalse(Task.objects.filter(title="bad").exists())
+        self.assertFalse(TaskStatus.objects.filter(name="Nope").exists())
+        del user
+
+    def test_error_on_a_field_outside_the_saved_group_is_a_400_not_a_500(self):
+        self.board_user("change")
+        (task,) = self.make(["Dates"])
+        Task.objects.filter(pk=task.pk).update(due_date=datetime.date(2026, 12, 1))
+        response = self.field(task, "start", {"start_date": "2026-12-10"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Due date is before the start date.", json.dumps(response.json()["errors"]))
+        self.assertIn("drawer", response.json())
+        # A task whose stored dates are already inconsistent: saving its title reports it instead of failing.
+        Task.objects.filter(pk=task.pk).update(start_date=datetime.date(2026, 12, 10))
+        response = self.field(task, "title", {"title": "Renamed"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Task.objects.get(pk=task.pk).title, "Dates")
+
+    def test_choice_lists_are_capped_but_validation_is_not(self):
+        from netbox_planning import forms as nbp_forms
+
+        self.board_user()
+        self.grant(Tag, ["view"])
+        for n in range(4):
+            Tag.objects.create(name=f"cap{n}", slug=f"cap{n}")
+        with mock.patch.object(nbp_forms, "CHOICE_CAP", 2):
+            form = nbp_forms.KanbanFilterForm({"tag": ["cap3"]}, user=self.user, board=self.board)
+            self.assertEqual(len(list(form.fields["tag"].choices)), 2)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual([t.slug for t in form.filters().tags], ["cap3"])
+
+    def test_drawer_names_board_and_status_only_when_viewable(self):
+        # M3: the context tells the template (gated by the frontend) when not to print the names.
+        self.grant(Task, ["view"])
+        self.grant(Board, ["view"], {"slug": "other"})
+        self.grant(TaskStatus, ["view"], {"name": "Done"})
+        (task,) = self.make(["Hidden context"])
+        url = reverse("plugins:netbox_planning:task_drawer", args=[task.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["board_visible"])
+        self.assertFalse(response.context["status_visible"])
+        self.grant(Board, ["view"], {"slug": "noc"})
+        self.grant(TaskStatus, ["view"], {"name": "To do"})
+        response = self.client.get(url)
+        self.assertTrue(response.context["board_visible"])
+        self.assertTrue(response.context["status_visible"])
+
+    def test_unassigned_filter_does_not_reveal_hidden_assignees(self):
+        # L1: a task assigned only to a user the viewer cannot see still counts as "nobody the viewer can see".
+        self.board_user()
+        other = User.objects.create_user(username="someone-else")
+        a, b = self.make(["Assigned elsewhere", "Nobody"])
+        a.assignees.add(other)
+        response = self.client.get(reverse(KANBAN, args=[self.board.pk]) + "?unassigned=on")
+        titles = [card.title for column in response.context["columns"] for card in column.cards]
+        self.assertCountEqual(titles, ["Assigned elsewhere", "Nobody"])
+        self.grant(User, ["view"])
+        response = self.client.get(reverse(KANBAN, args=[self.board.pk]) + "?unassigned=on")
+        titles = [card.title for column in response.context["columns"] for card in column.cards]
+        self.assertEqual(titles, ["Nobody"])
+
+    def test_total_excludes_tasks_in_statuses_the_viewer_cannot_see(self):
+        self.grant(Board, ["view"])
+        self.grant(Task, ["view"])
+        self.grant(TaskStatus, ["view"], {"name": "To do"})
+        self.make(["Seen"])
+        self.make(["Unseen"], self.doing)
+        response = self.client.get(reverse(KANBAN, args=[self.board.pk]))
+        self.assertEqual(response.context["total"], 1)
+
+    def test_gone_or_hidden_task_after_a_conflict_answers_404_not_500(self):
+        # L2
+        self.board_user("change")
+        (task,) = self.make(["Soon gone"])
+        url = reverse("plugins:netbox_planning:task_field", args=[task.pk, "title"])
+        etag = task_service.etag(task)
+        Task.objects.filter(pk=task.pk).delete()
+        response = self.client.post(url, {"title": "x", "etag": etag}, **JSON)
+        self.assertEqual(response.status_code, 404)
+        (task,) = self.make(["Leaves view"])
+        with mock.patch.object(
+            task_service, "update_fields", side_effect=task_service.TaskConflict("stale", 'W/"x"', stale=True)
+        ):
+            Task.objects.filter(pk=task.pk).delete()
+            url = reverse("plugins:netbox_planning:task_field", args=[task.pk, "title"])
+            self.assertEqual(self.client.post(url, {"title": "x", "etag": 'W/"y"'}, **JSON).status_code, 404)
+
+    def test_api_move_to_a_state_the_caller_cannot_view_answers_204(self):
+        self.grant(Board, ["view"])
+        self.grant(TaskStatus, ["view"])
+        self.grant(Task, ["view"], {"status__name": "To do"})
+        self.grant(Task, ["change"])
+        (task,) = self.make(["Leaving"])
+        token = Token.objects.create(user=self.user)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {TOKEN_PREFIX}{token.key}.{token.token}")
+        response = client.post(
+            reverse("plugins-api:netbox_planning-api:task-move", args=[task.pk]),
+            {"status": self.doing.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 204, response.content[:200])
+        self.assertEqual(Task.objects.get(pk=task.pk).status, self.doing)
+
+    def test_huge_offset_is_clamped(self):
+        # L3
+        self.board_user()
+        self.make(["One"])
+        url = reverse("plugins:netbox_planning:board_column", args=[self.board.pk, self.todo.pk])
+        response = self.client.get(url + "?offset=99999999999999999999999")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["X-NBP-Has-More"], "0")
