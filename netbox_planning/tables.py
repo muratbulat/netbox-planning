@@ -5,9 +5,11 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+from netbox.context import current_request
 from netbox.tables import NetBoxTable, PrimaryModelTable, columns
 
 from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .services import visibility
 
 __all__ = (
     "BoardTable",
@@ -135,6 +137,35 @@ class MilestoneTable(NetBoxTable):
         default_columns = ("pk", "board", "name", "due_date", "open_task_count", "task_count")
 
 
+class VisibleAssigneesColumn(columns.ManyToManyColumn):
+    """Assignees the viewer may see (TaskTable.visible_people); the viewer always sees themself."""
+
+    _visible = frozenset()
+
+    def filter(self, qs):
+        return [person for person in super().filter(qs) if person.pk in self._visible]
+
+    def render(self, value, table):
+        self._visible = table.visible_people()
+        return super().render(value)
+
+    def value(self, value, table):
+        self._visible = table.visible_people()
+        return super().value(value)
+
+
+class VisibleTeamColumn(tables.Column):
+    """The team, only if the viewer may see it (TaskTable.visible_teams)."""
+
+    def render(self, value, record, table):
+        if record.team_id not in table.visible_teams():
+            return self.default
+        return value
+
+    def value(self, value, record, table):
+        return value if record.team_id in table.visible_teams() else ""
+
+
 class TaskTable(NetBoxTable):
     title = tables.Column(verbose_name=_("Title"), linkify=True)
     board = tables.Column(verbose_name=_("Board"), linkify=True)
@@ -142,8 +173,10 @@ class TaskTable(NetBoxTable):
     status_group = columns.ChoiceFieldColumn(accessor="status__group", verbose_name=_("Status group"), orderable=False)
     priority = columns.ChoiceFieldColumn(verbose_name=_("Priority"))
     milestone = tables.Column(verbose_name=_("Milestone"), linkify=True)
-    assignees = columns.ManyToManyColumn(verbose_name=_("Assignees"))
-    team = tables.Column(verbose_name=_("Team"))
+    # People and teams follow the board/drawer rule (services.visibility); the visible ids are computed once per
+    # table render for the rows being shown (no query per row).
+    assignees = VisibleAssigneesColumn(verbose_name=_("Assignees"))
+    team = VisibleTeamColumn(verbose_name=_("Team"))
     start_date = columns.DateColumn(verbose_name=pgettext_lazy("netbox_planning", "Start"))
     due_date = columns.DateColumn(verbose_name=_("Due"))
     due_time = tables.Column(verbose_name=_("Due time"))
@@ -180,6 +213,34 @@ class TaskTable(NetBoxTable):
             "last_updated",
         )
         default_columns = ("pk", "title", "board", "status", "priority", "assignees", "team", "milestone", "due_date")
+
+    def configure(self, request):
+        self._nbp_viewer = request.user
+        super().configure(request)
+
+    def _viewer(self):
+        viewer = getattr(self, "_nbp_viewer", None)
+        if viewer is None:
+            request = getattr(self, "request", None) or current_request.get()
+            viewer = getattr(request, "user", None)
+        return viewer
+
+    def _shown_records(self):
+        page = getattr(self, "page", None)
+        rows = page.object_list if page is not None else self.rows
+        return [row.record for row in rows]
+
+    def visible_people(self):
+        if not hasattr(self, "_nbp_people"):
+            ids = {person.pk for record in self._shown_records() for person in record.assignees.all()}
+            self._nbp_people = visibility.visible_user_ids(self._viewer(), ids)
+        return self._nbp_people
+
+    def visible_teams(self):
+        if not hasattr(self, "_nbp_teams"):
+            ids = {record.team_id for record in self._shown_records()}
+            self._nbp_teams = visibility.visible_group_ids(self._viewer(), ids)
+        return self._nbp_teams
 
 
 class TaskObjectTable(NetBoxTable):

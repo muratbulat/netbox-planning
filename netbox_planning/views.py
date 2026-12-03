@@ -34,7 +34,7 @@ from utilities.views import ContentTypePermissionRequiredMixin, GetRelatedModels
 from . import filtersets, forms, kanban_views, tables
 from .choices import TaskStatusGroupChoices
 from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
-from .services import calendar, conflicts
+from .services import calendar, conflicts, visibility
 from .utils.object_types import is_linkable
 from .utils.permissions import restricted_count
 
@@ -72,23 +72,38 @@ class MilestonePanel(panels.ObjectAttributesPanel):
     description = attrs.TextAttr("description")
 
 
-class TaskPanel(panels.ObjectAttributesPanel):
+class VisiblePeopleMixin:
+    """
+    People and teams on the task page follow the board/drawer rule (services.visibility): assignees and the creator
+    only if the viewer may view them (the viewer always sees themself), the team only if the viewer may view it.
+    The attributes below read ``task.visible_*``, set here once per request.
+    """
+
+    def get_context(self, context):
+        request = context.get("request")
+        task = context.get("object")
+        if task is not None:
+            visibility.annotate_task(getattr(request, "user", None), task)
+        return super().get_context(context)
+
+
+class TaskPanel(VisiblePeopleMixin, panels.ObjectAttributesPanel):
     board = attrs.RelatedObjectAttr("board", linkify=True)
     status = attrs.RelatedObjectAttr("status", linkify=True, colored=True)
     priority = attrs.ChoiceAttr("priority")
     milestone = attrs.RelatedObjectAttr("milestone", linkify=True, colored=True)
-    assignees = attrs.RelatedObjectListAttr("assignees", label=_("Assignees"))
-    team = attrs.RelatedObjectAttr("team")
+    assignees = attrs.RelatedObjectListAttr("visible_assignees", label=_("Assignees"))
+    team = attrs.RelatedObjectAttr("visible_team", label=_("Team"))
     maintenance_window = attrs.RelatedObjectAttr("maintenance_window", linkify=True, label=_("Maintenance window"))
 
 
-class TaskSchedulePanel(panels.ObjectAttributesPanel):
+class TaskSchedulePanel(VisiblePeopleMixin, panels.ObjectAttributesPanel):
     start_date = attrs.DateTimeAttr("start_date", spec="date", label=_("Start date"))
     start_time = attrs.TextAttr("start_time", label=_("Start time"))
     due_date = attrs.DateTimeAttr("due_date", spec="date", label=_("Due date"))
     due_time = attrs.TextAttr("due_time", label=_("Due time"))
     closed_at = attrs.DateTimeAttr("closed_at", spec="minutes", label=_("Closed"))
-    created_by = attrs.TextAttr("created_by", label=_("Created by"))
+    created_by = attrs.TextAttr("visible_created_by", label=_("Created by"))
 
 
 class MaintenanceWindowPanel(panels.ObjectAttributesPanel):
