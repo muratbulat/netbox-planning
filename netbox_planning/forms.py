@@ -463,3 +463,25 @@ class TaskReferenceFilterForm(NetBoxModelFilterSetForm):
     task_id = DynamicModelMultipleChoiceField(queryset=Task.objects.all(), required=False, label=_("Task"))
     board_id = DynamicModelMultipleChoiceField(queryset=Board.objects.all(), required=False, label=_("Board"))
     scheme = forms.MultipleChoiceField(choices=TaskReferenceSchemeChoices, required=False, label=_("Scheme"))
+
+
+#
+# Calendar
+#
+
+
+class CalendarFilterForm(forms.Form):
+    """Calendar toolbar filters (GET). Choices come from NetBox's REST API, so they are permission-restricted."""
+
+    board_id = DynamicModelMultipleChoiceField(queryset=Board.objects.all(), required=False, label=_("Board"))
+    status_id = DynamicModelMultipleChoiceField(
+        queryset=TaskStatus.objects.all(), required=False, label=_("Status"), query_params={"board_id": "$board_id"}
+    )
+    assignee_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False, label=_("Assignee"))
+    team_id = DynamicModelMultipleChoiceField(queryset=Group.objects.all(), required=False, label=_("Team"))
+    kind = forms.MultipleChoiceField(
+        choices=(("task", _("Tasks")), ("milestone", _("Milestones"))),
+        required=False,
+        label=_("Show"),
+        widget=forms.CheckboxSelectMultiple,
+    )

@@ -276,6 +276,36 @@ objects (`id`, `title`, `start`, `end`, `allDay`, `url`, `color`,
 Mutations from the calendar use the normal endpoints: `PATCH tasks/{id}/`
 with shifted dates, `PATCH milestones/{id}/ {due_date}`.
 
+**As implemented (M4, calendar part):**
+
+- Parameters: `start`, `end` (`YYYY-MM-DD`, `end` exclusive), repeatable or
+  comma-separated `kind`, `board_id`, `assignee_id`, `team_id`,
+  `status_id`, and `format=json|fullcalendar`.
+- 400 bodies map the parameter to a list of messages:
+  `This field is required.`, `Expected YYYY-MM-DD.`, `End is before
+  start.`, `End must be after start.` (empty range), `The range is limited
+  to {days} days.`, `Unknown kind: {kind}.`, `Expected a list of IDs.`
+  403: `You need permission to view tasks.`
+- Filters on fields only tasks have (`assignee_id`, `team_id`,
+  `status_id`) cannot match milestones: while any is set, milestones are
+  left out. `board_id` applies to both. Filters only narrow the
+  permission-restricted querysets.
+- Each task and milestone also carries `api_url`, `editable` (the caller
+  may `change` it, constraints included) and `etag` (use as `If-Match`).
+  The response adds `unavailable_kinds` (`["change", "maintenance"]` until
+  those models exist); `changes` and `maintenance` are empty lists.
+- Task `start_time`/`due_time` are `HH:MM:SS` wall-clock values without an
+  offset (the model stores no time zone); `timezone` is the caller's
+  calendar time zone.
+- FullCalendar events use `backgroundColor`/`borderColor` (status colour,
+  tinted) instead of `color`, plus `editable`, `startEditable`,
+  `durationEditable` (tasks with both dates only) and `classNames`. Timed
+  events have no offset (the page runs FullCalendar in `UTC` mode);
+  all-day events have an exclusive `end`.
+- Rescheduling: send `If-Match: <etag>`; a concurrent change returns 412
+  with the current `ETag`, invalid dates 400, a missing permission 403 or
+  404.
+
 ## 7. iCalendar feed
 
 `GET /plugins/planning/calendar.ics?token=<feed token>` (a plain Django view,

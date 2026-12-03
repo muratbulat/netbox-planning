@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 00:01+0000\n"
+"POT-Creation-Date: 2026-12-03 01:06+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -30,6 +30,12 @@ msgstr "Belirtilen özniteliklerle ilgili nesne bulunamadı: {id}"
 
 msgid "You can't link an object you can't view."
 msgstr "Görüntüleyemediğiniz bir nesneyi bağlayamazsınız."
+
+msgid "Calendar"
+msgstr "Takvim"
+
+msgid "You need permission to view tasks."
+msgstr "Görevleri görüntüleme izniniz olmalıdır."
 
 msgid "Backlog"
 msgstr "Bekleyen işler"
@@ -226,6 +232,15 @@ msgstr "Referans"
 msgid "Scheme"
 msgstr "Şema"
 
+msgid "Tasks"
+msgstr "Görevler"
+
+msgid "Milestones"
+msgstr "Kilometre Taşları"
+
+msgid "Show"
+msgstr "Göster"
+
 msgid "name"
 msgstr "ad"
 
@@ -421,14 +436,8 @@ msgstr "İçe aktar"
 msgid "Work"
 msgstr "İş"
 
-msgid "Tasks"
-msgstr "Görevler"
-
 msgid "Boards"
 msgstr "Panolar"
-
-msgid "Milestones"
-msgstr "Kilometre Taşları"
 
 msgid "Configuration"
 msgstr "Yapılandırma"
@@ -441,6 +450,42 @@ msgstr "Bağlı Nesneler"
 
 msgid "References"
 msgstr "Referanslar"
+
+msgid "NetBox default"
+msgstr "NetBox varsayılanı"
+
+msgid "Calendar time zone"
+msgstr "Takvim saat dilimi"
+
+msgid ""
+"Decides what “today” and “now” are on the planning calendar. Task times are "
+"shown as entered."
+msgstr ""
+"Planlama takviminde “bugün” ve “şimdi”nin ne olduğunu belirler. Görev "
+"saatleri girildiği gibi gösterilir."
+
+msgid "This field is required."
+msgstr "Bu alan zorunludur."
+
+msgid "Expected YYYY-MM-DD."
+msgstr "YYYY-AA-GG biçimi bekleniyor."
+
+msgid "End is before start."
+msgstr "Bitiş, başlangıçtan önce."
+
+msgid "End must be after start."
+msgstr "Bitiş, başlangıçtan sonra olmalıdır."
+
+#, python-brace-format
+msgid "The range is limited to {days} days."
+msgstr "Aralık en fazla {days} gün olabilir."
+
+#, python-brace-format
+msgid "Unknown kind: {kind}."
+msgstr "Bilinmeyen tür: {kind}."
+
+msgid "Expected a list of IDs."
+msgstr "Bir kimlik listesi bekleniyor."
 
 msgid "Name"
 msgstr "İsim"
@@ -473,14 +518,40 @@ msgstr "Kapalı"
 msgid "Identifier"
 msgstr "Tanımlayıcı"
 
+msgid "Add task"
+msgstr "Görev ekle"
+
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgid "Apply"
+msgstr "Uygula"
+
+msgid ""
+"Assignee, team and status filters apply to tasks only; milestones are hidden "
+"while one of them is set."
+msgstr ""
+"Atanan kişi, ekip ve durum filtreleri yalnızca görevlere uygulanır; "
+"bunlardan biri ayarlıyken kilometre taşları gizlenir."
+
+msgid ""
+"Maintenance windows, outages and planned changes will appear here once those "
+"features are available."
+msgstr ""
+"Bakım pencereleri, kesintiler ve planlı değişiklikler bu özellikler "
+"kullanıma sunulduğunda burada görünecek."
+
+msgid "The calendar needs JavaScript."
+msgstr "Takvim için JavaScript gereklidir."
+
+msgid "Show dated tasks as a list"
+msgstr "Tarihli görevleri liste olarak göster"
+
 msgid "Start time"
 msgstr "Başlangıç saati"
 
 msgid "External ID"
 msgstr "Harici kimlik"
-
-msgid "Add task"
-msgstr "Görev ekle"
 
 msgid "Add status"
 msgstr "Durum ekle"
@@ -499,3 +570,70 @@ msgstr "Nesne bağla"
 
 msgid "Add reference"
 msgstr "Referans ekle"
+
+msgid "Agenda"
+msgstr "Ajanda"
+
+msgid "Reschedule?"
+msgstr "Yeniden planlansın mı?"
+
+#, python-brace-format
+msgid "Move “{title}” to {when}?"
+msgstr "“{title}” {when} tarihine taşınsın mı?"
+
+msgid "Reschedule"
+msgstr "Yeniden planla"
+
+msgid "Cancel"
+msgstr "İptal"
+
+#, python-brace-format
+msgid "Rescheduled “{title}” to {when}."
+msgstr "“{title}” {when} tarihine yeniden planlandı."
+
+msgid "Rescheduling cancelled; nothing was changed."
+msgstr "Yeniden planlama iptal edildi; hiçbir şey değiştirilmedi."
+
+#, python-brace-format
+msgid ""
+"“{title}” was changed by someone else in the meantime. The calendar has been "
+"refreshed; check the new dates and try again."
+msgstr ""
+"“{title}” bu arada başka biri tarafından değiştirildi. Takvim yenilendi; "
+"yeni tarihleri kontrol edip tekrar deneyin."
+
+#, python-brace-format
+msgid "You don't have permission to change “{title}”. Nothing was changed."
+msgstr "“{title}” öğesini değiştirme izniniz yok. Hiçbir şey değiştirilmedi."
+
+#, python-brace-format
+msgid "“{title}” no longer exists or is no longer visible to you."
+msgstr "“{title}” artık mevcut değil veya sizin için görünür değil."
+
+#, python-brace-format
+msgid "“{title}” could not be rescheduled: {errors}"
+msgstr "“{title}” yeniden planlanamadı: {errors}"
+
+msgid ""
+"Moving between all-day and timed slots is not supported. Edit the task "
+"instead."
+msgstr ""
+"Tüm gün ve saatli alanlar arasında taşıma desteklenmiyor. Bunun yerine "
+"görevi düzenleyin."
+
+msgid "The server could not be reached. Nothing was changed."
+msgstr "Sunucuya ulaşılamadı. Hiçbir şey değiştirilmedi."
+
+msgid "Calendar events could not be loaded."
+msgstr "Takvim etkinlikleri yüklenemedi."
+
+msgid "Read-only: you can't change this item."
+msgstr "Salt okunur: bu öğeyi değiştiremezsiniz."
+
+#, python-brace-format
+msgid "Add task due {date}"
+msgstr "{date} teslimli görev ekle"
+
+#, python-brace-format
+msgid "Tasks: {tasks} · Milestones: {milestones}"
+msgstr "Görevler: {tasks} · Kilometre taşları: {milestones}"

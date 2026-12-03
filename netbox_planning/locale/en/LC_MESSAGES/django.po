@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 00:01+0000\n"
+"POT-Creation-Date: 2026-12-03 01:06+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -28,6 +28,12 @@ msgid "Related object not found using the provided attributes: {id}"
 msgstr ""
 
 msgid "You can't link an object you can't view."
+msgstr ""
+
+msgid "Calendar"
+msgstr ""
+
+msgid "You need permission to view tasks."
 msgstr ""
 
 msgid "Backlog"
@@ -224,6 +230,15 @@ msgstr ""
 msgid "Scheme"
 msgstr ""
 
+msgid "Tasks"
+msgstr ""
+
+msgid "Milestones"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
 msgid "name"
 msgstr ""
 
@@ -416,13 +431,7 @@ msgstr ""
 msgid "Work"
 msgstr ""
 
-msgid "Tasks"
-msgstr ""
-
 msgid "Boards"
-msgstr ""
-
-msgid "Milestones"
 msgstr ""
 
 msgid "Configuration"
@@ -435,6 +444,40 @@ msgid "Linked Objects"
 msgstr ""
 
 msgid "References"
+msgstr ""
+
+msgid "NetBox default"
+msgstr ""
+
+msgid "Calendar time zone"
+msgstr ""
+
+msgid ""
+"Decides what “today” and “now” are on the planning calendar. Task times are "
+"shown as entered."
+msgstr ""
+
+msgid "This field is required."
+msgstr ""
+
+msgid "Expected YYYY-MM-DD."
+msgstr ""
+
+msgid "End is before start."
+msgstr ""
+
+msgid "End must be after start."
+msgstr ""
+
+#, python-brace-format
+msgid "The range is limited to {days} days."
+msgstr ""
+
+#, python-brace-format
+msgid "Unknown kind: {kind}."
+msgstr ""
+
+msgid "Expected a list of IDs."
 msgstr ""
 
 msgid "Name"
@@ -468,13 +511,35 @@ msgstr ""
 msgid "Identifier"
 msgstr ""
 
+msgid "Add task"
+msgstr ""
+
+msgid "Reset"
+msgstr ""
+
+msgid "Apply"
+msgstr ""
+
+msgid ""
+"Assignee, team and status filters apply to tasks only; milestones are hidden "
+"while one of them is set."
+msgstr ""
+
+msgid ""
+"Maintenance windows, outages and planned changes will appear here once those "
+"features are available."
+msgstr ""
+
+msgid "The calendar needs JavaScript."
+msgstr ""
+
+msgid "Show dated tasks as a list"
+msgstr ""
+
 msgid "Start time"
 msgstr ""
 
 msgid "External ID"
-msgstr ""
-
-msgid "Add task"
 msgstr ""
 
 msgid "Add status"
@@ -493,4 +558,67 @@ msgid "Link object"
 msgstr ""
 
 msgid "Add reference"
+msgstr ""
+
+msgid "Agenda"
+msgstr ""
+
+msgid "Reschedule?"
+msgstr ""
+
+#, python-brace-format
+msgid "Move “{title}” to {when}?"
+msgstr ""
+
+msgid "Reschedule"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+#, python-brace-format
+msgid "Rescheduled “{title}” to {when}."
+msgstr ""
+
+msgid "Rescheduling cancelled; nothing was changed."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"“{title}” was changed by someone else in the meantime. The calendar has been "
+"refreshed; check the new dates and try again."
+msgstr ""
+
+#, python-brace-format
+msgid "You don't have permission to change “{title}”. Nothing was changed."
+msgstr ""
+
+#, python-brace-format
+msgid "“{title}” no longer exists or is no longer visible to you."
+msgstr ""
+
+#, python-brace-format
+msgid "“{title}” could not be rescheduled: {errors}"
+msgstr ""
+
+msgid ""
+"Moving between all-day and timed slots is not supported. Edit the task "
+"instead."
+msgstr ""
+
+msgid "The server could not be reached. Nothing was changed."
+msgstr ""
+
+msgid "Calendar events could not be loaded."
+msgstr ""
+
+msgid "Read-only: you can't change this item."
+msgstr ""
+
+#, python-brace-format
+msgid "Add task due {date}"
+msgstr ""
+
+#, python-brace-format
+msgid "Tasks: {tasks} · Milestones: {milestones}"
 msgstr ""

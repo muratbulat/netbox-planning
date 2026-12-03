@@ -1,0 +1,73 @@
+/* netbox-planning calendar: FullCalendar themed with NetBox (Tabler/Bootstrap) variables, so light and dark follow the
+ * NetBox colour mode automatically. */
+.nbp-calendar {
+  --fc-border-color: var(--tblr-border-color);
+  --fc-page-bg-color: var(--tblr-bg-surface, var(--tblr-body-bg));
+  --fc-neutral-bg-color: var(--tblr-bg-surface-secondary, var(--tblr-secondary-bg));
+  --fc-neutral-text-color: var(--tblr-secondary-color);
+  --fc-list-event-hover-bg-color: var(--tblr-bg-surface-secondary, var(--tblr-secondary-bg));
+  --fc-today-bg-color: rgba(var(--tblr-primary-rgb), 0.08);
+  --fc-now-indicator-color: var(--tblr-danger);
+  --fc-highlight-color: rgba(var(--tblr-primary-rgb), 0.15);
+  --fc-button-text-color: var(--tblr-body-color);
+  --fc-button-bg-color: var(--tblr-bg-surface, var(--tblr-body-bg));
+  --fc-button-border-color: var(--tblr-border-color);
+  --fc-button-hover-bg-color: var(--tblr-bg-surface-secondary, var(--tblr-secondary-bg));
+  --fc-button-hover-border-color: var(--tblr-border-color);
+  --fc-button-active-bg-color: var(--tblr-primary);
+  --fc-button-active-border-color: var(--tblr-primary);
+  --fc-event-text-color: var(--tblr-body-color);
+  color: var(--tblr-body-color);
+}
+.nbp-calendar a,
+.nbp-calendar .fc-col-header-cell-cushion,
+.nbp-calendar .fc-daygrid-day-number,
+.nbp-calendar .fc-list-day-text,
+.nbp-calendar .fc-list-day-side-text {
+  color: var(--tblr-body-color);
+  text-decoration: none;
+}
+.nbp-calendar .fc-button-primary:not(:disabled).fc-button-active,
+.nbp-calendar .fc-button-primary:not(:disabled):active {
+  color: #fff;
+}
+.nbp-calendar .fc-toolbar-title {
+  font-size: 1.25rem;
+}
+.nbp-calendar .fc-event.nbp-task .fc-event-title,
+.nbp-calendar .fc-event.nbp-task .fc-event-time {
+  color: var(--tblr-emphasis-color, var(--tblr-body-color));
+}
+.nbp-calendar .fc-event.nbp-milestone,
+.nbp-calendar .fc-event.nbp-milestone .fc-event-title {
+  color: #fff;
+  font-weight: 600;
+}
+.nbp-calendar .fc-event.nbp-closed .fc-event-title {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+.nbp-calendar .fc-event[data-editable="false"] {
+  cursor: pointer;
+}
+.nbp-calendar .fc-daygrid-dot-event .fc-event-title,
+.nbp-calendar .fc-list-event-title a {
+  color: var(--tblr-body-color);
+}
+.nbp-toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1090;
+  max-width: 28rem;
+}
+.nbp-dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+}
+.nbp-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}

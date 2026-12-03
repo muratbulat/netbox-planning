@@ -1,0 +1,102 @@
+{% extends 'generic/_base.html' %}
+{% load static %}
+{% load i18n %}
+{% load form_helpers %}
+
+{% block title %}{% trans "Calendar" %}{% endblock %}
+
+{% block head %}
+  <link rel="stylesheet" href="{% static 'netbox_planning/css/calendar.css' %}">
+{% endblock head %}
+
+{% block controls %}
+  <div class="btn-list">
+    <span class="badge text-bg-secondary align-self-center" title="{% trans 'Calendar time zone' %}" id="nbp-calendar-timezone">
+      <i class="mdi mdi-earth" aria-hidden="true"></i> {{ timezone }}
+    </span>
+    {% if config.addTaskUrl %}
+      <a href="{{ config.addTaskUrl }}" class="btn btn-primary" id="nbp-calendar-add">
+        <i class="mdi mdi-plus-thick" aria-hidden="true"></i> <span>{% trans "Add task" %}</span>
+      </a>
+    {% endif %}
+  </div>
+{% endblock controls %}
+
+{% block content %}
+  <div class="card mb-3">
+    <div class="card-body">
+      <form method="get" class="row g-2 align-items-end" id="nbp-calendar-filters">
+        {% for field in form %}
+          {% if field.name != "kind" %}
+            <div class="col-12 col-md-6 col-xl-3">
+              <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </div>
+          {% endif %}
+        {% endfor %}
+        <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+          <fieldset class="d-flex flex-wrap gap-3">
+            <legend class="visually-hidden">{{ form.kind.label }}</legend>
+            {% for choice in form.kind %}
+              <div class="form-check form-check-inline mb-0">
+                {# Rendered here: NetBox's input widget template adds .form-control, which distorts checkboxes. #}
+                <input class="form-check-input" type="checkbox" name="{{ form.kind.html_name }}" value="{{ choice.data.value }}"
+                       id="{{ choice.id_for_label }}"{% if choice.data.selected %} checked{% endif %}>
+                <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
+              </div>
+            {% endfor %}
+          </fieldset>
+          <input type="hidden" name="view" value="{{ config.initialView }}" id="nbp-calendar-view-input">
+          <input type="hidden" name="date" value="{{ config.initialDate|default:'' }}" id="nbp-calendar-date-input">
+          <div class="ms-auto btn-list">
+            <a href="{% url 'plugins:netbox_planning:calendar' %}" class="btn btn-outline-danger">
+              <i class="mdi mdi-backspace" aria-hidden="true"></i> {% trans "Reset" %}
+            </a>
+            <button type="submit" class="btn btn-primary">
+              <i class="mdi mdi-filter" aria-hidden="true"></i> {% trans "Apply" %}
+            </button>
+          </div>
+        </div>
+      </form>
+      <p class="text-secondary small mt-2 mb-0">
+        {% trans "Assignee, team and status filters apply to tasks only; milestones are hidden while one of them is set." %}
+        {% if unavailable_kinds %}
+          {% trans "Maintenance windows, outages and planned changes will appear here once those features are available." %}
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body">
+      <p class="small text-secondary mb-2" id="nbp-calendar-counts" aria-live="polite"></p>
+      <div id="nbp-calendar" class="nbp-calendar" data-testid="calendar"></div>
+      <noscript>
+        <p>{% trans "The calendar needs JavaScript." %}
+          <a href="{% url 'plugins:netbox_planning:task_list' %}?has_due_date=True">{% trans "Show dated tasks as a list" %}</a>
+        </p>
+      </noscript>
+    </div>
+  </div>
+
+  <div class="nbp-toasts" id="nbp-calendar-messages" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <dialog id="nbp-calendar-confirm" class="nbp-dialog" aria-labelledby="nbp-calendar-confirm-title">
+    <form method="dialog" class="card mb-0">
+      <div class="card-header"><h2 class="card-title h4 mb-0" id="nbp-calendar-confirm-title"></h2></div>
+      <div class="card-body"><p class="mb-0" id="nbp-calendar-confirm-body"></p></div>
+      <div class="card-footer d-flex justify-content-end gap-2">
+        <button value="cancel" class="btn btn-outline-secondary" id="nbp-calendar-confirm-cancel"></button>
+        <button value="ok" class="btn btn-primary" id="nbp-calendar-confirm-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  {{ config|json_script:"nbp-calendar-config" }}
+{% endblock content %}
+
+{% block javascript %}
+  <script src="{% static 'netbox_planning/vendor/fullcalendar/index.global.min.js' %}"></script>
+  <script src="{% static 'netbox_planning/vendor/fullcalendar/locales-all.global.min.js' %}"></script>
+  <script src="{% static 'netbox_planning/js/calendar.js' %}"></script>
+{% endblock javascript %}

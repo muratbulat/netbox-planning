@@ -26,8 +26,29 @@ All notable changes to this project are documented here. The format follows
   (Django `LocaleMiddleware`: the user's NetBox language preference, otherwise
   the browser's language). Catalogs for English (source) and Turkish under
   `netbox_planning/locale/`, compiled `.mo` files shipped in the wheel and sdist.
+- M4 calendar (Planning › Calendar, `/plugins/planning/calendar/`): month,
+  week, day and agenda views of dated tasks and milestones; filters for
+  board, status, assignee, team and kind, all within the user's object
+  permissions; clicking an event opens its detail page; *Add task* with the
+  selected day as due date (native form, `add_task` only).
+- Drag and resize to reschedule, for objects the user may change: confirmed
+  in a dialog, saved through the normal REST endpoints (permission and
+  constraint re-check, model validation, change log) with `If-Match`, so a
+  concurrent change is refused (412) instead of overwritten. Cancel and every
+  error restore the event with a localized message.
+- Calendar REST endpoint `GET /api/plugins/planning/calendar/` (documented
+  JSON and `format=fullcalendar`), backed by `services/calendar.py`, plus
+  `Task.objects.in_range()` (half-open range overlap).
+- User preference *Calendar time zone* (default: NetBox `TIME_ZONE`). Task
+  times are wall-clock values and are shown as entered.
+- FullCalendar 6.1.22 standard bundle and locales vendored with pinned
+  SHA-256 digests (no CDN); licences in `THIRD_PARTY_NOTICES.md`.
+- Not yet available: maintenance windows, outages and planned changes on the
+  calendar (no models yet), and schedule warnings.
 
 ### Fixed
+- `just messages` updates only the plugin's own languages; with `--all` it
+  also created plugin catalogs for every language in NetBox's `LOCALE_PATHS`.
 - Task add and edit forms now show the Description field (M1 browser
   verification, D1).
 - Linked objects and references are titled as in the navigation menu

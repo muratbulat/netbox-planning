@@ -82,6 +82,13 @@ Exit: Danbyte workflows W2, W4, W5 reproduced (see
   list views; drag to reschedule; board and kind filters; timezone user
   preference.
 
+Status: the calendar part is implemented (tasks and milestones; board,
+status, assignee, team and kind filters; confirmed drag/resize with
+If-Match conflict detection; en/tr). Open: MaintenanceWindow and
+MaintenanceImpact models, views, API, `ingest`, the upcoming-maintenance
+panel, maintenance/outage events on the calendar, and schedule warnings
+(they need maintenance windows, freezes and planned changes).
+
 ## M5 — My work, notifications, feeds
 
 - My tasks view and dashboard widget; overdue endpoints and object alerts

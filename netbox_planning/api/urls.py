@@ -1,3 +1,4 @@
+from django.urls import path
 from netbox.api.routers import NetBoxRouter
 
 from . import views
@@ -11,4 +12,7 @@ router.register("tasks", views.TaskViewSet)
 router.register("task-objects", views.TaskObjectViewSet)
 router.register("task-references", views.TaskReferenceViewSet)
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("calendar/", views.CalendarView.as_view(), name="calendar"),
+    *router.urls,
+]

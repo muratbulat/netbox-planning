@@ -241,6 +241,33 @@ Rendering:
 State persists in the URL (`?view=&date=&board_id=&kind=`). Without JS,
 the page shows the same data as a grouped list.
 
+**As implemented (M4, calendar part).** Differences from the above:
+
+- Clicking an event opens the record's detail page (the task drawer comes
+  with M3). Only tasks and milestones are shown; the planned-change and
+  maintenance toggles appear when those models exist, and the page says
+  so.
+- Filters: board, status, assignee, team (assignee/team only for users
+  who may view users/groups; choices are permission-restricted) and kind
+  (tasks, milestones). Assignee, team and status filters hide milestones.
+- `editable` is per event: the user's `change` permission on that object,
+  constraints included. Every drop or resize asks for confirmation
+  (dialog) before saving; cancel, validation errors (400), missing
+  permission (403/404), concurrent changes (412, If-Match) and network
+  errors restore the event with a localized message. Moving an event
+  between the all-day row and timed slots is refused. Resizing changes the
+  due date (and due time) of tasks that have both dates.
+- `timeZone`: FullCalendar runs in `UTC` mode so the wall-clock task times
+  are shown as entered; the user's calendar time zone (preference, else
+  `TIME_ZONE`) supplies "today"/"now" and is shown as a badge.
+- *Add task* is shown with `add_task`; clicking a day sets the due date
+  (`/tasks/add/?due_date=…&return_url=…`, the native form).
+- Labels follow the NetBox language: page strings come from the plugin
+  catalogs, FullCalendar's own labels from its vendored locale bundle.
+  Colours use NetBox's Tabler variables, so light and dark follow NetBox.
+- Counter: "Tasks: N · Milestones: N". No schedule warnings (no backing
+  models yet).
+
 ## 8. Object-page integration
 
 On models listed in `object_tab_models`:

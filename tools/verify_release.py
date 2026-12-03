@@ -98,6 +98,14 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/locale/en/LC_MESSAGES/django.mo",
     "netbox_planning/locale/tr/LC_MESSAGES/django.po",
     "netbox_planning/locale/tr/LC_MESSAGES/django.mo",
+    # Calendar (M4): service, page, script and the vendored FullCalendar bundle (no CDN at runtime).
+    "netbox_planning/services/calendar.py",
+    "netbox_planning/templates/netbox_planning/calendar.html",
+    "netbox_planning/static/netbox_planning/js/calendar.js",
+    "netbox_planning/static/netbox_planning/css/calendar.css",
+    "netbox_planning/static/netbox_planning/vendor/fullcalendar/index.global.min.js",
+    "netbox_planning/static/netbox_planning/vendor/fullcalendar/locales-all.global.min.js",
+    "netbox_planning/static/netbox_planning/vendor/fullcalendar/LICENSE.md",
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]

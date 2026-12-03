@@ -1,0 +1,356 @@
+"""
+Calendar service (ARCHITECTURE.md 4.3).
+
+The only place that decides which dated records appear on the calendar, how the request is validated, how
+records are filtered and restricted by NetBox object permissions, and how they are serialised: as the documented
+JSON feed and as FullCalendar event objects. The REST endpoint and the calendar page both call it.
+
+Time semantics (API_SPECIFICATION.md section 6):
+
+- Ranges are half-open date ranges ``[start, end)``, as FullCalendar requests them.
+- A task occupies the days from its start date to its due date, both inclusive; with only one of the two
+  dates it occupies that day. Date-only events get an exclusive end (``due_date + 1 day``) in FullCalendar
+  form; the documented feed keeps the inclusive model fields.
+- Task dates and times are wall-clock values without a time zone (the model stores plain ``DateField`` and
+  ``TimeField``). They are never converted, so they read the same in every time zone and across daylight-saving
+  changes. The calendar's time zone (the user's ``timezone`` preference, else NetBox ``TIME_ZONE``) decides
+  what "today" and "now" are.
+"""
+
+import datetime
+import re
+import zoneinfo
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.translation import gettext as _
+from netbox.api.viewsets import ETagMixin
+from netbox.plugins import get_plugin_config
+
+from ..models import Milestone, Task
+
+__all__ = (
+    "AVAILABLE_KINDS",
+    "KINDS",
+    "CalendarData",
+    "CalendarQuery",
+    "collect",
+    "fullcalendar_events",
+    "get_timezone",
+    "json_feed",
+    "local_now",
+    "parse_query",
+)
+
+KIND_TASK = "task"
+KIND_MILESTONE = "milestone"
+KIND_CHANGE = "change"
+KIND_MAINTENANCE = "maintenance"
+#: Kinds accepted by the documented API.
+KINDS = (KIND_TASK, KIND_MILESTONE, KIND_CHANGE, KIND_MAINTENANCE)
+#: Kinds whose models exist. Planned changes (M6) and maintenance windows/outages (M4 maintenance) have no
+#: models yet; they are accepted and always return no events.
+AVAILABLE_KINDS = (KIND_TASK, KIND_MILESTONE)
+
+TIMEZONE_PREFERENCE = "plugins.netbox_planning.timezone"
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ID_FILTERS = ("board_id", "assignee_id", "team_id", "status_id")
+
+
+def get_timezone(user):
+    """The user's calendar time zone: the plugin's ``timezone`` preference, else NetBox ``TIME_ZONE``."""
+    name = None
+    if user is not None and getattr(user, "is_authenticated", False):
+        name = user.config.get(TIMEZONE_PREFERENCE)
+    for candidate in (name, settings.TIME_ZONE, "UTC"):
+        if not candidate:
+            continue
+        try:
+            return zoneinfo.ZoneInfo(candidate)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            continue
+    return datetime.UTC
+
+
+def local_now(user, now=None):
+    """Current time as a wall-clock datetime in the user's calendar time zone (naive)."""
+    return (now or timezone.now()).astimezone(get_timezone(user)).replace(tzinfo=None)
+
+
+@dataclass(frozen=True)
+class CalendarQuery:
+    start: datetime.date
+    end: datetime.date
+    kinds: frozenset
+    board_ids: tuple = ()
+    assignee_ids: tuple = ()
+    team_ids: tuple = ()
+    status_ids: tuple = ()
+
+    @property
+    def task_field_filters(self):
+        """Filters on fields only tasks have. Milestones cannot match them and are left out while any is set."""
+        return bool(self.assignee_ids or self.team_ids or self.status_ids)
+
+
+def _values(params, name):
+    if hasattr(params, "getlist"):
+        raw = params.getlist(name)
+    else:
+        raw = params.get(name, [])
+        raw = raw if isinstance(raw, (list, tuple)) else [raw]
+    values = []
+    for item in raw:
+        values.extend(part.strip() for part in str(item).split(",") if part.strip())
+    return values
+
+
+def _date(params, name, errors):
+    values = _values(params, name)
+    if not values:
+        errors[name] = _("This field is required.")
+        return None
+    if len(values) != 1 or not DATE_RE.match(values[0]):
+        errors[name] = _("Expected YYYY-MM-DD.")
+        return None
+    try:
+        return datetime.date.fromisoformat(values[0])
+    except ValueError:
+        errors[name] = _("Expected YYYY-MM-DD.")
+        return None
+
+
+def parse_query(params):
+    """Validate calendar request parameters; raise ValidationError({param: message}) on bad input."""
+    errors = {}
+    start = _date(params, "start", errors)
+    end = _date(params, "end", errors)
+    if start and end:
+        max_days = get_plugin_config("netbox_planning", "calendar_max_days")
+        if end < start:
+            errors["end"] = _("End is before start.")
+        elif end == start:
+            errors["end"] = _("End must be after start.")
+        elif (end - start).days > max_days:
+            errors["end"] = _("The range is limited to {days} days.").format(days=max_days)
+
+    kinds = _values(params, "kind") or list(KINDS)
+    unknown = [kind for kind in kinds if kind not in KINDS]
+    if unknown:
+        errors["kind"] = _("Unknown kind: {kind}.").format(kind=", ".join(unknown))
+
+    ids = {}
+    for name in ID_FILTERS:
+        try:
+            ids[name] = tuple(sorted({int(value) for value in _values(params, name)}))
+        except ValueError:
+            errors[name] = _("Expected a list of IDs.")
+        else:
+            if any(value <= 0 for value in ids[name]):
+                errors[name] = _("Expected a list of IDs.")
+
+    if errors:
+        raise ValidationError(errors)
+    return CalendarQuery(
+        start=start,
+        end=end,
+        kinds=frozenset(kinds),
+        board_ids=ids["board_id"],
+        assignee_ids=ids["assignee_id"],
+        team_ids=ids["team_id"],
+        status_ids=ids["status_id"],
+    )
+
+
+@dataclass
+class CalendarData:
+    query: CalendarQuery
+    tasks: list
+    milestones: list
+    editable_tasks: frozenset
+    editable_milestones: frozenset
+    timezone: datetime.tzinfo
+
+
+def collect(user, query):
+    """
+    Dated records in the query's range that ``user`` may view, each source restricted by its own view
+    permission (constraints included), plus the subset the user may change.
+    """
+    tasks, milestones = [], []
+    if KIND_TASK in query.kinds:
+        queryset = (
+            Task.objects.restrict(user, "view")
+            .in_range(query.start, query.end)
+            .select_related("board", "status", "milestone", "team")
+            .prefetch_related("assignees")
+        )
+        if query.board_ids:
+            queryset = queryset.filter(board_id__in=query.board_ids)
+        if query.status_ids:
+            queryset = queryset.filter(status_id__in=query.status_ids)
+        if query.team_ids:
+            queryset = queryset.filter(team_id__in=query.team_ids)
+        if query.assignee_ids:
+            queryset = queryset.filter(assignees__in=query.assignee_ids).distinct()
+        tasks = list(queryset.order_by("_span_start", "pk"))
+
+    if KIND_MILESTONE in query.kinds and not query.task_field_filters:
+        queryset = (
+            Milestone.objects.restrict(user, "view")
+            .filter(due_date__gte=query.start, due_date__lt=query.end)
+            .select_related("board")
+        )
+        if query.board_ids:
+            queryset = queryset.filter(board_id__in=query.board_ids)
+        milestones = list(queryset.order_by("due_date", "pk"))
+
+    editable_tasks = frozenset(
+        Task.objects.restrict(user, "change").filter(pk__in=[t.pk for t in tasks]).values_list("pk", flat=True)
+    )
+    editable_milestones = frozenset(
+        Milestone.objects.restrict(user, "change")
+        .filter(pk__in=[m.pk for m in milestones])
+        .values_list("pk", flat=True)
+    )
+    return CalendarData(query, tasks, milestones, editable_tasks, editable_milestones, get_timezone(user))
+
+
+def _etag(obj):
+    # Identical to the ETag NetBox's REST API validates for If-Match on PATCH (conflict detection).
+    return ETagMixin._get_etag(obj)
+
+
+def _wall(date, time):
+    return datetime.datetime.combine(date, time).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def task_span(task):
+    """FullCalendar ``start``/``end``/``allDay`` for a dated task (see the module docstring)."""
+    first = task.start_date or task.due_date
+    last = task.due_date or task.start_date
+    if task.start_date and task.due_date:
+        timed = bool(task.start_time and task.due_time)
+    else:
+        timed = bool(task.start_time if task.start_date else task.due_time)
+    if not timed:
+        return {"start": first.isoformat(), "end": (last + datetime.timedelta(days=1)).isoformat(), "allDay": True}
+    if task.start_date and task.due_date:
+        start = datetime.datetime.combine(task.start_date, task.start_time)
+        end = datetime.datetime.combine(task.due_date, task.due_time)
+        return {
+            "start": _wall(task.start_date, task.start_time),
+            "end": _wall(task.due_date, task.due_time) if end > start else None,
+            "allDay": False,
+        }
+    time = task.start_time if task.start_date else task.due_time
+    return {"start": _wall(first, time), "end": None, "allDay": False}
+
+
+def _time(value):
+    return value.strftime("%H:%M:%S") if value else None
+
+
+def _date_str(value):
+    return value.isoformat() if value else None
+
+
+def _task_record(task, editable):
+    return {
+        "id": task.pk,
+        "url": task.get_absolute_url(),
+        "api_url": reverse("plugins-api:netbox_planning-api:task-detail", args=[task.pk]),
+        "board": task.board_id,
+        "board_name": task.board.name,
+        "title": task.title,
+        "status_name": task.status.name,
+        "status_color": task.status.color,
+        "status_group": task.status.group,
+        "priority": task.priority,
+        "start_date": _date_str(task.start_date),
+        "start_time": _time(task.start_time),
+        "due_date": _date_str(task.due_date),
+        "due_time": _time(task.due_time),
+        "milestone": task.milestone_id,
+        "assignees": [user.username for user in task.assignees.all()],
+        "is_closed": task.is_closed,
+        "editable": editable,
+        "etag": _etag(task),
+    }
+
+
+def _milestone_record(milestone, editable):
+    return {
+        "id": milestone.pk,
+        "url": milestone.get_absolute_url(),
+        "api_url": reverse("plugins-api:netbox_planning-api:milestone-detail", args=[milestone.pk]),
+        "board": milestone.board_id,
+        "board_name": milestone.board.name,
+        "name": milestone.name,
+        "color": milestone.color,
+        "due_date": _date_str(milestone.due_date),
+        "editable": editable,
+        "etag": _etag(milestone),
+    }
+
+
+def json_feed(data):
+    """The documented calendar JSON (API_SPECIFICATION.md section 6)."""
+    return {
+        "start": data.query.start.isoformat(),
+        "end": data.query.end.isoformat(),
+        "timezone": str(data.timezone),
+        "tasks": [_task_record(task, task.pk in data.editable_tasks) for task in data.tasks],
+        "milestones": [_milestone_record(m, m.pk in data.editable_milestones) for m in data.milestones],
+        "changes": [],
+        "maintenance": [],
+        "unavailable_kinds": [kind for kind in KINDS if kind not in AVAILABLE_KINDS],
+    }
+
+
+def fullcalendar_events(data):
+    """The same records as FullCalendar event objects (``?format=fullcalendar``)."""
+    events = []
+    for task in data.tasks:
+        record = _task_record(task, task.pk in data.editable_tasks)
+        color = task.status.color
+        editable = record["editable"]
+        events.append(
+            {
+                "id": f"task-{task.pk}",
+                "title": task.title,
+                **task_span(task),
+                "url": record["url"],
+                "backgroundColor": f"#{color}2b",
+                "borderColor": f"#{color}80",
+                "classNames": ["nbp-event", "nbp-task"] + (["nbp-closed"] if task.is_closed else []),
+                "editable": editable,
+                "startEditable": editable,
+                # Resizing changes the due date, which needs a start date to stretch from.
+                "durationEditable": editable and bool(task.start_date and task.due_date),
+                "extendedProps": {"kind": KIND_TASK, **record},
+            }
+        )
+    for milestone in data.milestones:
+        record = _milestone_record(milestone, milestone.pk in data.editable_milestones)
+        events.append(
+            {
+                "id": f"milestone-{milestone.pk}",
+                "title": milestone.name,
+                "start": record["due_date"],
+                "end": (milestone.due_date + datetime.timedelta(days=1)).isoformat(),
+                "allDay": True,
+                "url": record["url"],
+                "backgroundColor": f"#{milestone.color}",
+                "borderColor": f"#{milestone.color}",
+                "classNames": ["nbp-event", "nbp-milestone"],
+                "editable": record["editable"],
+                "startEditable": record["editable"],
+                "durationEditable": False,
+                "extendedProps": {"kind": KIND_MILESTONE, **record},
+            }
+        )
+    return events

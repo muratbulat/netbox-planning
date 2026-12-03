@@ -4,3 +4,5 @@
 *.webp binary
 *.woff2 binary
 *.mo binary
+# Vendored third-party files are checksummed byte for byte (tools/vendor.lock.json): never normalise them.
+netbox_planning/static/netbox_planning/vendor/** -text
