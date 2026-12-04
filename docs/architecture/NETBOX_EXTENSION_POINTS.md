@@ -824,3 +824,29 @@ Gotcha: ObjectType pk == ContentType pk, so an FK to `contenttypes.ContentType` 
 Navigation decision: no new menu item. Boards list -> board page (*Kanban* button and tab) -> Kanban; the calendar has a *Board*
 button when exactly one visible board is selected, the task page an *Open on board* link. A menu entry would have to pick a
 board for the viewer, which cannot be done without revealing or guessing board names.
+
+---
+
+### A25. M5 integration (overdue alert, menu, iCalendar feed, feed-token API)
+**Status: VERIFIED at v4.7.6** (`git show v4.7.6:<path>`)
+
+| API used by M5 | Where (v4.7.6) | Notes |
+|---|---|---|
+| `PluginTemplateExtension.alerts()` | `netbox/plugins/templates.py:88`; rendered by `{% plugin_alerts object %}` (`utilities/templatetags/plugins.py:85`) in `templates/generic/object.html:118` (`{% block alerts %}`, between the tabs and the content) | Returns an HTML string (marked safe by NetBox). Only object detail pages that extend `generic/object.html` show it. `template_content.OverdueAlert` is limited to `object_tab_models`, returns `""` without a query for viewers who lack `view_task` (the permission cache is already loaded by the page) and otherwise asks `services.my_work.overdue_for(user, obj)`. The *Dismiss* form posts with `{% csrf_token %}` (`csrf_token` is in the extension context). |
+| `PluginMenuItem(..., auth_required=True, permissions=None)` | `netbox/plugins/navigation.py:31-70`; filtered in `utilities/templatetags/navigation.py` (`auth_required and not user.is_authenticated` → hidden; `user.has_perms([])` is True) | *My work* and *Calendar feeds* are personal pages: `auth_required=True`, no model permission. The *Add* button of *Calendar feeds* has no permissions either (owner-only tokens). |
+| `GetReturnURLMixin.get_return_url()` / `safe_for_redirect()` | `utilities/views.py:160-185`, `utilities/request.py:128` | The dismiss view redirects to a safe `return_url` from the POST data, else to the task. |
+| No global login middleware | `netbox/middleware.py` (`CoreMiddleware` only sets request ID, language cookie, `Vary: HX-Request`, API version header) | A plain Django `View` (the `.ics` feed) is reachable without a session even with `LOGIN_REQUIRED=True`; the feed authenticates by its own token. `CoreMiddleware` overwrites `Vary`. Django's 4xx request logging (`django.request`) records `request.path`, not the query string, so the `?token=` secret is not logged by NetBox or Django; reverse proxies and calendar services may still log full URLs (SECURITY T7: revocable, read-only, hashed tokens). |
+| `TokenAuthentication` | `netbox/api/authentication.py:19-126` | Reads only the `Authorization` header and NetBox `Token` rows, so a feed token never authenticates the REST API (tested). |
+| `TokenWritePermission` | `netbox/api/authentication.py:176-187` | Raises for session authentication, so the feed-token viewset uses its own permission: a NetBox API token needs `write_enabled` for unsafe methods; sessions rely on CSRF. |
+| drf-spectacular on a non-NetBox `GenericViewSet` | `core.api.schema.NetBoxAutoSchema` (`DEFAULT_SCHEMA_CLASS`) | A plain `ModelSerializer` with a `HyperlinkedIdentityField` (`plugins-api:netbox_planning-api:feedtoken-detail`) and `extend_schema_view(create=...)` for the create response (`FeedTokenCreated`, with `secret` and `feed_url`) validates with `manage.py spectacular --validate --fail-on-warn`. |
+
+Findings:
+- The feed is not cached on the server: `Cache-Control: private, max-age=300` lets calendar clients cache it, while permission
+  changes, revocation, disabling and expiry take effect on the next request (SECURITY T12 says "cached 5 min per token"; a
+  server-side cache would keep serving revoked tokens or withdrawn permissions for up to five minutes).
+- `CalendarFeedToken.last_used` is written by one conditional `UPDATE` (`last_used IS NULL OR last_used <= now − 1 min`), so
+  concurrent feed requests never race and a polling client causes at most one write per minute.
+- The ICS is built from `services.calendar.collect` as the owner (one call for tasks/milestones with the token's boards that the
+  owner can still view — none left means no tasks or milestones, never "all boards" — and one for maintenance, which belongs to no
+  board). Board, status and provider names appear only when the owner may view them. The number of queries does not grow with
+  the number of records (tested).
