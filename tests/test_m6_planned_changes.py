@@ -185,6 +185,17 @@ class LifecycleTest(Fixture):
         with self.assertRaises(ValidationError):
             svc.approve(self.approver, change)
 
+    def test_branch_guard_refuses_apply_while_a_branch_is_active(self):
+        from unittest import mock
+
+        svc.approve(self.approver, self.change)
+        self.grant(Site, ["change"], {"slug": "pc-site-a"})
+        with mock.patch.object(svc, "_branch_active", return_value=True), self.assertRaises(ValidationError):
+            svc.apply(self.user, self.change, confirm=True)
+        self.change.refresh_from_db()
+        self.site.refresh_from_db()
+        self.assertEqual((self.change.state, self.site.description), (S.APPROVED, "old"))
+
     def test_apply_requires_approval_confirm_and_target_permission(self):
         with self.assertRaises(ValidationError):
             svc.apply(self.user, self.change)  # no confirm
