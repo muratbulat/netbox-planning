@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:46+0000\n"
+"POT-Creation-Date: 2026-12-04 03:01+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -612,6 +612,10 @@ msgid "Changing the date of an approved change revokes its approval."
 msgstr ""
 
 msgid "Planned change"
+msgstr ""
+
+msgctxt "planned change"
+msgid "State"
 msgstr ""
 
 msgid "Yes"
@@ -1498,7 +1502,7 @@ msgid "Applied planned change #{pk}: {rows}"
 msgstr ""
 
 #, python-brace-format
-msgid "Planned change #{pk} applied to {object}."
+msgid "Planned change #{pk} applied."
 msgstr ""
 
 #, python-brace-format

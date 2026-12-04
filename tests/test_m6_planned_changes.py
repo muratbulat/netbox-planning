@@ -209,6 +209,9 @@ class LifecycleTest(Fixture):
         self.assertTrue(
             JournalEntry.objects.filter(assigned_object_id=self.site.pk, comments__contains="Applied").exists()
         )
+        # The task journal (readable by everyone who may view the task) does not name the target.
+        task_entry = JournalEntry.objects.get(assigned_object_id=self.task.pk, comments__contains="applied.")
+        self.assertNotIn(self.site.name, task_entry.comments)
         self.assertEqual(received, [change.pk])
         with self.assertRaises(ValidationError):
             svc.apply(self.user, change, confirm=True)  # no double apply
