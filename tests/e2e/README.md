@@ -10,6 +10,7 @@ Six suites exercise the plugin in a real Chromium against an **isolated** NetBox
 | `e2e_m2.py` | The *Tasks* tab on a device and a site (badge, Open/All, empty state, en/tr × light/dark), *Add task* with the device pre-linked, linking several objects at once, a constrained user who never sees the hidden board's task (tab, badge, GraphQL by list and ID), GraphQL through the browser session, link cleanup when a linked site is deleted |
 | `e2e_m3.py` | The kanban board and task drawer: columns, colours and counts; hidden tasks, objects, users and other boards never shown to restricted users (viewer, constrained editor, tenant); mouse drag and keyboard moves that persist or are refused (constrained user, stale ETag, revoked permission); quick-add; "Show more" on a 250-task column; URL filters; the drawer (focus, Escape, autosave, validation, unsaved changes, conflict); the calendar round trip; markup in titles; en/tr × light/dark screenshots |
 | `e2e_m5.py` | My work (scope tabs, the five buckets and their totals, drawer from a row and `?task=` deep link, empty state, 50 rows and the "more" link for 55 tasks, links), the *My tasks* dashboard widget (added through NetBox's own dashboard view for the synthetic user), calendar feed tokens (create, URL shown once, the feed fetched without a session as `text/calendar`, revoke, 401), the overdue alert on a device page (*Dismiss*, gone after reload), a hidden task (another board, same assignee, same device) never shown anywhere, menu and *Subscribe* entries, en/tr × light/dark with contrast checks |
+| `e2e_m6.py` | Planned changes: plan from a device page (field picker, task, diff on the detail page, device untouched), the tab badge, alert and tab list, four-eyes approval, apply through the confirmation page with the keyboard only (device value and change log), a stale target (overwrite checkbox, HTTP 409 page, apply with overwrite), cancel with a reason and delete, a user without change permission on the target (no Apply), a viewer who may not see the target (nowhere: list, tab, REST, calendar, detail 404, task page), the calendar event on its effective date (not draggable), en/tr × light/dark and a 390 px viewport, menu entries |
 
 The unit and integration tests (`tests/test_*.py`, run by `just test`) remain the main gate; these suites check
 what only a browser shows.
@@ -46,7 +47,7 @@ what only a browser shows.
 - **Own Redis databases, cookies and secret key** (derived from, never equal to, the base one), so sessions of the
   two instances are not interchangeable. Only this plugin is enabled.
 - **Synthetic data only.** `seed.py` creates the fixtures (sites, devices, a provider, boards, tasks, windows and two
-  users, `e2e-admin` and `e2e-limited`, plus the M3 kanban boards and the users `e2e-viewer`, `e2e-constrained`, `e2e-tenant` and `e2e-revoked`, and the M5 fixtures of `seed_m5.py`, all with unusable passwords) and first removes what earlier runs created,
+  users, `e2e-admin` and `e2e-limited`, plus the M3 kanban boards and the users `e2e-viewer`, `e2e-constrained`, `e2e-tenant` and `e2e-revoked`, the M5 fixtures of `seed_m5.py` and the M6 fixtures of `seed_m6.py` (devices `e2e-pc-sw1..3`, the task *M6 Rack move* and the users `e2e-m6-planner`, `-approver`, `-viewer`, `-nochange`), all with unusable passwords) and first removes what earlier runs created,
   so every run starts from the same state.
 - **No credentials.** The suites never log in with a password: `seed.py` creates server-side sessions for the synthetic
   synthetic users and writes them to `$NBP_E2E_STATE/sessions.json` (mode 0600, outside the repository). Each
@@ -80,6 +81,7 @@ tests/e2e/e2e.sh start      # preflight, then serve http://127.0.0.1:8010 in the
 ~/pw/bin/python tests/e2e/e2e_m2.py
 ~/pw/bin/python tests/e2e/e2e_m3.py            # kanban board and drawer (a 250-task board; screenshots in output/m3, account names masked)
 ~/pw/bin/python tests/e2e/e2e_m5.py            # My work, widget, feed tokens and the iCalendar feed, overdue alert (output/m5)
+~/pw/bin/python tests/e2e/e2e_m6.py            # planned changes: plan, approve, apply, stale, cancel, visibility, calendar (output/m6)
 
 tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
