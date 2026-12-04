@@ -140,6 +140,17 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/utils/context.py",
     "netbox_planning/templates/netbox_planning/object_tasks.html",
     "netbox_planning/templates/netbox_planning/inc/add_task_button.html",
+    # My work, notifications, feeds (M5): backend paths (the lead adds the other agents' files at integration).
+    "netbox_planning/events.py",
+    "netbox_planning/jobs.py",
+    "netbox_planning/models/personal.py",
+    "netbox_planning/migrations/0004_m5_personal_state.py",
+    "netbox_planning/services/feeds.py",
+    "netbox_planning/services/my_work.py",
+    "netbox_planning/services/notifications.py",
+    "netbox_planning/services/visibility.py",
+    "netbox_planning/templates/netbox_planning/email/task.txt",
+    "netbox_planning/templates/netbox_planning/email/reminder.txt",
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]
