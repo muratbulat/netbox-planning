@@ -58,12 +58,15 @@ what only a browser shows.
 
 - A NetBox 4.7 installation with this plugin's code available (the suites use `NETBOX_ROOT`, default `/opt/netbox`)
   and passwordless `sudo -u postgres` to create the role and to create and drop the isolated database.
-- Python with `playwright` (`pip install playwright && playwright install chromium`) where the browser runs. Set
-  `NBP_E2E_CHROMIUM` to use a specific Chromium executable.
+- Native Linux, in the same machine as NetBox (WSL NetBox-Lab): Python with `playwright` in its own venv
+  (`python3 -m venv ~/pw && ~/pw/bin/pip install playwright && ~/pw/bin/playwright install chromium`; Chromium needs
+  the system libraries `libnss3 libnspr4 libasound2t64`). Set `NBP_E2E_CHROMIUM` to use a specific Chromium
+  executable. The suites call `e2e.sh` directly and inherit the `NBP_E2E_*` environment.
+- `tools/lab/e2e_suites.sh [--wheel] [suite...]` starts the server, runs the suites with `~/pw/bin/python` and
+  stops it; it exits non-zero if any suite fails or connections remain.
 
-On Windows with NetBox in WSL, run the suites with Windows Python. They call `e2e.sh` through
-`wsl.exe -d $NBP_E2E_DISTRO` (default `NetBox-Lab`). Elsewhere `e2e.sh` runs directly. Set `NBP_E2E_SHELL` to
-override the command prefix.
+Waits are condition-based and fail at once: `wait_js` and `wait_new` record a failed check and raise `WaitTimeout`
+when the condition does not hold in time; `probe_js` is only for waits whose timeout is an expected outcome.
 
 ## Setup, run, teardown
 
@@ -71,12 +74,12 @@ override the command prefix.
 tests/e2e/e2e.sh setup      # create the role and netbox_planning_e2e if missing, migrate it
 tests/e2e/e2e.sh start      # preflight, then serve http://127.0.0.1:8010 in the background (log in $NBP_E2E_STATE)
 
-python tests/e2e/e2e_m1.py            # each suite seeds, runs and exits non-zero on any failure
-python tests/e2e/e2e_calendar.py
-python tests/e2e/e2e_maintenance.py   # add --headed to watch
-python tests/e2e/e2e_m2.py
-python tests/e2e/e2e_m3.py            # kanban board and drawer (a 250-task board; screenshots in output/m3, account names masked)
-python tests/e2e/e2e_m5.py            # My work, widget, feed tokens and the iCalendar feed, overdue alert (output/m5)
+~/pw/bin/python tests/e2e/e2e_m1.py            # each suite seeds, runs and exits non-zero on any failure
+~/pw/bin/python tests/e2e/e2e_calendar.py
+~/pw/bin/python tests/e2e/e2e_maintenance.py   # add --headed to watch
+~/pw/bin/python tests/e2e/e2e_m2.py
+~/pw/bin/python tests/e2e/e2e_m3.py            # kanban board and drawer (a 250-task board; screenshots in output/m3, account names masked)
+~/pw/bin/python tests/e2e/e2e_m5.py            # My work, widget, feed tokens and the iCalendar feed, overdue alert (output/m5)
 
 tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE

@@ -6,7 +6,20 @@ confirm and cancel, conflict (412), server validation, permission loss, read-onl
 maintenance windows and outages with server-side warnings, the 07:00 scroll and time zone/DST conversion.
 """
 
-from e2e_common import BASE, finish, guard, launch, new_context, next_frame, output_dir, seed, sessions, shell, wait_js
+from e2e_common import (
+    BASE,
+    finish,
+    guard,
+    launch,
+    new_context,
+    next_frame,
+    output_dir,
+    probe_js,
+    seed,
+    sessions,
+    shell,
+    wait_js,
+)
 from e2e_common import check as check
 from playwright.sync_api import sync_playwright
 
@@ -74,9 +87,11 @@ def resize_to_day(page, locator, day):
 
 
 def dropped(page):
-    """After a drop: the confirmation dialog opened or a message appeared; a refused drag changes nothing (frames)."""
+    """After a drop: the confirmation dialog opened or a message appeared; a refused drag changes nothing (frames).
+
+    A probe, not a wait that must succeed: for a read-only item nothing appears, and the caller's check asserts that."""
     next_frame(page)
-    wait_js(
+    probe_js(
         page,
         "document.getElementById('nbp-calendar-confirm').open || "
         "document.querySelector('#nbp-calendar-messages .alert')",

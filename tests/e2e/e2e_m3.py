@@ -25,6 +25,7 @@ from e2e_common import (
     new_context,
     next_frame,
     output_dir,
+    probe_js,
     record,
     seed,
     sessions,
@@ -159,7 +160,7 @@ def drag_card(page, source, dest_status, before=None):
     page.mouse.move(tx, ty, steps=30)
     # Sortable has placed its ghost (ghostClass nbp-ghost) in the target column, above ``before`` when given; a
     # locked card never starts a drag.
-    placed = wait_js(
+    placed = probe_js(
         page,
         """([s, b]) => { const g = document.querySelector('.nbp-ghost');
             if (!g || g.parentElement.dataset.status !== s) return false;
