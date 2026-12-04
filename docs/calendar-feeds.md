@@ -11,8 +11,10 @@ what **you** can see in NetBox, with your current permissions.
 2. **Add a feed** and fill in:
    - **Name**: where you use it, e.g. "Phone calendar" (required, at most
      100 characters).
-   - **Boards**: leave empty for every board you can see (an *all boards*
-     feed), or choose boards.
+   - **Boards**: *All boards I can see* (also boards you get access to
+     later), or *Only these boards* with at least one chosen board (boards
+     added later are not included). Superusers see a warning that an
+     all-boards feed shows everything in NetBox.
    - **Include**: tasks, milestones, maintenance (at least one; default all).
    - **Days ahead**: 7–366, default 60. The feed covers the last 7 days and
      this many days ahead.
@@ -60,16 +62,18 @@ planned changes.
 
 ## Freshness and limits
 
-- **5-minute cache.** A rendered feed is cached on the server for 5
-  minutes, and calendar apps are told they may keep it for 5 minutes
-  (`Cache-Control: private, max-age=300`); most apps refresh far less
-  often (the feed suggests one hour). So a change, including a permission
-  change, can take up to 5 minutes (plus the app's own refresh interval) to
-  appear. Revoking, disabling or expiring a feed, or deactivating its
-  owner, takes effect immediately.
+- **Always current on the server.** The feed is built fresh for every
+  request; nothing is cached on the server. Revoking, disabling or expiring
+  a feed, deactivating its owner and permission changes take effect on the
+  next request.
+- **Client cache.** Calendar apps are told they may keep a copy for 5
+  minutes (`Cache-Control: private, max-age=300`), and most refresh far
+  less often (the feed suggests one hour). What you see in the app can
+  therefore lag behind NetBox by the app's refresh interval.
 - **1000 events** at most per feed: tasks first, then milestones, then
   maintenance. Narrow the boards, kinds or days if you hit the cap.
-- The window is also capped by the `calendar_max_days` setting.
+- The window is also capped by the `calendar_max_days` setting, and the
+  server work per request does not grow with the amount of data.
 
 ## The address is the key
 
@@ -119,5 +123,5 @@ PLUGINS_CONFIG = {
 ```
 
 Details: [API specification §7](architecture/API_SPECIFICATION.md#7-icalendar-feed),
-[security T7, T10, T12](architecture/SECURITY_AND_PERMISSIONS.md),
+[security 2c, T7, T10, T12](architecture/SECURITY_AND_PERMISSIONS.md),
 [extension points A25](architecture/NETBOX_EXTENSION_POINTS.md).
