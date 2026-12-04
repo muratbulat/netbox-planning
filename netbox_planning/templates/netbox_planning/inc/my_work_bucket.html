@@ -1,0 +1,35 @@
+{% load i18n %}
+{# One My-work bucket: heading with the total, the first rows, and a link to the task list for the rest. #}
+<section class="card mb-3 nbp-my-work-bucket nbp-bucket-{{ bucket.key }}" data-testid="my-work-bucket" data-bucket="{{ bucket.key }}"
+         id="nbp-bucket-{{ bucket.key }}" aria-labelledby="nbp-bucket-{{ bucket.key }}-title">
+  <div class="card-header">
+    <h2 class="card-title h3 mb-0 d-flex align-items-center gap-2" id="nbp-bucket-{{ bucket.key }}-title">
+      {% if bucket.key == "overdue" %}<i class="mdi mdi-alert-circle text-danger" aria-hidden="true"></i>
+      {% elif bucket.key == "today" %}<i class="mdi mdi-calendar-today text-warning" aria-hidden="true"></i>
+      {% elif bucket.key == "undated" %}<i class="mdi mdi-calendar-blank-outline text-secondary" aria-hidden="true"></i>
+      {% else %}<i class="mdi mdi-calendar text-secondary" aria-hidden="true"></i>{% endif %}
+      <span>{{ bucket.label }}</span>
+      <span class="badge {% if bucket.key == 'overdue' and bucket.total %}text-bg-danger{% else %}text-bg-secondary{% endif %}">
+        <span data-testid="my-work-count">{{ bucket.total }}</span>
+        <span class="visually-hidden">{% blocktrans count counter=bucket.total trimmed %}task{% plural %}tasks{% endblocktrans %}</span>
+      </span>
+    </h2>
+  </div>
+  {% if bucket.tasks %}
+    <ul class="list-group list-group-flush">
+      {% for task in bucket.tasks %}
+        {% include "netbox_planning/inc/my_work_row.html" %}
+      {% endfor %}
+    </ul>
+    {% if bucket.more %}
+      <div class="card-footer">
+        <a href="{{ bucket.more_url }}" data-testid="my-work-more">
+          {% blocktrans count counter=bucket.more trimmed %}Show {{ counter }} more in the task list{% plural %}Show {{ counter }} more in the task list{% endblocktrans %}
+          <i class="mdi mdi-arrow-right" aria-hidden="true"></i>
+        </a>
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="card-body py-2 text-secondary small">{% trans "None." %}</div>
+  {% endif %}
+</section>
