@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 23:10+0000\n"
+"POT-Creation-Date: 2026-12-04 00:14+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -21,6 +21,22 @@ msgstr ""
 msgid ""
 "Planning boards, tasks, milestones, maintenance windows, planned changes and "
 "a calendar"
+msgstr ""
+
+msgid "Only the task's assignees can dismiss this."
+msgstr ""
+
+#, python-brace-format
+msgid "Dismissed the overdue warning for “{title}”."
+msgstr ""
+
+msgid "Leave empty for every board you can see."
+msgstr ""
+
+msgid "Shown only in this response."
+msgstr ""
+
+msgid "Calendar feed tokens"
 msgstr ""
 
 #, python-brace-format
@@ -162,6 +178,18 @@ msgid "Reduced redundancy"
 msgstr ""
 
 msgid "Degraded"
+msgstr ""
+
+msgid "The calendar feed was revoked. Calendar apps using it stop updating."
+msgstr ""
+
+msgid "A valid calendar feed token is required."
+msgstr ""
+
+msgid "Bad request."
+msgstr ""
+
+msgid "The calendar feed is unavailable."
 msgstr ""
 
 msgid "Board (ID)"
@@ -447,6 +475,30 @@ msgstr ""
 msgid "Column name"
 msgstr ""
 
+msgid "Name"
+msgstr ""
+
+msgid "Where you use this feed, for example “Phone calendar”."
+msgstr ""
+
+msgid "Boards"
+msgstr ""
+
+msgid "Include"
+msgstr ""
+
+msgid "Days ahead"
+msgstr ""
+
+msgid "The feed covers the last 7 days and this many days ahead."
+msgstr ""
+
+msgid "Expires"
+msgstr ""
+
+msgid "Optional. The feed stops working at this time."
+msgstr ""
+
 msgid "An active user is required."
 msgstr ""
 
@@ -651,7 +703,9 @@ msgid "This board already has a milestone with this name."
 msgstr ""
 
 msgid "task"
-msgstr ""
+msgid_plural "tasks"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "object type"
 msgstr ""
@@ -774,6 +828,66 @@ msgstr ""
 msgid "An impact can't be retargeted - remove and re-add."
 msgstr ""
 
+msgid "user"
+msgstr ""
+
+msgid "due moment"
+msgstr ""
+
+msgid "dismissed"
+msgstr ""
+
+msgid "overdue dismissal"
+msgstr ""
+
+msgid "overdue dismissals"
+msgstr ""
+
+msgid "key prefix"
+msgstr ""
+
+msgid "key hash"
+msgstr ""
+
+msgid "all boards"
+msgstr ""
+
+msgid "Used when the feed is limited to chosen boards."
+msgstr ""
+
+msgid "include"
+msgstr ""
+
+msgid "days ahead"
+msgstr ""
+
+msgid "expires"
+msgstr ""
+
+msgid "enabled"
+msgstr ""
+
+msgid "created"
+msgstr ""
+
+msgid "last used"
+msgstr ""
+
+msgid "calendar feed token"
+msgstr ""
+
+msgid "calendar feed tokens"
+msgstr ""
+
+msgid "key"
+msgstr ""
+
+msgid "notification receipt"
+msgstr ""
+
+msgid "notification receipts"
+msgstr ""
+
 msgid "title"
 msgstr ""
 
@@ -842,6 +956,12 @@ msgstr ""
 msgid "Source and external ID are set together."
 msgstr ""
 
+msgid "My work"
+msgstr ""
+
+msgid "My teams"
+msgstr ""
+
 msgid "Add"
 msgstr ""
 
@@ -849,9 +969,6 @@ msgid "Import"
 msgstr ""
 
 msgid "Work"
-msgstr ""
-
-msgid "Boards"
 msgstr ""
 
 msgid "Maintenance Windows"
@@ -870,6 +987,9 @@ msgid "Linked Objects"
 msgstr ""
 
 msgid "References"
+msgstr ""
+
+msgid "Calendar feeds"
 msgstr ""
 
 msgid "NetBox default"
@@ -918,6 +1038,69 @@ msgstr ""
 msgid "Overlaps maintenance “{other}” on {objects}."
 msgstr ""
 
+msgid "A name is required."
+msgstr ""
+
+msgid "Use at most 100 characters."
+msgstr ""
+
+msgid "Choose at least one of: tasks, milestones, maintenance."
+msgstr ""
+
+#, python-brace-format
+msgid "Choose between {low} and {high} days."
+msgstr ""
+
+msgid "Enter a valid date and time."
+msgstr ""
+
+msgid "Include a time zone in the expiry."
+msgstr ""
+
+msgid "The expiry must be in the future."
+msgstr ""
+
+msgid "Choose only boards you can view."
+msgstr ""
+
+msgid "Sign in to create a calendar feed."
+msgstr ""
+
+#, python-brace-format
+msgid "You already have {count} calendar feeds. Revoke one first."
+msgstr ""
+
+msgid "This is not your calendar feed."
+msgstr ""
+
+#, python-brace-format
+msgid "Planning: {name}"
+msgstr ""
+
+#, python-brace-format
+msgid "Board: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Status: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Priority: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Milestone: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Team: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Provider: {value}"
+msgstr ""
+
 msgid "You need permission to add linked objects."
 msgstr ""
 
@@ -941,6 +1124,24 @@ msgid "You need permission to delete impacts."
 msgstr ""
 
 msgid "An object is listed more than once."
+msgstr ""
+
+msgid "Overdue"
+msgstr ""
+
+msgid "Due today"
+msgstr ""
+
+msgid "Due soon"
+msgstr ""
+
+msgid "Later"
+msgstr ""
+
+msgid "No due date"
+msgstr ""
+
+msgid "This task has no due date."
 msgstr ""
 
 msgid "You don't have permission to make this change."
@@ -968,9 +1169,6 @@ msgid "Enter a title."
 msgstr ""
 
 msgid "A linked object was deleted, so its link was removed."
-msgstr ""
-
-msgid "Name"
 msgstr ""
 
 msgid "Open tasks"
@@ -1080,6 +1278,12 @@ msgstr ""
 msgid "Manage columns"
 msgstr ""
 
+msgid "Subscribe to your calendar from a calendar app"
+msgstr ""
+
+msgid "Subscribe"
+msgstr ""
+
 msgid ""
 "Assignee, team and status filters apply to tasks only: milestones, "
 "maintenance windows and outages are hidden while one of them is set. A board "
@@ -1096,6 +1300,108 @@ msgid "Show dated tasks as a list"
 msgstr ""
 
 msgid "Schedule warnings"
+msgstr ""
+
+msgid "Add a calendar feed"
+msgstr ""
+
+msgid "Calendar feed"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Create feed"
+msgstr ""
+
+msgid "Calendar feed created"
+msgstr ""
+
+msgid ""
+"Copy this address now. It is shown only once and cannot be displayed again. "
+"Anyone who has it can read your planning calendar; keep it private."
+msgstr ""
+
+msgid "Feed address"
+msgstr ""
+
+msgid "Copy"
+msgstr ""
+
+msgid ""
+"Add it to your calendar app as a subscription (an internet or network "
+"calendar), not as a one-time import."
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Add a feed"
+msgstr ""
+
+msgid ""
+"Subscribe to your planning calendar in a calendar app (Outlook, Thunderbird, "
+"a phone). A feed shows what you can see in NetBox, with your current "
+"permissions, and is read-only."
+msgstr ""
+
+msgid ""
+"Anyone who has a feed's address can read it. Revoke a feed you no longer use "
+"or whose address may have leaked."
+msgstr ""
+
+#, python-format
+msgid ""
+"You have %(limit)s calendar feeds, the maximum. Revoke one to add another."
+msgstr ""
+
+msgid "Your calendar feeds"
+msgstr ""
+
+msgid "Key"
+msgstr ""
+
+msgid "Last used"
+msgstr ""
+
+msgid "Created"
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+#, python-format
+msgid "(+%(counter)s no longer visible)"
+msgid_plural "(+%(counter)s no longer visible)"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "All visible boards"
+msgstr ""
+
+msgid "Never"
+msgstr ""
+
+#, python-format
+msgid "Revoke “%(name)s”"
+msgstr ""
+
+msgid "Revoke"
+msgstr ""
+
+#, python-format
+msgid ""
+"Revoke “%(name)s”? Calendar apps using it stop updating. This cannot be "
+"undone."
+msgstr ""
+
+msgid "Revoke feed"
+msgstr ""
+
+msgid "You have no calendar feeds."
 msgstr ""
 
 msgid "More tags"
@@ -1134,6 +1440,40 @@ msgstr ""
 msgid "Move down"
 msgstr ""
 
+#, python-format
+msgid "Show %(counter)s more in the task list"
+msgid_plural "Show %(counter)s more in the task list"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "None."
+msgstr ""
+
+#, python-format
+msgid "You have %(counter)s overdue task on this object."
+msgid_plural "You have %(counter)s overdue tasks on this object."
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "%(counter)s day overdue"
+msgid_plural "%(counter)s days overdue"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "Dismiss the overdue warning for “%(title)s”"
+msgstr ""
+
+msgid "Dismiss"
+msgstr ""
+
+#, python-format
+msgid "%(counter)s more in My work"
+msgid_plural "%(counter)s more in My work"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Open full page"
 msgstr ""
 
@@ -1162,9 +1502,6 @@ msgid "No description."
 msgstr ""
 
 msgid "Save description"
-msgstr ""
-
-msgid "Cancel"
 msgstr ""
 
 msgid "Link objects"
@@ -1196,6 +1533,27 @@ msgstr ""
 msgid "All maintenance for this object"
 msgstr ""
 
+msgid "Notification preferences"
+msgstr ""
+
+msgid "Whose work"
+msgstr ""
+
+#, python-format
+msgid "%(counter)s open task"
+msgid_plural "%(counter)s open tasks"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Nothing assigned to you. Enjoy it."
+msgstr ""
+
+msgid "You don't have permission to view tasks."
+msgstr ""
+
+msgid "Your teams have no open tasks you can see."
+msgstr ""
+
 msgid "Which tasks to show"
 msgstr ""
 
@@ -1210,11 +1568,11 @@ msgid ""
 "available with planned changes."
 msgstr ""
 
-#, python-brace-format
-msgid "Done {date}"
+msgid "Open My work"
 msgstr ""
 
-msgid "Done"
+#, python-brace-format
+msgid "Done {date}"
 msgstr ""
 
 #, python-brace-format
@@ -1341,4 +1699,16 @@ msgid "No tasks are linked to this object."
 msgstr ""
 
 msgid "No open tasks are linked to this object."
+msgstr ""
+
+msgid "Your open planning tasks, overdue and due first."
+msgstr ""
+
+msgid "Maximum rows"
+msgstr ""
+
+msgid "Include team-queued tasks"
+msgstr ""
+
+msgid "Unassigned tasks queued on one of your teams."
 msgstr ""

@@ -123,6 +123,31 @@ All notable changes to this project are documented here. The format follows
 - User guide: `docs/kanban.md`.
 - Turkish and English catalogs cover all M3 strings.
 
+- M5 *My work* (Planning › Work › My work): your open tasks in five buckets
+  (overdue, due today, due soon, later, no due date) in your calendar time
+  zone, with scope tabs *My work*, *Assigned to me* and *My teams*, totals,
+  the first 50 rows per bucket and a link to the filtered task list; rows open
+  the task drawer. User guide: `docs/my-work.md`.
+- Dashboard widget *My tasks* (max rows, include team-queued tasks).
+- Overdue alert on the `object_tab_models` pages: your own overdue tasks
+  linked to the object, each with *Dismiss* (re-armed when the task is
+  rescheduled).
+- Calendar feeds (Planning › Configuration › Calendar feeds, *Subscribe* on
+  the calendar): personal, read-only, revocable iCalendar subscriptions at
+  `/plugins/planning/calendar.ics?token=…` with board scope, kinds, days
+  ahead and optional expiry; the address is shown once. RFC 5545 output
+  (DTSTAMP, task times kept, maintenance status). REST
+  `/api/plugins/planning/feed-tokens/` (own tokens only; secret returned
+  once on create). User guide: `docs/calendar-feeds.md`.
+- Notifications (bell and e-mail for assignment, team queueing, comments,
+  @mentions; daily reminders; opt-outs in the NetBox preferences; settings
+  `email_notifications`, `reminder_lookahead_days`, `base_url`), REST
+  `tasks/overdue/` and `tasks/{id}/dismiss-overdue/`, filters `assignee=me`
+  and `overdue=true`: being integrated, see `docs/notifications.md`.
+- Models `TaskOverdueDismissal`, `CalendarFeedToken`, `NotificationReceipt`
+  (migrations `0004`, `0005`; private, not change-logged).
+- Turkish and English catalogs cover the M5 strings merged so far.
+
 ### Changed
 - Task ordering inside a column uses weight steps of 100; a move takes the
   midpoint between its visible neighbours, and a full column is renumbered
@@ -146,6 +171,19 @@ All notable changes to this project are documented here. The format follows
   in visible columns.
 - Drawer controls exist only for permitted fields; hidden assignees and tags
   survive a save by a user who cannot see them.
+- M5: My work, the widget and the overdue alert list only tasks the viewer
+  may view and name boards, statuses, people and teams only when visible;
+  only a task's own assignees (or its unassigned team) may dismiss its
+  warning.
+- Calendar feed tokens: 240-bit secrets stored as SHA-256 only, shown once,
+  owner-only (superusers included), at most 20 per user, never valid for the
+  REST API. The feed runs with the owner's current permissions, never names
+  people or hidden related objects, and a board-scoped token never widens.
+  The same 401 for every unusable token, no token in logs, Referer or the
+  browser cache; 5-minute server cache keyed without the secret (revocation
+  is immediate); at most 1000 events. Operators should mask `?token=` in
+  web server access logs and set `base_url` when `ALLOWED_HOSTS = ['*']`
+  (`docs/calendar-feeds.md`).
 
 ### Fixed
 - Creating the first link to an object type (UI or REST) failed with

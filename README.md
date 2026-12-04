@@ -29,6 +29,9 @@ bundled; no internet access is needed at runtime.
 - Architecture: [`docs/architecture/`](docs/architecture/)
 - Research: [`docs/research/`](docs/research/)
 - Using the Kanban board: [`docs/kanban.md`](docs/kanban.md)
+- My work, the My tasks widget and overdue alerts: [`docs/my-work.md`](docs/my-work.md)
+- Notifications and e-mail reminders: [`docs/notifications.md`](docs/notifications.md)
+- Calendar feeds (iCalendar subscriptions): [`docs/calendar-feeds.md`](docs/calendar-feeds.md)
 - Development: [`docs/development.md`](docs/development.md)
 - Integration (Python API, REST upsert/link, GraphQL): [`docs/integration.md`](docs/integration.md)
 

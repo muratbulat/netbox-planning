@@ -129,7 +129,7 @@ need dates.
 | `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) | `board=`, `status=`, `milestone=` |
 | `status_group` | semantic group(s) | `status_group` field |
 | `open=true` | exclude closed groups | `open=1` |
-| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule | `assignee=` |
+| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned; M5, to be confirmed) | `assignee=` |
 | `unassigned=true` | no assignees and no team | — |
 | `priority` | multi-value | — |
 | `due_date__lt/gte/...`, `start_date__*` | ranges | — |
@@ -149,6 +149,8 @@ need dates.
 | `POST tasks/quick-add/` | `add_task` | `{board, status, title}` | 201 task (placed at the bottom of the column); 400; 403 |
 | `POST tasks/upsert/` | `add_task` + `change_task` (write-enabled token) | `{source, external_id, board, status?, title, ..., object_links?: [{object_type, object_id, note?}], references?: [{scheme, identifier, link?, note?}]}` | 201 created / 200 updated (the task); links and references are **added** (never removed); 400 invalid; 403 not permitted (also an existing task of the pair the requester may not change) |
 | `POST tasks/{id}/link/` | `change_task` + `add_taskobject` + `view` on each target (write-enabled token) | `{objects: [{object_type, object_id, note?}]}` (1–1000) | 200 `{created: n, skipped: n, links: [...]}` (links of the requested objects in request order, new and existing); 404 task not visible; 403 any target missing or not visible (nothing is linked); 400 invalid |
+| `GET tasks/overdue/?object_type=<app.model or id>&object_id=` | `view_task` | — | 200 list (TaskSerializer, not paginated) of the caller's own overdue work (the "my work" rule, time-aware in the caller's calendar time zone) minus tasks dismissed for their current due moment; with `object_type`/`object_id` only tasks linked to that object through a link the caller may view *(M5 backend; to be confirmed)* |
+| `POST tasks/{id}/dismiss-overdue/` | `view_task` + the task is the caller's work | — | 204; 400 "This task has no due date."; 403 "Only the task's assignees can dismiss this."; 404 task not visible *(M5 backend; to be confirmed)* |
 
 `upsert` and `link` are all or nothing (one transaction). A task is
 identified by (`source`, `external_id`); concurrent upserts of one pair
@@ -157,8 +159,6 @@ task. On create, `status` defaults to the board's first open column; on
 update the body is applied like a `PATCH`. Already linked objects keep
 their note; an existing reference (same scheme and normalised identifier)
 is left unchanged. See [docs/integration.md](../integration.md).
-| `GET tasks/overdue/?object_type=&object_id=` | `view_task` | — | list (not paginated) of the caller's overdue tasks minus dismissed |
-| `POST tasks/{id}/dismiss-overdue/` | `view_task` + task is caller's work | — | 204; 403 "Only the task's assignees can dismiss this."; 400 if undated |
 
 `move` places the task between its visible neighbours (`after` = the card
 above, `before` = the card below); without either it goes to the bottom of
@@ -389,24 +389,67 @@ with shifted dates, `PATCH milestones/{id}/ {due_date}`.
 ## 7. iCalendar feed
 
 `GET /plugins/planning/calendar.ics?token=<feed token>` (a plain Django view,
-not under `/api/`).
+not under `/api/`; implemented in M5, `feed_views.py` and `services/feeds.py`).
+User guide: [docs/calendar-feeds.md](../calendar-feeds.md).
 
 - Token: a `CalendarFeedToken` secret (40 random URL-safe characters),
-  looked up by SHA-256; disabled, expired or unknown → 401 `text/plain`
-  "A valid calendar feed token is required." The feed runs with the token
-  owner's permissions; an inactive owner → 401.
-- Window: today − 7 days … today + `days` (token setting, 7–366).
-- Output `text/calendar; charset=utf-8`, RFC 5545: CRLF, 75-octet folding,
-  TEXT escaping, `VERSION:2.0`, `PRODID:-//netbox-planning//EN`,
-  `X-WR-CALNAME`, `X-WR-TIMEZONE`, and for each component `UID`
-  (`task-<id>@<host>` etc.), **`DTSTAMP`** (Danbyte omits it), `SUMMARY`,
-  `DESCRIPTION`, `URL`, `CATEGORIES`.
-- Tasks: all-day `VEVENT` unless start/due time present, then timed in UTC
-  (Danbyte drops times). Milestones and changes: all-day. Maintenance:
-  timed UTC (`ends_at or etr or starts_at+1h`), `STATUS:CONFIRMED|TENTATIVE|
-  CANCELLED` mapped from the window status.
-- `Cache-Control: private, max-age=300`; `last_used` updated at most once
-  per minute.
+  looked up by SHA-256. Missing, malformed, unknown, disabled or expired
+  tokens and inactive owners all get the same 401 `text/plain`
+  "A valid calendar feed token is required." (no oracle; the token is never
+  echoed). A feed token never authenticates the REST API or the web UI.
+- The feed runs as the token owner with the owner's **current**
+  permissions: tasks, milestones and maintenance windows come from
+  querysets restricted by the owner's `view` permission; a related board,
+  status, milestone, team or provider is named only when the owner may view
+  it; people are never named.
+- Scope: `all_boards` = every board the owner can view; otherwise the
+  token's `boards` ∩ the boards the owner can view now (empty intersection =
+  empty `VCALENDAR`, never wider). Maintenance windows are not board-scoped.
+- Window: today − 7 days … today + min(`days`, `calendar_max_days`), in the
+  owner's calendar time zone. At most 1000 events (tasks first, then
+  milestones, then windows).
+- Output `text/calendar; charset=utf-8`, RFC 5545: CRLF, 75-octet folding on
+  UTF-8 boundaries, TEXT escaping (control characters removed),
+  `VERSION:2.0`, `PRODID:-//netbox-planning//EN`, `CALSCALE:GREGORIAN`,
+  `METHOD:PUBLISH`, `X-WR-CALNAME` ("Planning: <token name>"),
+  `X-WR-TIMEZONE`, `REFRESH-INTERVAL`/`X-PUBLISHED-TTL` one hour, and for
+  each `VEVENT` `UID` (`task-<id>@<host>`, `milestone-<id>@<host>`,
+  `maintenance-<id>@<host>`), **`DTSTAMP`** (Danbyte omits it),
+  `LAST-MODIFIED`, `SUMMARY`, `DESCRIPTION`, `URL`, `CATEGORIES`. Rendered in
+  the owner's language.
+- Tasks (open and closed, dated only): all-day unless a start or due time is
+  set, then timed in UTC (the task's wall-clock times in the owner's time
+  zone; Danbyte drops times). Description: board, status, priority,
+  milestone, team, then the task description. Milestones: all-day.
+  Maintenance: timed UTC (`starts_at` to the effective end),
+  `STATUS:CONFIRMED|TENTATIVE|CANCELLED` (cancelled and rescheduled →
+  `CANCELLED`). Planned changes: not yet (M6).
+- `<host>` and absolute URLs come from the plugin setting `base_url` when set,
+  else from the request (validated against `ALLOWED_HOSTS`).
+- Responses: `Cache-Control: private, max-age=300`, `Referrer-Policy:
+  no-referrer`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options:
+  nosniff`. The rendered document is cached server-side for 5 minutes per
+  token and settings (key never contains the secret); token checks run
+  before the cache. `last_used` updated at most once per minute. A
+  disallowed host → 400 "Bad request."; an internal error → 500 "The
+  calendar feed is unavailable." (logged without the query string).
+
+### 7.1 Feed tokens (REST)
+
+`/api/plugins/planning/feed-tokens/` (basename `feedtoken`). Owner-only:
+everyone, superusers included, lists and manages only their own tokens;
+another user's token → 404. Authenticated users only; a NetBox API token
+needs `write_enabled` for unsafe methods; session requests need CSRF.
+
+| Method & path | Body | Result |
+|---|---|---|
+| `GET feed-tokens/`, `GET feed-tokens/{id}/` | — | `id, url, name, key_prefix, all_boards, boards, include, days, expires, enabled, created, last_used` (never the secret or hash; boards the caller can no longer view are left out) |
+| `POST feed-tokens/` | `name`, `boards?` (ids of visible boards; empty = all boards), `include?` (`tasks`, `milestones`, `maintenance`; default all), `days?` (7–366, default 60), `expires?` (future, with time zone), `enabled?` | 201 with the fields above plus `secret` and `feed_url`, **returned only here** (`Cache-Control: no-store`); 400 field errors (a hidden board is reported like an unknown one); at most 20 tokens per user |
+| `PATCH feed-tokens/{id}/` | any of `name, boards, include, days, expires, enabled` | 200; `boards: []` makes it an all-boards token |
+| `DELETE feed-tokens/{id}/` | — | 204, the token is revoked (deleted) |
+
+`PUT` is not offered. Creation, changes (field names only) and revocation
+are logged on `netbox_planning.security` with user, token pk and prefix.
 
 ## 8. GraphQL
 
