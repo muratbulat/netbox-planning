@@ -128,10 +128,76 @@ class OverdueApiTest(TestCase):
         self.assertIn("This task has no due date.", str(response.json()))
         self.assertEqual(self.dismiss(self.hidden).status_code, 404)
         self.assertEqual(self.api.post(reverse(f"{API}:task-dismiss-overdue", args=[999999])).status_code, 404)
-        # Without view_task: refused before anything is looked up; a read-only token cannot dismiss.
-        self.assertEqual(self.dismiss(self.overdue, self.client_for(self.bob)).status_code, 403)
+        # Someone who may not view the task gets 404; a read-only token cannot dismiss.
+        self.assertEqual(self.dismiss(self.overdue, self.client_for(self.bob)).status_code, 404)
         self.assertEqual(self.dismiss(self.due_nine, self.client_for(self.alice, write=False)).status_code, 403)
         self.assertEqual(self.client_for(self.bob).get(reverse(f"{API}:task-overdue")).status_code, 403)
+
+    def test_dismiss_with_view_only_permission_and_session_auth(self):
+        # Alice has only view_task (no add/change): the POST must not be restricted as "add".
+        self.client.force_login(self.alice)
+        response = self.client.post(reverse(f"{API}:task-dismiss-overdue", args=[self.overdue.pk]))
+        self.assertEqual(response.status_code, 204, response.content[:300])
+        self.client.logout()
+        self.assertIn(
+            self.client.post(reverse(f"{API}:task-dismiss-overdue", args=[self.overdue.pk])).status_code, (401, 403)
+        )
+
+    def test_overdue_object_types_limited_to_tab_models_and_responses_identical(self):
+        grant(self.alice, User)
+        responses = [
+            self.overdue_list(object_type="dcim.site", object_id=self.secret_site.pk),  # hidden
+            self.overdue_list(object_type="dcim.site", object_id=999999),  # missing
+            self.overdue_list(object_type="users.user", object_id=self.alice.pk),  # not an object_tab_model
+            self.overdue_list(object_type=ObjectType.objects.get_for_model(User).pk, object_id=self.alice.pk),
+            self.overdue_list(object_type="nothing.here", object_id=1),
+            self.overdue_list(object_type="dcim", object_id=1),
+        ]
+        self.assertEqual({(r.status_code, r.content) for r in responses}, {(200, b"[]")})
+
+    def test_overdue_list_is_capped(self):
+        with mock.patch("netbox_planning.services.my_work.OVERDUE_LIMIT", 2):
+            self.assertEqual(self.titles(self.overdue_list()), ["Overdue", "Queued on the team"])
+
+    def test_overdue_rows_carry_visibility_flags(self):
+        from netbox_planning.services import my_work
+
+        tasks = my_work.overdue_for(self.alice)
+        self.assertTrue(tasks)
+        self.assertTrue(all(task.board_visible is False and task.status_visible is False for task in tasks))
+        grant(self.alice, Board)
+        alice = User.objects.get(pk=self.alice.pk)
+        self.assertTrue(all(task.board_visible for task in my_work.overdue_for(alice)))
+
+    def test_calendar_hides_board_status_and_people_the_viewer_may_not_view(self):
+        response = self.api.get(
+            reverse(f"{API}:calendar"), {"start": (TODAY - 3 * DAY).isoformat(), "end": (TODAY + 3 * DAY).isoformat()}
+        )
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        records = {row["title"]: row for row in response.json()["tasks"]}
+        overdue = records["Overdue"]
+        self.assertIsNone(overdue["board_name"])
+        self.assertIsNone(overdue["status_name"])
+        self.assertIsNone(overdue["status_color"])
+        self.assertEqual(overdue["assignees"], ["alice"])  # the viewer always sees themself
+        self.assertEqual(records["Team, taken by Bob"]["assignees"], [])
+        self.assertNotIn(b"NOC", response.content.replace(b"NOC team", b""))
+        grant(self.alice, Board)
+        grant(self.alice, User, constraints={"username": "bob"})
+        from netbox_planning.models import TaskStatus
+
+        grant(self.alice, TaskStatus)
+        response = self.api.get(
+            reverse(f"{API}:calendar"),
+            {"start": (TODAY - 3 * DAY).isoformat(), "end": (TODAY + 3 * DAY).isoformat(), "format": "fullcalendar"},
+        )
+        props = {
+            event["title"]: event["extendedProps"]
+            for event in response.json()
+            if event["extendedProps"].get("kind") == "task"
+        }
+        self.assertEqual((props["Overdue"]["board_name"], props["Overdue"]["status_name"]), ("NOC", "To do"))
+        self.assertEqual(props["Team, taken by Bob"]["assignees"], ["bob"])
 
     def test_dismiss_is_rearmed_by_rescheduling(self):
         self.dismiss(self.overdue)
