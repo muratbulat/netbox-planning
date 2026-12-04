@@ -409,7 +409,7 @@ Idempotency record for notification delivery (M5, migration
 `UniqueConstraint(user, key)`. Every delivery first does
 `get_or_create(user, key)`; only a new receipt delivers, so a retried job
 or a repeated signal never notifies twice. Old receipts are pruned by the
-daily job *(to be confirmed: retention)*.
+hourly *Planning reminders* job after 90 days.
 
 ## 5. Generic-relation scope
 

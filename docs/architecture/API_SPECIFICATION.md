@@ -129,7 +129,7 @@ need dates.
 | `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) | `board=`, `status=`, `milestone=` |
 | `status_group` | semantic group(s) | `status_group` field |
 | `open=true` | exclude closed groups | `open=1` |
-| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned; M5, to be confirmed) | `assignee=` |
+| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any | `assignee=` |
 | `unassigned=true` | no assignees and no team | — |
 | `priority` | multi-value | — |
 | `due_date__lt/gte/...`, `start_date__*` | ranges | — |
@@ -149,8 +149,8 @@ need dates.
 | `POST tasks/quick-add/` | `add_task` | `{board, status, title}` | 201 task (placed at the bottom of the column); 400; 403 |
 | `POST tasks/upsert/` | `add_task` + `change_task` (write-enabled token) | `{source, external_id, board, status?, title, ..., object_links?: [{object_type, object_id, note?}], references?: [{scheme, identifier, link?, note?}]}` | 201 created / 200 updated (the task); links and references are **added** (never removed); 400 invalid; 403 not permitted (also an existing task of the pair the requester may not change) |
 | `POST tasks/{id}/link/` | `change_task` + `add_taskobject` + `view` on each target (write-enabled token) | `{objects: [{object_type, object_id, note?}]}` (1–1000) | 200 `{created: n, skipped: n, links: [...]}` (links of the requested objects in request order, new and existing); 404 task not visible; 403 any target missing or not visible (nothing is linked); 400 invalid |
-| `GET tasks/overdue/?object_type=<app.model or id>&object_id=` | `view_task` | — | 200 list (TaskSerializer, not paginated) of the caller's own overdue work (the "my work" rule, time-aware in the caller's calendar time zone) minus tasks dismissed for their current due moment; with `object_type`/`object_id` only tasks linked to that object through a link the caller may view *(M5 backend; to be confirmed)* |
-| `POST tasks/{id}/dismiss-overdue/` | `view_task` + the task is the caller's work | — | 204; 400 "This task has no due date."; 403 "Only the task's assignees can dismiss this."; 404 task not visible *(M5 backend; to be confirmed)* |
+| `GET tasks/overdue/?object_type=<app.model or id>&object_id=` | `view_task` | — | 200 list (TaskSerializer, not paginated) of the caller's own overdue work (the "my work" rule, time-aware in the caller's calendar time zone) minus tasks dismissed for their current due moment; with `object_type`/`object_id` only tasks linked to that object through a link the caller may view Without `object_type`/`object_id`: all of the caller's overdue work; only one of the two → 400 "object_type and object_id go together."; a malformed, unknown or hidden object → empty list |
+| `POST tasks/{id}/dismiss-overdue/` | `view_task` + the task is the caller's work | — | 204; 400 "This task has no due date."; 403 "Only the task's assignees can dismiss this."; 404 task not visible |
 
 `upsert` and `link` are all or nothing (one transaction). A task is
 identified by (`source`, `external_id`); concurrent upserts of one pair
@@ -428,9 +428,11 @@ User guide: [docs/calendar-feeds.md](../calendar-feeds.md).
   else from the request (validated against `ALLOWED_HOSTS`).
 - Responses: `Cache-Control: private, max-age=300`, `Referrer-Policy:
   no-referrer`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options:
-  nosniff`. The rendered document is cached server-side for 5 minutes per
-  token and settings (key never contains the secret); token checks run
-  before the cache. `last_used` updated at most once per minute. A
+  nosniff`. Nothing is cached on the server (a deliberate deviation from
+  SECURITY T12, NETBOX_EXTENSION_POINTS A25): revocation and permission
+  changes take effect on the next request; size is bounded by the event cap,
+  the `calendar_max_days` clamp and a constant number of queries.
+  `last_used` updated at most once per minute. A
   disallowed host → 400 "Bad request."; an internal error → 500 "The
   calendar feed is unavailable." (logged without the query string).
 
@@ -519,16 +521,30 @@ planning.find_tasks(reference="CVE-2026-1234", open=True, user=request.user)
 | `find_tasks(*, user, source, external_id, reference, scheme, linked_to, board, open)` → `QuerySet` | Visible tasks only; hidden links and references never match |
 
 Planned, not in 1.0 yet: `schedule_maintenance` (the REST `ingest`
-action covers provider notices today) and the outgoing signals below
-(M5/M6). The module `netbox_planning.signals` currently holds only the
-internal receiver that removes links to deleted objects.
+action covers provider notices today) and `planned_change_applied` (M6).
 
-| Signal (planned) | kwargs |
-|---|---|
-| `task_created` | `task`, `user` |
-| `task_status_changed` | `task`, `old_status`, `new_status`, `user` |
-| `task_closed` | `task`, `user` |
-| `planned_change_applied` | `change`, `user` |
+Outgoing signals (M5, `netbox_planning.signals`), sent with `send_robust`
+after the change commits: a failing receiver is logged and affects neither
+the change nor other receivers. `user` is the user of the active request
+context (web, REST, integration API, job), else `None` (for `task_created`
+the task's creator). `QuerySet.update()` and `bulk_create()` send no model
+signals and are not reported.
+
+| Signal | kwargs | Status |
+|---|---|---|
+| `task_created` | `task`, `user` | M5 |
+| `task_status_changed` | `task`, `old_status`, `new_status`, `user` | M5 |
+| `task_closed` | `task`, `user` | M5 |
+| `planned_change_applied` | `change`, `user` | planned (M6) |
+
+```python
+from netbox_planning.signals import task_closed
+
+def on_closed(sender, task, user, **kwargs):
+    ...
+
+task_closed.connect(on_closed)
+```
 
 Compatibility promise: functions and signal kwargs in `API_VERSION` 1.x are
 only extended, never changed incompatibly; removals need a major bump and
