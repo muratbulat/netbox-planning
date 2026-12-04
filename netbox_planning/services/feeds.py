@@ -435,7 +435,9 @@ def feed_records(token, now=None, board_ids=None):
             queryset = queryset.filter(board_id__in=board_ids)
         milestones = list(queryset.order_by("due_date", "pk")[: budget + 1])
         budget -= len(milestones)
-    if "maintenance" in include and budget > 0:
+    # Windows belong to no board: a board-scoped token leaves them out, as the calendar's board filter does
+    # (M7 backlog: a token limited to chosen boards must not show every window the owner may view).
+    if "maintenance" in include and budget > 0 and token.all_boards:
         range_start = datetime.datetime.combine(start, datetime.time(), tzinfo=tz)
         range_end = datetime.datetime.combine(end, datetime.time(), tzinfo=tz)
         windows = list(

@@ -41,7 +41,10 @@ class FeedTokenForm(forms.Form):
         label=_("Chosen boards"),
         queryset=Board.objects.none(),
         required=False,
-        help_text=_("Used with “Only these boards”. Boards added later are not included."),
+        help_text=_(
+            "Used with “Only these boards”. Boards added later are not included. Maintenance windows and outages "
+            "belong to no board, so a feed limited to boards leaves them out."
+        ),
     )
     include = forms.MultipleChoiceField(
         label=_("Include"),

@@ -212,6 +212,12 @@ class OverdueApiTest(TestCase):
     def test_assignee_filter(self):
         mine = ["Closed", "Due 09:00 today", "Due today", "Overdue", "Queued on the team", "Undated"]
         self.assertEqual(self.list_titles(assignee="me"), mine)
+        # M7: another user's username matches only if you may view that user (no assignment oracle).
+        self.assertEqual(self.list_titles(assignee="bob"), [])
+        perm = ObjectPermission.objects.create(name="m7 view users", actions=["view"])
+        perm.object_types.add(ObjectType.objects.get_for_model(User))
+        perm.users.add(self.alice)
+        self.alice.__dict__.pop("_object_perm_cache", None)
         self.assertEqual(self.list_titles(assignee="bob"), ["Team, taken by Bob"])
         self.assertEqual(self.list_titles(assignee=["me", "bob"]), sorted([*mine, "Team, taken by Bob"]))
         self.assertEqual(self.list_titles(assignee="nobody"), [])

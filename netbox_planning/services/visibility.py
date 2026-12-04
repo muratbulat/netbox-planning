@@ -63,8 +63,9 @@ def mark_board_status(viewer, tasks):
 
 def annotate_task(viewer, task):
     """
-    Set ``task.visible_assignees`` (list), ``task.visible_team`` and ``task.visible_created_by`` (object or None)
-    for ``viewer``. Idempotent per task instance (the task page renders two panels from one object).
+    Set ``task.visible_assignees`` (list), ``task.visible_team``, ``task.visible_created_by``, ``task.visible_board``,
+    ``task.visible_status``, ``task.visible_milestone`` and ``task.visible_maintenance_window`` (object or None) for
+    ``viewer``. Idempotent per task instance (the task page renders two panels from one object).
     """
     if getattr(task, "_nbp_visibility_for", object()) == getattr(viewer, "pk", None):
         return task
@@ -74,5 +75,16 @@ def annotate_task(viewer, task):
     task.visible_assignees = [person for person in assignees if person.pk in people]
     task.visible_created_by = task.created_by if task.created_by_id in people else None
     task.visible_team = task.team if task.team_id in teams else None
+    # M7: the board, status, milestone and maintenance window are named only if the viewer may view them.
+    from ..models import Board, MaintenanceWindow, Milestone, TaskStatus
+
+    for name, model in (
+        ("board", Board),
+        ("status", TaskStatus),
+        ("milestone", Milestone),
+        ("maintenance_window", MaintenanceWindow),
+    ):
+        pk = getattr(task, f"{name}_id")
+        setattr(task, f"visible_{name}", getattr(task, name) if pk in visible_ids(viewer, model, {pk}) else None)
     task._nbp_visibility_for = getattr(viewer, "pk", None)
     return task

@@ -329,7 +329,10 @@ class FeedTokenPagesTest(TestCase):
     def create(self, **data):
         payload = {"name": "Phone", "scope": "chosen" if "boards" in data else "all"}
         payload.update({"include": ["tasks", "milestones"], "days": "30", **data})
-        return self.client.post(reverse(TOKEN_ADD), payload)
+        response = self.client.post(reverse(TOKEN_ADD), payload)
+        if response.status_code == 302:  # M7: post/redirect/get to the one-time result page
+            return self.client.get(response["Location"])
+        return response
 
     def test_anonymous_is_sent_to_login(self):
         self.client.logout()

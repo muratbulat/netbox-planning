@@ -548,7 +548,11 @@ class MaintenanceWindowViewSet(NetBoxModelViewSet):
             )
             if existing is not None:
                 if not MaintenanceWindow.objects.restrict(user, "change").filter(pk=existing.pk).exists():
-                    raise PermissionDenied(_("You can't change the window for this reference."))
+                    # M7: hidden and unchangeable windows get the answer the unique constraint gives on create, so
+                    # ingest tells no more than the constraint already does (that the reference is taken).
+                    raise APIValidationError(
+                        {"external_ref": [_("This provider already has a window with this reference.")]}
+                    )
                 existing.snapshot()
                 serializer = self.get_serializer(existing, data=data, partial=True)
             else:

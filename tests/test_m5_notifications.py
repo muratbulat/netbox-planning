@@ -738,3 +738,42 @@ class ConcurrentDeliveryTest(TransactionTestCase):
         self.assertEqual(sorted(len(result) for result in results), [0, 1])
         self.assertEqual(Notification.objects.filter(user=alice).count(), 1)
         self.assertEqual(len([m for m in mail.outbox if alice.email in m.to]), 1)
+
+
+class M7ReliabilityTest(TestCase):
+    """M7 backlog: receipt and bell commit together; no SMTP inside a transaction; closed-on-create is reported."""
+
+    def test_failed_bell_leaves_no_receipt_and_failed_mail_is_retried(self):
+        from netbox_planning.models import NotificationReceipt
+
+        user = User.objects.create_user(username="m7-mail", email="m7@example.invalid")
+        item = {"user": user.pk, "key": "m7-test", "event": "netbox_planning.task_due"}
+        with (
+            mock.patch.object(notifications, "wants_email", return_value=True),
+            mock.patch.object(notifications, "render_email", return_value=("s", "b")),
+            mock.patch.object(notifications, "send_mail", side_effect=OSError("smtp down")),
+        ):
+            self.assertEqual(notifications.send_emails([item]), 0)
+        self.assertFalse(NotificationReceipt.objects.filter(user=user, key="mail:m7-test").exists())
+        with (
+            mock.patch.object(notifications, "wants_email", return_value=True),
+            mock.patch.object(notifications, "render_email", return_value=("s", "b")),
+            mock.patch.object(notifications, "send_mail") as sent,
+        ):
+            self.assertEqual(notifications.send_emails([item, item]), 1)
+        self.assertEqual(sent.call_count, 1)
+
+    def test_task_created_closed_sends_task_closed(self):
+        from netbox_planning.models import Board, Task
+        from netbox_planning.signals import task_closed
+
+        board = Board.objects.create(name="M7 closed", slug="m7-closed")
+        done = board.statuses.filter(group="completed").first()
+        seen = []
+        task_closed.connect(lambda sender, task, user, **kw: seen.append(task.pk), weak=False, dispatch_uid="m7")
+        try:
+            with self.captureOnCommitCallbacks(execute=True):
+                task = Task.objects.create(board=board, title="Born closed", status=done)
+        finally:
+            task_closed.disconnect(dispatch_uid="m7")
+        self.assertEqual(seen, [task.pk])

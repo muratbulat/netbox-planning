@@ -563,3 +563,80 @@ class GraphQLTest(Fixture):
         self.assertEqual([int(r["id"]) for r in rows], [visible.pk])
         self.assertEqual(rows[0]["display"][0]["to"], "Restricted object")
         self.assertNotIn("PC Hidden", response.content.decode())
+
+
+@override_settings(EXEMPT_VIEW_PERMISSIONS=[], LOGIN_REQUIRED=True)
+class TaskRelatedVisibilityTest(Fixture):
+    """M7 backlog: the task page and list name boards, statuses, milestones and windows only if visible."""
+
+    def test_hidden_board_status_milestone_window_are_not_named(self):
+        from netbox_planning.models import Milestone
+
+        milestone = Milestone.objects.create(board=self.board, name="PC Secret milestone", due_date="2030-01-01")
+        window = MaintenanceWindow.objects.create(
+            name="PC Secret window",
+            starts_at=datetime.datetime(2030, 1, 9, tzinfo=datetime.UTC),
+            ends_at=datetime.datetime(2030, 1, 10, tzinfo=datetime.UTC),
+        )
+        Task.objects.filter(pk=self.task.pk).update(milestone=milestone, maintenance_window=window)
+        self.board.name = "PC Secret board"
+        self.board.save()
+        self.task.status.name = "PC Secret status"
+        self.task.status.save()
+        self.grant(Task, ["view"], {"title": "Re-home sites"})
+        page = self.client.get(self.task.get_absolute_url()).content.decode()
+        listing = self.client.get(reverse("plugins:netbox_planning:task_list")).content.decode()
+        export = self.client.get(reverse("plugins:netbox_planning:task_list") + "?export=table").content.decode()
+        for body in (page, listing, export):
+            for secret in ("PC Secret board", "PC Secret status", "PC Secret milestone", "PC Secret window"):
+                self.assertNotIn(secret, body)
+        self.assertIn("Re-home sites", listing)
+
+
+class FilterOracleTest(Fixture):
+    """M7 backlog: assignee and team filters must not reveal hidden users' or groups' assignments."""
+
+    def test_hidden_assignee_and_team_match_nothing(self):
+        from users.models import Group
+
+        hidden_user = User.objects.create_user(username="pc-hidden-user")
+        hidden_team = Group.objects.create(name="PC Hidden team")
+        self.task.assignees.add(hidden_user)
+        Task.objects.filter(pk=self.task.pk).update(team=hidden_team)
+        self.grant(Task, ["view"])
+        api = APIClientFor(self.user)
+        url = reverse("plugins-api:netbox_planning-api:task-list")
+        for query in (
+            f"?assignee={hidden_user.username}",
+            f"?assignee_id={hidden_user.pk}",
+            f"?team_id={hidden_team.pk}",
+        ):
+            response = api.get(url + query)
+            self.assertEqual((response.status_code, response.json()["count"]), (200, 0), query)
+        self.grant(User, ["view"])
+        self.assertEqual(api.get(url + f"?assignee={hidden_user.username}").json()["count"], 1)
+        self.assertEqual(api.get(url + f"?assignee_id={hidden_user.pk}").json()["count"], 1)
+        self.task.assignees.add(self.user)
+        self.assertEqual(api.get(url + f"?assignee={self.user.username}").json()["count"], 1)
+
+
+class TaskRestVisibilityTest(Fixture):
+    """M7 nested REST review: hidden related objects and people are null / left out in the task API."""
+
+    def test_hidden_related_objects_are_null(self):
+        from users.models import Group
+
+        team = Group.objects.create(name="PC REST team")
+        person = User.objects.create_user(username="pc-rest-person")
+        self.task.assignees.add(person, self.user)
+        Task.objects.filter(pk=self.task.pk).update(team=team)
+        self.grant(Task, ["view"])
+        api = APIClientFor(self.user)
+        url = reverse("plugins-api:netbox_planning-api:task-detail", args=[self.task.pk])
+        data = api.get(url).json()
+        self.assertEqual((data["board"], data["status"], data["team"]), (None, None, None))
+        self.assertEqual([a["id"] for a in data["assignees"]], [self.user.pk])
+        listing = api.get(reverse("plugins-api:netbox_planning-api:task-list")).json()["results"]
+        self.assertTrue(all(row["board"] is None for row in listing))
+        self.grant(Board, ["view"])
+        self.assertEqual(api.get(url).json()["board"]["id"], self.board.pk)

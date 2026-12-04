@@ -515,6 +515,58 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
         read_only_fields = ("closed_at",)
         brief_fields = ("id", "url", "display", "title", "status", "priority", "due_date")
 
+    # M7 (nested REST review): related objects and people follow the rule of the task page, board and calendar:
+    # a board, status, milestone, window, team or person the requester may not view is null (people: left out).
+    # Visibility is computed once for all rows of a list page (one query per related model).
+    _VISIBLE_FKS = ("board", "status", "milestone", "maintenance_window")
+
+    def _visible_sets(self, instance):
+        from ..models import Board, MaintenanceWindow, Milestone, TaskStatus
+        from ..services import visibility
+
+        cache = self.context.setdefault("_nbp_task_visibility", {"rows": set()})
+        if instance.pk in cache["rows"]:
+            return cache
+        parent = getattr(self, "parent", None)
+        rows = [instance]
+        if parent is not None and isinstance(getattr(parent, "instance", None), (list, tuple)):
+            rows = [row for row in parent.instance if isinstance(row, Task)] or rows
+        elif parent is not None and hasattr(getattr(parent, "instance", None), "__iter__"):
+            rows = [row for row in list(parent.instance) if isinstance(row, Task)] or rows
+        user = getattr(self.context.get("request"), "user", None)
+        models_by_field = {
+            "board": Board,
+            "status": TaskStatus,
+            "milestone": Milestone,
+            "maintenance_window": MaintenanceWindow,
+        }
+        for name, model in models_by_field.items():
+            ids = {getattr(row, f"{name}_id") for row in rows}
+            cache.setdefault(name, set()).update(visibility.visible_ids(user, model, ids))
+        cache.setdefault("team", set()).update(visibility.visible_group_ids(user, {row.team_id for row in rows}))
+        people = {row.created_by_id for row in rows}
+        for row in rows:
+            people |= {person.pk for person in row.assignees.all()}
+        cache.setdefault("users", set()).update(visibility.visible_user_ids(user, people))
+        cache["rows"].update(row.pk for row in rows)
+        return cache
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if user is not None and user.is_active and user.is_superuser:
+            return data
+        visible = self._visible_sets(instance)
+        for name in (*self._VISIBLE_FKS, "team"):
+            if data.get(name) is not None and getattr(instance, f"{name}_id") not in visible[name]:
+                data[name] = None
+        if data.get("created_by") is not None and instance.created_by_id not in visible["users"]:
+            data["created_by"] = None
+        if isinstance(data.get("assignees"), list):
+            people = visible["users"]
+            data["assignees"] = [a for a in data["assignees"] if isinstance(a, dict) and a.get("id") in people]
+        return data
+
 
 class TaskObjectSerializer(ChangeLogMessageSerializer, ValidatedModelSerializer):
     task = TaskSerializer(nested=True)

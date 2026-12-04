@@ -304,7 +304,9 @@ class IngestTest(IngestBase):
         perm.constraints = {"description": ""}
         perm.save()
         response = self.ingest(self.notice(name="Changed"))
-        self.assertEqual(response.status_code, 403)
+        # M7: the same answer as the unique constraint on create (no "exists but locked" oracle).
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"external_ref": ["This provider already has a window with this reference."]})
         self.assertEqual(MaintenanceWindow.objects.get().name, "Locked")
 
     def test_validation_messages_from_model(self):

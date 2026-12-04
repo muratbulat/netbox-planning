@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+from django_tables2.utils import call_with_appropriate
 from netbox.context import current_request
 from netbox.tables import NetBoxTable, PrimaryModelTable, columns
 
@@ -176,13 +177,55 @@ class VisibleTeamColumn(tables.Column):
         return value if record.team_id in table.visible_teams() else ""
 
 
+class VisibleRelatedMixin:
+    """
+    A related object's column that names it only if the viewer may view it (M7): ``table.visible_related(field)``
+    holds the visible ids for the shown rows (one query per field and render).
+    """
+
+    related_field = None
+
+    def _hidden(self, record, table):
+        return getattr(record, f"{self.related_field}_id") not in table.visible_related(self.related_field)
+
+    def render(self, **kwargs):
+        if self._hidden(kwargs["record"], kwargs["table"]):
+            return self.default
+        return call_with_appropriate(super().render, kwargs)
+
+    def value(self, **kwargs):
+        if self._hidden(kwargs["record"], kwargs["table"]):
+            return ""
+        return call_with_appropriate(super().value, kwargs)
+
+
+class VisibleColumn(VisibleRelatedMixin, tables.Column):
+    def __init__(self, related_field, *args, **kwargs):
+        self.related_field = related_field
+        super().__init__(*args, **kwargs)
+
+
+class VisibleColoredLabelColumn(VisibleRelatedMixin, columns.ColoredLabelColumn):
+    def __init__(self, related_field, *args, **kwargs):
+        self.related_field = related_field
+        super().__init__(*args, **kwargs)
+
+
+class VisibleChoiceFieldColumn(VisibleRelatedMixin, columns.ChoiceFieldColumn):
+    def __init__(self, related_field, *args, **kwargs):
+        self.related_field = related_field
+        super().__init__(*args, **kwargs)
+
+
 class TaskTable(NetBoxTable):
     title = tables.Column(verbose_name=_("Title"), linkify=True)
-    board = tables.Column(verbose_name=_("Board"), linkify=True)
-    status = columns.ColoredLabelColumn(verbose_name=_("Status"))
-    status_group = columns.ChoiceFieldColumn(accessor="status__group", verbose_name=_("Status group"), orderable=False)
+    board = VisibleColumn("board", verbose_name=_("Board"), linkify=True)
+    status = VisibleColoredLabelColumn("status", verbose_name=_("Status"))
+    status_group = VisibleChoiceFieldColumn(
+        "status", accessor="status__group", verbose_name=_("Status group"), orderable=False
+    )
     priority = columns.ChoiceFieldColumn(verbose_name=_("Priority"))
-    milestone = tables.Column(verbose_name=_("Milestone"), linkify=True)
+    milestone = VisibleColumn("milestone", verbose_name=_("Milestone"), linkify=True)
     # People and teams follow the board/drawer rule (services.visibility); the visible ids are computed once per
     # table render for the rows being shown (no query per row).
     assignees = VisibleAssigneesColumn(verbose_name=_("Assignees"))
@@ -251,6 +294,14 @@ class TaskTable(NetBoxTable):
             ids = {record.team_id for record in self._shown_records()}
             self._nbp_teams = visibility.visible_group_ids(self._viewer(), ids)
         return self._nbp_teams
+
+    def visible_related(self, field):
+        cache = self.__dict__.setdefault("_nbp_related", {})
+        if field not in cache:
+            model = Task._meta.get_field(field).related_model
+            ids = {getattr(record, f"{field}_id") for record in self._shown_records()}
+            cache[field] = visibility.visible_ids(self._viewer(), model, ids)
+        return cache[field]
 
 
 class TaskObjectTable(NetBoxTable):
