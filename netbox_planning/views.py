@@ -958,7 +958,8 @@ class CalendarView(ContentTypePermissionRequiredMixin, View):
                 "readOnly": gettext("Read-only: you can't change this item."),
                 "addTaskOn": gettext("Add task due {date}"),
                 "counts": gettext(
-                    "Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · Warnings: {warnings}"
+                    "Tasks: {tasks} · Milestones: {milestones} · Planned changes: {changes} · "
+                    "Maintenance: {maintenance} · Warnings: {warnings}"
                 ),
                 "changeFreeze": gettext("Change freeze"),
             },

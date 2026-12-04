@@ -8,7 +8,10 @@ services.conflicts.
 
 M2: an *Add task* button on the same object types; the new task is linked to the object (forms.TaskForm). Shown
 only when the type is linkable and the viewer may add tasks, change tasks and add links. The *Tasks* tab itself is
-a registered model view (views.ObjectTasksView). Planned-change buttons come with a later milestone.
+a registered model view (views.ObjectTasksView).
+
+M6: *Plan change* next to *Add task* (add_plannedchange and a plannable type) and the planned-changes badge as an
+alert: "N planned changes · next <date> · <task>", counting only changes the viewer may see.
 
 M5: the *overdue* alert on the same object types: the viewer's own overdue tasks linked to the object through a link
 the viewer may see (services.my_work.overdue_for), minus those dismissed for their current due moment, each with a
@@ -21,11 +24,18 @@ from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
 from django.utils import timezone
 from netbox.plugins import PluginTemplateExtension, get_plugin_config
+from utilities.views import get_viewname
 
 from .models import MaintenanceImpact, MaintenanceWindow
 from .services import calendar, conflicts, my_work
 
-__all__ = ("AddTaskButton", "OverdueAlert", "UpcomingMaintenancePanel", "template_extensions")
+__all__ = (
+    "AddTaskButton",
+    "OverdueAlert",
+    "PlannedChangesAlert",
+    "UpcomingMaintenancePanel",
+    "template_extensions",
+)
 
 #: Windows listed on an object page; the panel links to the full filtered list.
 PANEL_LIMIT = 5
@@ -108,6 +118,51 @@ class AddTaskButton(PluginTemplateExtension):
         )
 
 
+class PlanChangeButton(PluginTemplateExtension):
+    models = list(get_plugin_config("netbox_planning", "object_tab_models") or [])
+
+    def buttons(self):
+        obj = self.context.get("object")
+        request = self.context.get("request")
+        if obj is None or request is None or obj.pk is None:
+            return ""
+        if not request.user.has_perm("netbox_planning.add_plannedchange"):
+            return ""
+        from .change_views import plan_change_url
+        from .utils.object_types import is_plannable
+
+        if not is_plannable(ContentType.objects.get_for_model(obj)):
+            return ""
+        return self.render(
+            "netbox_planning/inc/plan_change_button.html",
+            extra_context={"plan_url": plan_change_url(obj, request.path)},
+        )
+
+
+class PlannedChangesAlert(PluginTemplateExtension):
+    models = list(get_plugin_config("netbox_planning", "object_tab_models") or [])
+
+    def alerts(self):
+        obj = self.context.get("object")
+        request = self.context.get("request")
+        if obj is None or request is None or obj.pk is None:
+            return ""
+        if not request.user.has_perm("netbox_planning.view_plannedchange"):
+            return ""
+        from .services import planned_changes
+
+        summary = planned_changes.object_summary(request.user, obj)
+        if not summary["count"]:
+            return ""
+        return self.render(
+            "netbox_planning/inc/planned_changes_alert.html",
+            extra_context={
+                "summary": summary,
+                "tab_url": reverse(get_viewname(obj, "planned_changes"), kwargs={"pk": obj.pk}),
+            },
+        )
+
+
 #: Overdue tasks listed in the alert; the alert links to My work for the rest.
 ALERT_LIMIT = 5
 
@@ -141,4 +196,4 @@ class OverdueAlert(PluginTemplateExtension):
         )
 
 
-template_extensions = [UpcomingMaintenancePanel, AddTaskButton, OverdueAlert]
+template_extensions = [UpcomingMaintenancePanel, AddTaskButton, PlanChangeButton, OverdueAlert, PlannedChangesAlert]

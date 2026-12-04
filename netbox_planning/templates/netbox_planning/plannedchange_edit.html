@@ -1,0 +1,20 @@
+{% extends 'generic/_base.html' %}
+{% load i18n form_helpers %}
+{# Edit the note and date of a planned change (change_views.PlannedChangeEditView). #}
+
+{% block title %}{% blocktrans with change=object %}Edit {{ change }}{% endblocktrans %}{% endblock %}
+
+{% block content %}
+<form method="post" class="form-object-edit mt-3" data-testid="pc-edit-form">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+  <div class="field-group my-4">
+    {% render_field form.planned_for %}
+    {% render_field form.note %}
+  </div>
+  <div class="text-end my-3">
+    <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+    <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+  </div>
+</form>
+{% endblock content %}

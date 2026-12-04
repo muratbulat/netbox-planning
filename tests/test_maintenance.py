@@ -425,11 +425,8 @@ class ConflictTest(Base):
         self.assertContains(response, 'data-code="maintenance_overlap"')
         self.assertNotContains(self.client.get(quiet.get_absolute_url()), 'data-testid="schedule-warnings"')
 
-    def test_planned_change_checks_reported_unavailable(self):
-        self.assertEqual(
-            conflicts.UNAVAILABLE_CHECKS,
-            ("planned_change_in_window", "planned_change_in_freeze", "planned_change_overlap"),
-        )
+    def test_every_planned_change_check_is_available_since_m6(self):
+        self.assertEqual(conflicts.UNAVAILABLE_CHECKS, ())
 
 
 #
@@ -469,7 +466,7 @@ class CalendarMaintenanceTest(Base):
         data = self.feed()
         names = [m["name"] for m in data["maintenance"]]
         self.assertEqual(names, ["Upgrade", "Fibre cut", "Old"])  # "Other" is outside the constraint
-        self.assertEqual(data["unavailable_kinds"], ["change"])
+        self.assertEqual(data["unavailable_kinds"], [])  # planned changes are available since M6
         upgrade = data["maintenance"][0]
         for key in (
             "id",

@@ -1,0 +1,18 @@
+{% extends 'generic/object_children.html' %}
+{% load i18n %}
+{# Planned changes tab of a NetBox object (change_views.ObjectPlannedChangesView): visible changes only. #}
+
+{% block table_controls %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none" data-testid="pc-tab-controls">
+    <div class="btn-group" role="group" aria-label="{% trans "Which planned changes to show" %}">
+      <a href="?state=open" class="btn btn-sm {% if show_all %}btn-outline-primary{% else %}btn-primary{% endif %}"{% if not show_all %} aria-current="page"{% endif %}>{% trans "Open" %}</a>
+      <a href="?state=all" class="btn btn-sm {% if show_all %}btn-primary{% else %}btn-outline-primary{% endif %}"{% if show_all %} aria-current="page"{% endif %}>{% trans "All" %}</a>
+    </div>
+    {% if plan_url %}
+      <a href="{{ plan_url }}" class="btn btn-sm btn-primary" data-testid="pc-tab-plan">
+        <i class="mdi mdi-calendar-clock" aria-hidden="true"></i> {% trans "Plan change" %}
+      </a>
+    {% endif %}
+  </div>
+  {{ block.super }}
+{% endblock table_controls %}

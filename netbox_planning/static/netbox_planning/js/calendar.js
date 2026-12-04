@@ -230,6 +230,7 @@
         document.getElementById("nbp-calendar-counts").textContent = fmt(S.counts, {
           tasks: count("task"),
           milestones: count("milestone"),
+          changes: count("change"),
           maintenance: count("maintenance"),
           warnings: warned.reduce((n, e) => n + e.extendedProps.warnings.length, 0),
         });
@@ -274,8 +275,8 @@
   }
 
   function decorate(el, p) {
-    if (p.kind !== "maintenance") return;
-    const icons = [p.window_kind === "outage" ? "mdi-flash" : "mdi-wrench"];
+    if (p.kind !== "maintenance" && p.kind !== "change") return;
+    const icons = p.kind === "change" ? ["mdi-clock-outline"] : [p.window_kind === "outage" ? "mdi-flash" : "mdi-wrench"];
     if (p.change_freeze) icons.push("mdi-snowflake");
     if ((p.warnings || []).length) icons.push("mdi-alert");
     const title = el.querySelector(".fc-event-title, .fc-list-event-title a");
@@ -345,6 +346,8 @@
       if (p.kind === "maintenance") {
         info.el.setAttribute("title", windowTooltip(p));
         info.el.dataset.warnings = String((p.warnings || []).length);
+      } else if (p.kind === "change") {
+        info.el.setAttribute("title", [p.kind_label, p.state_label].join(" · "));
       } else {
         // A board or status the viewer may not view comes as null and is left out.
         const parts = p.kind === "task" ? [p.board_name, p.status_name] : [p.board_name];

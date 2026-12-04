@@ -1,7 +1,7 @@
 from django.urls import include, path
 from utilities.urls import get_model_urls
 
-from . import alert_views, feed_token_views, feed_views, kanban_views, my_work_views, views  # noqa: F401
+from . import alert_views, change_views, feed_token_views, feed_views, kanban_views, my_work_views, views  # noqa: F401
 
 app_name = "netbox_planning"
 
@@ -27,6 +27,22 @@ urlpatterns = [
     path("feed-tokens/add/", feed_token_views.FeedTokenAddView.as_view(), name="feedtoken_add"),
     path("feed-tokens/<int:pk>/revoke/", feed_token_views.FeedTokenRevokeView.as_view(), name="feedtoken_revoke"),
     path("calendar.ics", feed_views.CalendarFeedView.as_view(), name="calendar_ics"),
+    # M6: planned changes (list and detail are registered model views, below)
+    path("planned-changes/plan/", change_views.PlanChangeView.as_view(), name="plannedchange_plan"),
+    path("planned-changes/<int:pk>/edit/", change_views.PlannedChangeEditView.as_view(), name="plannedchange_edit"),
+    path(
+        "planned-changes/<int:pk>/delete/", change_views.PlannedChangeDeleteView.as_view(), name="plannedchange_delete"
+    ),
+    path("planned-changes/<int:pk>/apply/", change_views.PlannedChangeApplyView.as_view(), name="plannedchange_apply"),
+    *(
+        path(
+            f"planned-changes/<int:pk>/{action}/",
+            change_views.PlannedChangeActionView.as_view(),
+            {"action": action},
+            name=f"plannedchange_{action}",
+        )
+        for action in ("approve", "revoke", "cancel")
+    ),
 ]
 for prefix, model in (
     ("boards", "board"),
@@ -37,6 +53,7 @@ for prefix, model in (
     ("task-references", "taskreference"),
     ("maintenance-windows", "maintenancewindow"),
     ("maintenance-impacts", "maintenanceimpact"),
+    ("planned-changes", "plannedchange"),
 ):
     urlpatterns += [
         path(f"{prefix}/", include(get_model_urls(app_name, model, detail=False))),

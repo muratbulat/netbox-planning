@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:00+0000\n"
+"POT-Creation-Date: 2026-12-04 02:25+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -96,10 +96,56 @@ msgstr ""
 msgid "Unknown provider: {value}."
 msgstr ""
 
+msgid "Create planned changes one at a time."
+msgstr ""
+
+msgid "Planned changes are edited one at a time."
+msgstr ""
+
+msgid "Enter a valid date (YYYY-MM-DD)."
+msgstr ""
+
 msgid "Calendar"
 msgstr ""
 
 msgid "You need permission to view tasks."
+msgstr ""
+
+msgid "You don't have permission to do this."
+msgstr ""
+
+msgid "Planned change updated."
+msgstr ""
+
+msgid "Planned change deleted."
+msgstr ""
+
+msgid "Planned change approved."
+msgstr ""
+
+msgid "Approval revoked."
+msgstr ""
+
+msgid "Planned change cancelled."
+msgstr ""
+
+msgid "You can't apply this change now."
+msgstr ""
+
+#, python-brace-format
+msgid "The change failed: {reason}"
+msgstr ""
+
+msgid "Planned change applied."
+msgstr ""
+
+msgid "Planned change recorded on the task."
+msgstr ""
+
+msgid "No planned changes on this object."
+msgstr ""
+
+msgid "Planned changes"
 msgstr ""
 
 msgid "Backlog"
@@ -181,6 +227,24 @@ msgid "Reduced redundancy"
 msgstr ""
 
 msgid "Degraded"
+msgstr ""
+
+msgid "Edit an object"
+msgstr ""
+
+msgid "Create an object"
+msgstr ""
+
+msgid "Planned"
+msgstr ""
+
+msgid "Approved"
+msgstr ""
+
+msgid "Applied"
+msgstr ""
+
+msgid "Failed"
 msgstr ""
 
 msgid "The calendar feed was revoked. Calendar apps using it stop updating."
@@ -289,6 +353,15 @@ msgid "Active at"
 msgstr ""
 
 msgid "Window (ID)"
+msgstr ""
+
+msgid "Planned by (ID)"
+msgstr ""
+
+msgid "Approved by (ID)"
+msgstr ""
+
+msgid "Applied by (ID)"
 msgstr ""
 
 msgid "Tenant"
@@ -520,6 +593,33 @@ msgstr ""
 msgid "Choose at least one board, or choose “All boards I can see”."
 msgstr ""
 
+msgid "The task this change belongs to. The object is linked to the task."
+msgstr ""
+
+msgid "Planned for"
+msgstr ""
+
+msgid "Leave empty to use the task's due date."
+msgstr ""
+
+msgid "Fields to change"
+msgstr ""
+
+msgid "Tick at least one field to change."
+msgstr ""
+
+msgid "Changing the date of an approved change revokes its approval."
+msgstr ""
+
+msgid "Planned change"
+msgstr ""
+
+msgid "Yes"
+msgstr ""
+
+msgid "No"
+msgstr ""
+
 msgid "An active user is required."
 msgstr ""
 
@@ -544,9 +644,6 @@ msgstr ""
 
 #, python-brace-format
 msgid "Ensure this value has at most {count} characters."
-msgstr ""
-
-msgid "You don't have permission to do this."
 msgstr ""
 
 msgid "Loading…"
@@ -726,13 +823,61 @@ msgstr ""
 msgid "task"
 msgstr ""
 
+msgid "kind"
+msgstr ""
+
 msgid "object type"
 msgstr ""
 
 msgid "object ID"
 msgstr ""
 
+msgid "payload"
+msgstr ""
+
+msgid "before"
+msgstr ""
+
+msgid "display"
+msgstr ""
+
+msgid "planned for"
+msgstr ""
+
+msgid "state"
+msgstr ""
+
 msgid "note"
+msgstr ""
+
+msgid "created by"
+msgstr ""
+
+msgid "approved by"
+msgstr ""
+
+msgid "approved at"
+msgstr ""
+
+msgid "applied by"
+msgstr ""
+
+msgid "applied at"
+msgstr ""
+
+msgid "created object ID"
+msgstr ""
+
+msgid "request ID"
+msgstr ""
+
+msgid "failure"
+msgstr ""
+
+msgid "planned change"
+msgstr ""
+
+msgid "planned changes"
 msgstr ""
 
 msgid "linked object"
@@ -769,9 +914,6 @@ msgstr ""
 msgid "The task already has this reference."
 msgstr ""
 
-msgid "kind"
-msgstr ""
-
 msgid "status"
 msgstr ""
 
@@ -806,9 +948,6 @@ msgid "change freeze"
 msgstr ""
 
 msgid "No planned change should take effect inside this window."
-msgstr ""
-
-msgid "created by"
 msgstr ""
 
 msgid "maintenance window"
@@ -1230,6 +1369,159 @@ msgstr ""
 msgid "You were mentioned: {title}"
 msgstr ""
 
+msgid "Unknown object type."
+msgstr ""
+
+msgid "Users, groups and permissions are changed directly, not planned."
+msgstr ""
+
+msgid "Provide the form's field values."
+msgstr ""
+
+msgid "An edit needs the object it edits."
+msgstr ""
+
+msgid "You can't plan a change on an object you can't view."
+msgstr ""
+
+msgid "Nothing changed - no plan was recorded."
+msgstr ""
+
+msgid "Nothing here can be planned."
+msgstr ""
+
+msgid "You don't have permission to plan changes on this task."
+msgstr ""
+
+msgid ""
+"A planned change can't be retargeted or rewritten; delete it and plan again."
+msgstr ""
+
+msgid "Applied and cancelled changes are history - they can't be deleted."
+msgstr ""
+
+msgid "The target object no longer exists."
+msgstr ""
+
+msgid "The object changed since this was planned."
+msgstr ""
+
+msgid "Switch to main to apply planned changes."
+msgstr ""
+
+msgid "Restricted object"
+msgstr ""
+
+msgid "Choose “update” or “create”."
+msgstr ""
+
+#, python-brace-format
+msgid "Linked by planned change #{pk}."
+msgstr ""
+
+msgid "You don't have permission to approve this change."
+msgstr ""
+
+msgid "Only a planned change can be approved."
+msgstr ""
+
+msgid "You can't approve a change you planned yourself."
+msgstr ""
+
+#, python-brace-format
+msgid "Planned change #{pk} approved."
+msgstr ""
+
+msgid "You don't have permission to revoke this approval."
+msgstr ""
+
+msgid "Only an approved change can have its approval revoked."
+msgstr ""
+
+#, python-brace-format
+msgid "Approval of planned change #{pk} revoked."
+msgstr ""
+
+msgid "You don't have permission to cancel this change."
+msgstr ""
+
+msgid "Only an open change can be cancelled."
+msgstr ""
+
+#, python-brace-format
+msgid "Planned change #{pk} cancelled."
+msgstr ""
+
+msgid "You don't have permission to change this planned change."
+msgstr ""
+
+msgid "Only a planned or approved change can be edited."
+msgstr ""
+
+#, python-brace-format
+msgid "Approval of planned change #{pk} revoked: its date changed."
+msgstr ""
+
+msgid "You don't have permission to delete this planned change."
+msgstr ""
+
+#, python-brace-format
+msgid "Planned change #{pk} failed: {message}"
+msgstr ""
+
+msgid "Confirm that the change should be applied now."
+msgstr ""
+
+msgid "You don't have permission to apply this change."
+msgstr ""
+
+msgid "This change needs approval before it can be applied."
+msgstr ""
+
+msgid "Only an approved change can be applied."
+msgstr ""
+
+msgid "You don't have permission to change this object."
+msgstr ""
+
+msgid "You don't have permission to add objects of this type."
+msgstr ""
+
+msgid "The result would be outside the objects you may change."
+msgstr ""
+
+#, python-brace-format
+msgid "Applied planned change #{pk}: {rows}"
+msgstr ""
+
+#, python-brace-format
+msgid "Planned change #{pk} applied to {object}."
+msgstr ""
+
+#, python-brace-format
+msgid "Planned change #{pk} also changes {fields}."
+msgstr ""
+
+msgid "The planned date is in the past."
+msgstr ""
+
+msgid "The planned date is outside the task's maintenance window."
+msgstr ""
+
+#, python-brace-format
+msgid "The planned date is inside the change freeze “{name}”."
+msgstr ""
+
+msgid "outage"
+msgstr ""
+
+msgid "maintenance"
+msgstr ""
+
+#, python-brace-format
+msgid "The object is affected by {kind} “{name}” on the planned date."
+msgstr ""
+
 msgid "You don't have permission to make this change."
 msgstr ""
 
@@ -1292,6 +1584,30 @@ msgid "Ends"
 msgstr ""
 
 msgid "ETR"
+msgstr ""
+
+msgid "ID"
+msgstr ""
+
+msgid "Fields"
+msgstr ""
+
+msgid "Effective date"
+msgstr ""
+
+msgid "Planned by"
+msgstr ""
+
+msgid "Approved by"
+msgstr ""
+
+msgid "Applied by"
+msgstr ""
+
+msgid "New object"
+msgstr ""
+
+msgid "Restricted user"
 msgstr ""
 
 msgid "Board filters"
@@ -1377,9 +1693,6 @@ msgid ""
 "Assignee, team and status filters apply to tasks only: milestones, "
 "maintenance windows and outages are hidden while one of them is set. A board "
 "filter hides maintenance windows and outages, which belong to no board."
-msgstr ""
-
-msgid "Planned changes will appear here once that feature is available."
 msgstr ""
 
 msgid "The calendar needs JavaScript."
@@ -1597,6 +1910,19 @@ msgid_plural "%(counter)s more in My work"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Plan change"
+msgstr ""
+
+#, python-format
+msgid "%(counter)s planned change"
+msgid_plural "%(counter)s planned changes"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "next %(date)s"
+msgstr ""
+
 msgid "Open full page"
 msgstr ""
 
@@ -1699,10 +2025,13 @@ msgstr ""
 msgid "Your teams have no open tasks you can see."
 msgstr ""
 
-msgid "Which tasks to show"
+msgid "Which planned changes to show"
 msgstr ""
 
 msgid "All"
+msgstr ""
+
+msgid "Which tasks to show"
 msgstr ""
 
 msgid "Link existing task"
@@ -1711,6 +2040,111 @@ msgstr ""
 msgid ""
 "Planned-change checks (maintenance windows and change freezes) become "
 "available with planned changes."
+msgstr ""
+
+msgid "Approve"
+msgstr ""
+
+msgid "Revoke approval"
+msgstr ""
+
+msgid "Edit note and date"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Changes"
+msgstr ""
+
+msgid "Field"
+msgstr ""
+
+msgid "Planned from"
+msgstr ""
+
+msgid "Live now"
+msgstr ""
+
+msgid "Planned to"
+msgstr ""
+
+msgid "changed since planning"
+msgstr ""
+
+msgid "Warnings"
+msgstr ""
+
+msgid "Created when applied"
+msgstr ""
+
+msgid "task due date"
+msgstr ""
+
+msgid "Timeline"
+msgstr ""
+
+msgid "Waiting for approval"
+msgstr ""
+
+msgid "Reason (optional)"
+msgstr ""
+
+msgid "Cancel change"
+msgstr ""
+
+#, python-format
+msgid "Apply %(change)s"
+msgstr ""
+
+#, python-format
+msgid "Delete %(change)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Applying writes these values to the object now, under your name, and records "
+"it on the task “%(task)s”."
+msgstr ""
+
+msgid ""
+"The object changed since this was planned. Tick “Overwrite” to apply anyway."
+msgstr ""
+
+msgid "Apply this change now"
+msgstr ""
+
+msgid "Overwrite the values changed since planning"
+msgstr ""
+
+#, python-format
+msgid "Delete %(change)s? The task keeps its other planned changes."
+msgstr ""
+
+#, python-format
+msgid "Edit %(change)s"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+#, python-format
+msgid "Plan a change to %(object)s"
+msgstr ""
+
+#, python-format
+msgid "Plan a new %(type)s"
+msgstr ""
+
+msgid ""
+"Saving records what you changed on the task. Nothing is written to this "
+"object now — someone applies it when the work is done."
+msgstr ""
+
+msgid "Tick the fields this change sets; only those are recorded."
+msgstr ""
+
+msgid "Record planned change"
 msgstr ""
 
 msgid "Open My work"
@@ -1836,8 +2270,8 @@ msgstr ""
 
 #, python-brace-format
 msgid ""
-"Tasks: {tasks} · Milestones: {milestones} · Maintenance: {maintenance} · "
-"Warnings: {warnings}"
+"Tasks: {tasks} · Milestones: {milestones} · Planned changes: {changes} · "
+"Maintenance: {maintenance} · Warnings: {warnings}"
 msgstr ""
 
 msgid "No tasks are linked to this object."

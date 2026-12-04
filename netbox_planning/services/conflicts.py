@@ -13,8 +13,8 @@ Implemented (M4):
 Windows overlap when their spans ``[starts_at, effective end)`` intersect (effective end = ends_at, else ETR,
 else starts_at + 1 hour). Closed windows (completed, cancelled, rescheduled, resolved) never conflict.
 
-Not yet possible (need the PlannedChange model, milestone M6): planned changes overlapping maintenance
-windows, planned changes inside change-freeze windows, and conflicting planned changes on the same object.
+Planned-change checks (M6: stale target, overlapping plans, effective date outside the task's window, inside another
+open window or a change freeze, in the past) live in services.planned_changes.checks.
 
 Permissions: only windows the user may view and impacts whose target the user may view take part, so a
 warning never reveals a hidden window or object.
@@ -38,8 +38,8 @@ __all__ = (
 
 CODE_MAINTENANCE_OVERLAP = "maintenance_overlap"
 CODE_OUTAGE_OVERLAP = "outage_overlap"
-#: Checks from the specification that need models of a later milestone.
-UNAVAILABLE_CHECKS = ("planned_change_in_window", "planned_change_in_freeze", "planned_change_overlap")
+#: Checks from the specification that are not implemented (none since M6; kept for the documented feed field).
+UNAVAILABLE_CHECKS = ()
 
 
 @dataclass

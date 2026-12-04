@@ -298,7 +298,7 @@ class FeedTest(CalendarBase):
                 "unavailable_checks",
             },
         )
-        self.assertEqual(data["unavailable_kinds"], ["change"])
+        self.assertEqual(data["unavailable_kinds"], [])  # planned changes are available since M6
         self.assertEqual((data["changes"], data["maintenance"]), ([], []))
         task = next(t for t in data["tasks"] if t["title"] == "timed")
         for field in (
@@ -399,7 +399,7 @@ class FeedTest(CalendarBase):
         )
         client = self.api()
         # 10 + the viewer's visible boards, statuses and users (M5 security review: no hidden names on records).
-        with self.assertNumQueries(13):
+        with self.assertNumQueries(14):  # M6: +1 for the planned-change source (its target types)
             client.get(reverse(FEED), {"start": "2026-03-01", "end": "2026-04-01"})
 
 

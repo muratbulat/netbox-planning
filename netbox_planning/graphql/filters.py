@@ -25,6 +25,7 @@ from ..choices import TaskStatusGroupChoices
 __all__ = (
     "BoardFilter",
     "MaintenanceImpactFilter",
+    "PlannedChangeFilter",
     "MaintenanceWindowFilter",
     "MilestoneFilter",
     "PlanningLinkedObjectInput",
@@ -154,3 +155,13 @@ class MaintenanceImpactFilter(ChangeLoggedModelFilter):
     object_type_id: ID | None = strawberry_django.filter_field()
     object_id: ID | None = strawberry_django.filter_field()
     level: StrFilterLookup | None = strawberry_django.filter_field()
+
+
+@register_filter(models.PlannedChange, name="PlanningPlannedChangeFilter", lookups=True)
+class PlannedChangeFilter(ChangeLoggedModelFilter):
+    task_id: ID | None = strawberry_django.filter_field()
+    object_type_id: ID | None = strawberry_django.filter_field()
+    object_id: ID | None = strawberry_django.filter_field()
+    kind: StrFilterLookup | None = strawberry_django.filter_field()
+    state: StrFilterLookup | None = strawberry_django.filter_field()
+    planned_for: DateFilterLookup | None = strawberry_django.filter_field()
