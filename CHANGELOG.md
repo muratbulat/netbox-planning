@@ -198,7 +198,7 @@ All notable changes to this project are documented here. The format follows
   delivered, never the actor; `@mentions` of unknown or ineligible users are
   ignored silently; e-mails name board and status only when visible. E-mail
   links are built from `base_url` only, never from the request's Host
-  header (pending merge).
+  header.
 
 ### Fixed
 - The task page and the task list showed assignees, team and creator to
@@ -206,7 +206,7 @@ All notable changes to this project are documented here. The format follows
   need `users.view_user`, teams `users.view_group`; you always see
   yourself).
 - The calendar JSON endpoint and calendar page name related objects only
-  when the viewer may view them, as the iCalendar feed does (pending merge).
+  when the viewer may view them, as the iCalendar feed does.
 - Creating the first link to an object type (UI or REST) failed with
   "Operation failed due to object-level permissions violation"; links of a
   type that already had links were unaffected.

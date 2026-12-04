@@ -4,8 +4,8 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: pre-release (0.0.1, unreleased).** Milestones M1–M4 are
-implemented and tested, M5 is in acceptance; planned changes (M6) and the
+**Status: pre-release (0.0.1, unreleased).** Milestones M1–M5 are
+implemented and tested; planned changes (M6) and the
 0.1.0 hardening (M7) are next. See the
 [roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
 
