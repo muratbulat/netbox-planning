@@ -1,0 +1,52 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+{# Confirmation pages of a planned change: apply (UI_UX 6.4, with the overwrite checkbox when stale) and delete. #}
+
+{% block title %}{% if action == "apply" %}{% blocktrans with change=object %}Apply {{ change }}{% endblocktrans %}{% else %}{% blocktrans with change=object %}Delete {{ change }}{% endblocktrans %}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-3">
+  <div class="col-12 col-xl-9">
+    <form method="post" class="card" data-testid="pc-confirm-{{ action }}">
+      {% csrf_token %}
+      {% if action == "apply" %}
+        <div class="card-body">
+          <p>{% blocktrans with task=object.task %}Applying writes these values to the object now, under your name, and records it on the task “{{ task }}”.{% endblocktrans %}</p>
+          {% if stale_refused %}<div class="alert alert-warning" role="alert" data-testid="pc-stale-refused">{% trans "The object changed since this was planned. Tick “Overwrite” to apply anyway." %}</div>{% endif %}
+          <div class="table-responsive">
+            <table class="table table-sm">
+              <thead><tr><th scope="col">{% trans "Field" %}</th><th scope="col">{% trans "Live now" %}</th><th scope="col">{% trans "Planned to" %}</th></tr></thead>
+              <tbody>
+                {% for row in rows %}
+                  <tr{% if row.stale %} class="table-warning"{% endif %}><th scope="row">{{ row.label }}</th><td>{{ row.live|default:"—" }}{% if row.stale %} <span class="badge text-bg-warning">{% trans "changed since planning" %}</span>{% endif %}</td><td class="fw-medium">{{ row.to }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% for conflict in checks.conflicts %}{% if conflict.type != "overlap" %}<div class="text-warning small"><i class="mdi mdi-alert" aria-hidden="true"></i> {{ conflict.message }}</div>{% endif %}{% endfor %}
+          <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" name="confirm" id="pc-confirm" required>
+            <label class="form-check-label" for="pc-confirm">{% trans "Apply this change now" %}</label>
+          </div>
+          {% if checks.stale %}
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" name="overwrite" id="pc-overwrite" data-testid="pc-overwrite">
+              <label class="form-check-label" for="pc-overwrite">{% trans "Overwrite the values changed since planning" %}</label>
+            </div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="card-body"><p>{% blocktrans with change=object %}Delete {{ change }}? The task keeps its other planned changes.{% endblocktrans %}</p></div>
+      {% endif %}
+      <div class="card-footer text-end">
+        <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+        {% if action == "apply" %}
+          <button type="submit" class="btn btn-success" data-testid="pc-confirm-submit">{% trans "Apply" %}</button>
+        {% else %}
+          <button type="submit" class="btn btn-danger" data-testid="pc-confirm-submit">{% trans "Delete" %}</button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock content %}

@@ -38,7 +38,13 @@ from django.utils.translation import gettext as _
 
 from .constants import DENIED_LINK_APP_LABELS, DENIED_LINK_MODELS
 
-__all__ = ("remove_links_to_deleted_object", "task_closed", "task_created", "task_status_changed")
+__all__ = (
+    "planned_change_applied",
+    "remove_links_to_deleted_object",
+    "task_closed",
+    "task_created",
+    "task_status_changed",
+)
 
 logger = logging.getLogger("netbox_planning.signals")
 
@@ -48,6 +54,8 @@ task_created = Signal()
 task_status_changed = Signal()
 #: kwargs: task, user
 task_closed = Signal()
+#: kwargs: change, user (M6; sent by services.planned_changes.apply after the commit)
+planned_change_applied = Signal()
 
 #: Models whose deletion never needs the lookup (they can never be linked).
 _SKIPPED_APPS = frozenset((*DENIED_LINK_APP_LABELS, "netbox_planning"))

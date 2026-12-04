@@ -32,6 +32,7 @@ from .filters import (
     MaintenanceImpactFilter,
     MaintenanceWindowFilter,
     MilestoneFilter,
+    PlannedChangeFilter,
     TaskFilter,
     TaskObjectFilter,
     TaskReferenceFilter,
@@ -49,6 +50,7 @@ __all__ = (
     "MaintenanceImpactType",
     "MaintenanceWindowType",
     "MilestoneType",
+    "PlannedChangeType",
     "TaskObjectType",
     "TaskReferenceType",
     "TaskStatusType",
@@ -306,3 +308,49 @@ class MaintenanceImpactType(ObjectType):
     @strawberry_django.field(**restricted_fk("window", WINDOW))
     def window(self, info: strawberry.Info) -> Annotated["MaintenanceWindowType", strawberry.lazy(LAZY)] | None:
         return resolve_fk(self, info, "window", WINDOW)
+
+
+@register_type(
+    models.PlannedChange,
+    name="PlanningPlannedChangeType",
+    fields=[
+        "id",
+        "kind",
+        "object_id",
+        "payload",
+        "before",
+        "display",
+        "planned_for",
+        "state",
+        "note",
+        "approved_at",
+        "applied_at",
+        "created_object_id",
+        "request_id",
+        "failure",
+    ],
+    filters=PlannedChangeFilter,
+    pagination=True,
+)
+class PlannedChangeType(NetBoxObjectType):
+    """A planned change, listed only when you may view its task and its target (PlannedChangeQuerySet.restrict)."""
+
+    object_type: Annotated["ContentTypeType", strawberry.lazy("netbox.graphql.types")]
+
+    @strawberry_django.field(**restricted_fk("task", TASK))
+    def task(self, info: strawberry.Info) -> Annotated["TaskType", strawberry.lazy(LAZY)] | None:
+        return resolve_fk(self, info, "task", TASK)
+
+    @strawberry_django.field(**restricted_fk("created_by", USER))
+    def created_by(self, info: strawberry.Info) -> Annotated["UserType", strawberry.lazy("users.graphql.types")] | None:
+        return resolve_fk(self, info, "created_by", USER)
+
+    @strawberry_django.field(**restricted_fk("approved_by", USER))
+    def approved_by(
+        self, info: strawberry.Info
+    ) -> Annotated["UserType", strawberry.lazy("users.graphql.types")] | None:
+        return resolve_fk(self, info, "approved_by", USER)
+
+    @strawberry_django.field(**restricted_fk("applied_by", USER))
+    def applied_by(self, info: strawberry.Info) -> Annotated["UserType", strawberry.lazy("users.graphql.types")] | None:
+        return resolve_fk(self, info, "applied_by", USER)

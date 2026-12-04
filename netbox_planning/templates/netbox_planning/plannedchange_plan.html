@@ -1,0 +1,53 @@
+{% extends 'generic/_base.html' %}
+{% load i18n form_helpers %}
+{# Plan a change (change_views.PlanChangeView, UI_UX 6.2): the object's own form plus a field picker. Nothing is written to the object. #}
+
+{% block title %}{% if target %}{% blocktrans with object=target %}Plan a change to {{ object }}{% endblocktrans %}{% else %}{% blocktrans with type=content_type.name %}Plan a new {{ type }}{% endblocktrans %}{% endif %}{% endblock %}
+
+{% block content %}
+<form method="post" class="form-object-edit mt-3" data-testid="pc-plan-form">
+  {% csrf_token %}
+  <input type="hidden" name="object_type" value="{{ content_type.app_label }}.{{ content_type.model }}">
+  {% if target %}<input type="hidden" name="object_id" value="{{ target.pk }}">{% endif %}
+  <input type="hidden" name="return_url" value="{{ return_url }}">
+  <div class="alert alert-info" role="note">
+    {% trans "Saving records what you changed on the task. Nothing is written to this object now — someone applies it when the work is done." %}
+  </div>
+  {% if form.non_field_errors or target_form.non_field_errors %}
+    <div class="alert alert-danger" role="alert" data-testid="pc-plan-errors">
+      {% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}
+      {% for e in target_form.non_field_errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+  {% endif %}
+  <div class="field-group my-4">
+    <div class="row"><h2 class="col-9 offset-3">{% trans "Task" %}</h2></div>
+    {% render_field form.task %}
+    {% render_field form.planned_for %}
+    {% render_field form.note %}
+  </div>
+  <div class="field-group my-4">
+    <div class="row"><h2 class="col-9 offset-3">{% trans "Fields to change" %}</h2></div>
+    <p class="text-secondary offset-md-3">{% trans "Tick the fields this change sets; only those are recorded." %}</p>
+    {% if form.plan_fields.errors %}<div class="text-danger offset-md-3 mb-2">{{ form.plan_fields.errors|join:" " }}</div>{% endif %}
+    {% for row in rows %}
+      <div class="row mb-3 align-items-start" data-testid="pc-plan-row" data-field="{{ row.name }}">
+        <div class="col-12 col-md-3 text-md-end pt-md-2">
+          <div class="form-check d-inline-block">
+            <input class="form-check-input" type="checkbox" name="plan_fields" value="{{ row.name }}" id="pc-pick-{{ row.name }}"{% if row.picked %} checked{% endif %}>
+            <label class="form-check-label fw-medium" for="pc-pick-{{ row.name }}">{{ row.label }}</label>
+          </div>
+        </div>
+        <div class="col-12 col-md-9">
+          {{ row.field }}
+          {% if row.field.help_text %}<div class="form-text">{{ row.field.help_text|safe }}</div>{% endif %}
+          {% for e in row.field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="text-end my-3">
+    {% if return_url %}<a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>{% endif %}
+    <button type="submit" class="btn btn-primary" data-testid="pc-plan-submit">{% trans "Record planned change" %}</button>
+  </div>
+</form>
+{% endblock content %}

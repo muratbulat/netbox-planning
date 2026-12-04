@@ -24,8 +24,19 @@ from rest_framework.views import APIView
 from utilities.exceptions import PreconditionFailed
 
 from .. import filtersets
-from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from ..models import (
+    Board,
+    MaintenanceImpact,
+    MaintenanceWindow,
+    Milestone,
+    PlannedChange,
+    Task,
+    TaskObject,
+    TaskReference,
+    TaskStatus,
+)
 from ..services import calendar, linking, maintenance, my_work
+from ..services import planned_changes as change_service
 from ..services import tasks as task_service
 from ..services.tasks import default_status, lock_source_key
 from ..utils.permissions import restricted_count
@@ -588,6 +599,196 @@ class MaintenanceWindowViewSet(NetBoxModelViewSet):
             ):
                 item.setdefault("created_by", self.request.user)
         super().perform_create(serializer)
+
+
+class PlannedChangeChangePermission(_PostActionPermission):
+    post_permissions = ("netbox_planning.change_plannedchange",)
+
+
+class PlannedChangeApprovePermission(_PostActionPermission):
+    post_permissions = ("netbox_planning.approve_plannedchange",)
+
+
+class PlannedChangeViewSet(NetBoxModelViewSet):
+    """
+    Planned changes (API_SPECIFICATION 4). Every write goes through ``services.planned_changes``: create
+    validates against the target's serializer, update accepts only ``note`` and ``planned_for``, delete only open
+    plans; bulk update is refused and bulk delete goes through the service one change at a time.
+    """
+
+    queryset = PlannedChange.objects.select_related("task", "object_type", "created_by", "approved_by", "applied_by")
+    serializer_class = serializers.PlannedChangeSerializer
+    filterset_class = filtersets.PlannedChangeFilterSet
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["checks"] = getattr(self, "_checks", None)
+        return context
+
+    def _with_checks(self, changes):
+        self._checks = change_service.checks(self.request.user, changes)
+
+    def _respond(self, change, status_code=status.HTTP_200_OK):
+        change = self.get_queryset().get(pk=change.pk)
+        self._with_checks([change])
+        return Response(self.get_serializer(change).data, status=status_code)
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        self._with_checks([instance])
+        return Response(self.get_serializer(instance).data)
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        rows = page if page is not None else list(queryset)
+        if request.query_params.get("with_checks", "").lower() in ("1", "true", "yes", "on"):
+            self._with_checks(rows)
+        data = self.get_serializer(rows, many=True).data
+        return self.get_paginated_response(data) if page is not None else Response(data)
+
+    def create(self, request, *args, **kwargs):
+        if isinstance(request.data, list):
+            raise APIValidationError(_("Create planned changes one at a time."))
+        data = request.data
+        task = Task.objects.restrict(request.user, "view").filter(pk=_int(data.get("task"))).first()
+        if task is None:
+            raise APIValidationError({"task": _(serializers.NOT_FOUND).format(id=data.get("task"))})
+        planned_for = _date(data.get("planned_for"), "planned_for")
+        with service_errors("payload"):
+            change = change_service.plan(
+                request.user,
+                task,
+                object_type=data.get("object_type"),
+                object_id=data.get("object_id"),
+                payload=data.get("payload"),
+                kind=data.get("kind"),
+                planned_for=planned_for,
+                note=data.get("note") or "",
+            )
+        return self._respond(change, status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        fields = {}
+        for name in request.data:
+            if name not in ("note", "planned_for"):
+                raise APIValidationError({name: _(change_service.REWRITE)})
+        if "note" in request.data:
+            fields["note"] = request.data.get("note") or ""
+        if "planned_for" in request.data:
+            fields["planned_for"] = _date(request.data.get("planned_for"), "planned_for")
+        with service_errors("detail"):
+            change = change_service.update(request.user, instance, **fields)
+        return self._respond(change)
+
+    def partial_update(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        with service_errors("detail"):
+            change_service.delete(request.user, instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def bulk_update(self, request, *args, **kwargs):
+        raise APIValidationError(_("Planned changes are edited one at a time."))
+
+    def bulk_partial_update(self, request, *args, **kwargs):
+        return self.bulk_update(request, *args, **kwargs)
+
+    def bulk_destroy(self, request, *args, **kwargs):
+        ids = [_int(item.get("id") if isinstance(item, dict) else None) for item in (request.data or [])]
+        changes = list(self.get_queryset().filter(pk__in=[i for i in ids if i]))
+        if len(changes) != len(ids):
+            raise NotFound()
+        with transaction.atomic(using=router.db_for_write(PlannedChange)), service_errors("detail"):
+            for change in changes:
+                change_service.delete(request.user, change)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["get"], url_path="preview")
+    def preview(self, request, pk=None):
+        change = self.get_object()
+        checks = change_service.checks(request.user, [change])[change.pk]
+        target = change.object if change.object_id else None
+        live = change_service.live_values(target, list(change.payload)) if target is not None else {}
+        return Response({"live": live, "diff": change.display, **checks})
+
+    @action(detail=True, methods=["post"], url_path="approve", permission_classes=[PlannedChangeApprovePermission])
+    def approve(self, request, pk=None):
+        change = self.get_object()
+        with service_errors("detail"):
+            change = change_service.approve(request.user, change, str(request.data.get("comment") or ""))
+        return self._respond(change)
+
+    @action(detail=True, methods=["post"], url_path="revoke", permission_classes=[PlannedChangeApprovePermission])
+    def revoke(self, request, pk=None):
+        change = self.get_object()
+        with service_errors("detail"):
+            change = change_service.revoke(request.user, change)
+        return self._respond(change)
+
+    @action(detail=True, methods=["post"], url_path="apply", permission_classes=[PlannedChangeChangePermission])
+    def apply(self, request, pk=None):
+        change = self.get_object()
+        confirm = request.data.get("confirm") in (True, "true", "1", 1, "on")
+        overwrite = request.data.get("overwrite") in (True, "true", "1", 1, "on")
+        try:
+            with service_errors("detail"):
+                change = change_service.apply(request.user, change, confirm=confirm, overwrite=overwrite)
+        except change_service.ApplyStale as stale:
+            return Response(
+                {
+                    "detail": _(change_service.STALE),
+                    "stale": True,
+                    "stale_fields": stale.fields,
+                    "current_display": stale.current,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        response = self._respond(change)
+        if change.failure and change.state == "failed":
+            response.status_code = status.HTTP_400_BAD_REQUEST
+        return response
+
+    @action(detail=True, methods=["post"], url_path="cancel", permission_classes=[PlannedChangeChangePermission])
+    def cancel(self, request, pk=None):
+        change = self.get_object()
+        with service_errors("detail"):
+            change = change_service.cancel(request.user, change, str(request.data.get("reason") or ""))
+        return self._respond(change)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("object_type", OpenApiTypes.STR, description="app_label.model")],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(detail=False, methods=["get"], url_path="map", pagination_class=None, filter_backends=[])
+    def map(self, request):
+        content_type = None
+        raw = request.query_params.get("object_type")
+        if raw:
+            with service_errors("object_type"):
+                content_type = change_service.resolve_type(raw)
+        return Response(change_service.target_map(request.user, content_type))
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _date(value, field):
+    if value in (None, ""):
+        return None
+    import datetime
+
+    try:
+        return datetime.date.fromisoformat(str(value))
+    except ValueError:
+        raise APIValidationError({field: _("Enter a valid date (YYYY-MM-DD).")}) from None
 
 
 class MaintenanceImpactViewSet(NetBoxModelViewSet):

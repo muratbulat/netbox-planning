@@ -8,7 +8,17 @@ from django.utils.translation import pgettext_lazy
 from netbox.context import current_request
 from netbox.tables import NetBoxTable, PrimaryModelTable, columns
 
-from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
+from .models import (
+    Board,
+    MaintenanceImpact,
+    MaintenanceWindow,
+    Milestone,
+    PlannedChange,
+    Task,
+    TaskObject,
+    TaskReference,
+    TaskStatus,
+)
 from .services import visibility
 
 __all__ = (
@@ -338,3 +348,75 @@ class MaintenanceImpactTable(NetBoxTable):
         model = MaintenanceImpact
         fields = ("pk", "id", "window", "object_type", "object", "level", "note", "created", "last_updated", "actions")
         default_columns = ("pk", "window", "object_type", "object", "level", "note")
+
+
+class PlannedChangeTable(NetBoxTable):
+    """Planned changes (UI_UX 6.1). Rows are visible changes only (PlannedChangeQuerySet.restrict)."""
+
+    id = tables.Column(verbose_name=_("ID"), linkify=True)
+    task = tables.Column(verbose_name=_("Task"), linkify=True)
+    kind = columns.ChoiceFieldColumn(verbose_name=_("Kind"))
+    object_type = columns.ContentTypeColumn(verbose_name=_("Object type"))
+    object = tables.Column(verbose_name=_("Object"), linkify=True, orderable=False, empty_values=())
+    fields = tables.Column(verbose_name=_("Fields"), accessor="display", orderable=False)
+    planned_for = tables.DateColumn(verbose_name=_("Planned for"))
+    effective_date = tables.DateColumn(verbose_name=_("Effective date"), orderable=False)
+    state = columns.ChoiceFieldColumn(verbose_name=_("State"))
+    created_by = tables.Column(verbose_name=_("Planned by"), orderable=False)
+    approved_by = tables.Column(verbose_name=_("Approved by"), orderable=False)
+    applied_by = tables.Column(verbose_name=_("Applied by"), orderable=False)
+    actions = columns.ActionsColumn(actions=())
+
+    class Meta(NetBoxTable.Meta):
+        model = PlannedChange
+        fields = (
+            "pk",
+            "id",
+            "task",
+            "kind",
+            "object_type",
+            "object",
+            "fields",
+            "planned_for",
+            "effective_date",
+            "state",
+            "note",
+            "created_by",
+            "approved_by",
+            "approved_at",
+            "applied_by",
+            "applied_at",
+            "created",
+            "last_updated",
+        )
+        default_columns = ("pk", "id", "task", "object_type", "object", "fields", "effective_date", "state")
+
+    def render_object(self, record):
+        target = record.object if record.object_id else None
+        if target is None and record.created_object_id:
+            model = record.object_type.model_class()
+            target = model.objects.filter(pk=record.created_object_id).first() if model else None
+        if target is None:
+            return _("New object") if not record.object_id else "—"
+        url = target.get_absolute_url() if hasattr(target, "get_absolute_url") else None
+        return format_html('<a href="{}">{}</a>', url, target) if url else str(target)
+
+    def render_fields(self, value):
+        return ", ".join(str(row.get("label") or row.get("field")) for row in value or []) or "—"
+
+    def _user(self, value):
+        request = current_request.get()
+        viewer = getattr(request, "user", None)
+        if value is None:
+            return "—"
+        ids = visibility.visible_user_ids(viewer, [value.pk]) if viewer is not None else set()
+        return value.username if value.pk in ids else _("Restricted user")
+
+    def render_created_by(self, value):
+        return self._user(value)
+
+    def render_approved_by(self, value):
+        return self._user(value)
+
+    def render_applied_by(self, value):
+        return self._user(value)

@@ -24,3 +24,28 @@ DENIED_LINK_MODELS = (
     "extras.subscription",
     "extras.configrevision",
 )
+
+# Planned changes (DATA_MODEL 5, SECURITY_AND_PERMISSIONS T4): never plannable, whatever ``plannable_models`` says.
+# Users, groups, permissions and tokens are changed directly; core internals, executable or template-rendering
+# models (scripts, event rules, webhooks, export/config templates, custom links) and file uploads are excluded too.
+DENIED_PLAN_APP_LABELS = (*DENIED_LINK_APP_LABELS, "core", "netbox_planning")
+DENIED_PLAN_MODELS = (
+    *DENIED_LINK_MODELS,
+    "extras.script",
+    "extras.scriptmodule",
+    "extras.eventrule",
+    "extras.webhook",
+    "extras.exporttemplate",
+    "extras.configtemplate",
+    "extras.configcontext",
+    "extras.configcontextprofile",
+    "extras.customlink",
+    "extras.customfield",
+    "extras.customfieldchoiceset",
+    "extras.imageattachment",
+    "extras.savedfilter",
+    "extras.tableconfig",
+    "extras.dashboard",
+)
+# Payload keys that are never stored (SECURITY_AND_PERMISSIONS T5, Danbyte rule); write-only serializer fields too.
+PLAN_SECRET_FIELD_RE = r"(?:^|_)(password|passwd|secret|token|passphrase|credential|private_key)(?:$|_|s$)"  # noqa: S105 - a pattern

@@ -13,6 +13,7 @@ from .types import (
     MaintenanceImpactType,
     MaintenanceWindowType,
     MilestoneType,
+    PlannedChangeType,
     TaskObjectType,
     TaskReferenceType,
     TaskStatusType,
@@ -47,6 +48,9 @@ class PlanningQuery:
 
     planning_maintenance_impact: MaintenanceImpactType = strawberry_django.field()
     planning_maintenance_impact_list: list[MaintenanceImpactType] = strawberry_django.field()
+
+    planning_planned_change: PlannedChangeType = strawberry_django.field()
+    planning_planned_change_list: list[PlannedChangeType] = strawberry_django.field()
 
 
 schema = [PlanningQuery]

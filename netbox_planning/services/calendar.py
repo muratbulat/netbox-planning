@@ -30,13 +30,14 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from netbox.api.viewsets import ETagMixin
 from netbox.plugins import get_plugin_config
 
-from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskStatus
+from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, PlannedChange, Task, TaskStatus
 from ..utils.permissions import restricted_count
 from . import conflicts
 
@@ -59,14 +60,17 @@ KIND_CHANGE = "change"
 KIND_MAINTENANCE = "maintenance"
 #: Kinds accepted by the documented API.
 KINDS = (KIND_TASK, KIND_MILESTONE, KIND_CHANGE, KIND_MAINTENANCE)
-#: Kinds whose models exist. Planned changes (milestone M6) have no model yet: the kind is accepted and always
-#: returns no events. ``maintenance`` covers maintenance windows and outages.
-AVAILABLE_KINDS = (KIND_TASK, KIND_MILESTONE, KIND_MAINTENANCE)
+#: Kinds whose models exist (all of them since M6). ``maintenance`` covers maintenance windows and outages.
+AVAILABLE_KINDS = (KIND_TASK, KIND_MILESTONE, KIND_CHANGE, KIND_MAINTENANCE)
+#: Planned changes shown on the calendar: open ones and applied ones (cancelled changes are left out).
+CHANGE_STATES = ("planned", "approved", "failed", "applied")
 
 #: Event colours (UI_UX_SPECIFICATION section 7: maintenance amber, outage red).
 WINDOW_COLORS = {"maintenance": "f59e0b", "outage": "ef4444"}
 
 TIMEZONE_PREFERENCE = "plugins.netbox_planning.timezone"
+#: At most this many planned changes per calendar request (T12: bounded work per request).
+MAX_CHANGES = 1000
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ID_FILTERS = ("board_id", "assignee_id", "team_id", "status_id")
 
@@ -191,6 +195,7 @@ class CalendarData:
     visible_boards: frozenset = frozenset()
     visible_statuses: frozenset = frozenset()
     visible_users: frozenset = frozenset()
+    changes: list = ()
 
 
 def collect(user, query):
@@ -248,6 +253,21 @@ def collect(user, query):
             .order_by("starts_at", "pk")
         )
         window_conflicts = conflicts.window_conflicts(user, windows)
+    changes = []
+    if KIND_CHANGE in query.kinds and not query.task_field_filters:
+        # Effective date = planned_for, else the task's due date (DATA_MODEL 4.10). Visible changes only: the
+        # queryset also requires view on the task and the target.
+        in_range = Q(planned_for__gte=query.start, planned_for__lt=query.end) | Q(
+            planned_for__isnull=True, task__due_date__gte=query.start, task__due_date__lt=query.end
+        )
+        queryset = (
+            PlannedChange.objects.restrict(user, "view")
+            .filter(in_range, state__in=CHANGE_STATES)
+            .select_related("task", "object_type")
+        )
+        if query.board_ids:
+            queryset = queryset.filter(task__board_id__in=query.board_ids)
+        changes = sorted(queryset[:MAX_CHANGES], key=lambda c: (c.effective_date, c.pk))
     from . import visibility
 
     visible_boards = visibility.visible_ids(user, Board, {t.board_id for t in tasks} | {m.board_id for m in milestones})
@@ -265,6 +285,7 @@ def collect(user, query):
         frozenset(visible_boards),
         frozenset(visible_statuses),
         frozenset(visible_users),
+        changes,
     )
 
 
@@ -390,16 +411,53 @@ def json_feed(data):
         "timezone": str(data.timezone),
         "tasks": [_task_record(task, task.pk in data.editable_tasks, data) for task in data.tasks],
         "milestones": [_milestone_record(m, m.pk in data.editable_milestones, data) for m in data.milestones],
-        "changes": [],
+        "changes": [_change_record(c) for c in data.changes],
         "maintenance": [_window_record(w, data) for w in data.windows],
         "unavailable_kinds": [kind for kind in KINDS if kind not in AVAILABLE_KINDS],
         "unavailable_checks": list(conflicts.UNAVAILABLE_CHECKS),
     }
 
 
+def _change_record(change):
+    return {
+        "id": change.pk,
+        "url": change.get_absolute_url(),
+        "date": change.effective_date.isoformat(),
+        "state": change.state,
+        "state_label": str(change.get_state_display()),
+        "kind_label": str(change.get_kind_display()),
+        "task_id": change.task_id,
+        "fields": [str(row.get("label") or row.get("field")) for row in change.display or []],
+        "editable": False,
+    }
+
+
 def fullcalendar_events(data):
     """The same records as FullCalendar event objects (``?format=fullcalendar``)."""
     events = []
+    for change in data.changes:
+        record = _change_record(change)
+        classes = ["nbp-event", "nbp-change", f"nbp-change-{change.state}"]
+        if change.state == "applied":
+            classes.append("nbp-closed")
+        events.append(
+            {
+                "id": f"change-{change.pk}",
+                "title": ", ".join(record["fields"]) or record["kind_label"],
+                "start": record["date"],
+                "end": (change.effective_date + datetime.timedelta(days=1)).isoformat(),
+                "allDay": True,
+                "url": record["url"],
+                "backgroundColor": "#8b5cf633",
+                "borderColor": "#8b5cf6",
+                "classNames": classes,
+                # Planned changes are rescheduled on their own page (a new date revokes an approval).
+                "editable": False,
+                "startEditable": False,
+                "durationEditable": False,
+                "extendedProps": {**record, "kind": KIND_CHANGE},
+            }
+        )
     for task in data.tasks:
         record = _task_record(task, task.pk in data.editable_tasks, data)
         color = record["status_color"] or HIDDEN_STATUS_COLOR

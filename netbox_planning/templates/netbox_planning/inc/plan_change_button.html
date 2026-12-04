@@ -1,0 +1,5 @@
+{% load i18n %}
+{# Plan change on an object page (template_content.PlanChangeButton): records an edit on a task, writes nothing now. #}
+<a href="{{ plan_url }}" class="btn btn-outline-primary" data-testid="planning-plan-change-button">
+  <i class="mdi mdi-calendar-clock" aria-hidden="true"></i> {% trans "Plan change" %}
+</a>

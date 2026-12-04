@@ -138,3 +138,38 @@ class ImpactLevelChoices(ChoiceSet):
         (DEGRADED, _("Degraded"), "orange"),
         (OUTAGE, _("Outage"), "red"),
     ]
+
+
+class PlannedChangeKindChoices(ChoiceSet):
+    """What a planned change does (DATA_MODEL 4.10; Danbyte planning/models.py:302+). Fixed: logic depends on it."""
+
+    UPDATE = "update"
+    CREATE = "create"
+
+    CHOICES = [
+        (UPDATE, _("Edit an object"), "blue"),
+        (CREATE, _("Create an object"), "green"),
+    ]
+
+
+class PlannedChangeStateChoices(ChoiceSet):
+    """Lifecycle of a planned change (DATA_MODEL 4.10). ``approved`` and ``failed`` extend Danbyte. Fixed."""
+
+    PLANNED = "planned"
+    APPROVED = "approved"
+    APPLIED = "applied"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+
+    CHOICES = [
+        (PLANNED, _("Planned"), "blue"),
+        (APPROVED, _("Approved"), "cyan"),
+        (APPLIED, _("Applied"), "green"),
+        (CANCELLED, _("Cancelled"), "gray"),
+        (FAILED, _("Failed"), "red"),
+    ]
+
+    #: Open changes: shown as pending work, compared for overlaps, may still be applied or cancelled.
+    OPEN = (PLANNED, APPROVED, FAILED)
+    #: History: immutable, never deleted.
+    FINAL = (APPLIED, CANCELLED)

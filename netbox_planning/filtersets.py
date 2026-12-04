@@ -6,13 +6,15 @@ from django.utils.translation import gettext_lazy as _
 from netbox.filtersets import ChangeLoggedModelFilterSet, NetBoxModelFilterSet, PrimaryModelFilterSet
 from tenancy.models import Tenant
 from users.models import Group, User
-from utilities.filters import ContentTypeFilter, MultiValueCharFilter
+from utilities.filters import ContentTypeFilter, MultiValueCharFilter, MultiValueNumberFilter
 from utilities.filtersets import register_filterset
 
 from .choices import (
     ImpactLevelChoices,
     MaintenanceKindChoices,
     MaintenanceStatusChoices,
+    PlannedChangeKindChoices,
+    PlannedChangeStateChoices,
     TaskPriorityChoices,
     TaskReferenceSchemeChoices,
     TaskStatusGroupChoices,
@@ -22,6 +24,7 @@ from .models import (
     MaintenanceImpact,
     MaintenanceWindow,
     Milestone,
+    PlannedChange,
     Task,
     TaskObject,
     TaskReference,
@@ -32,6 +35,7 @@ __all__ = (
     "BoardFilterSet",
     "MaintenanceImpactFilterSet",
     "MaintenanceWindowFilterSet",
+    "PlannedChangeFilterSet",
     "MilestoneFilterSet",
     "TaskFilterSet",
     "TaskObjectFilterSet",
@@ -358,3 +362,39 @@ class MaintenanceImpactFilterSet(ChangeLoggedModelFilterSet):
         if not value.strip():
             return queryset
         return queryset.filter(Q(note__icontains=value) | Q(window__name__icontains=value))
+
+
+@register_filterset
+class PlannedChangeFilterSet(NetBoxModelFilterSet):
+    """
+    Planned changes (API_SPECIFICATION 4, UI_UX 6.1). The queryset is already restricted to visible changes;
+    related objects are filtered by ID only, and user IDs without validation, so a filter cannot probe for hidden
+    tasks, boards or users.
+    """
+
+    task_id = MultiValueNumberFilter(field_name="task_id", label=_("Task (ID)"))
+    board_id = MultiValueNumberFilter(field_name="task__board_id", label=_("Board (ID)"))
+    kind = django_filters.MultipleChoiceFilter(choices=PlannedChangeKindChoices)
+    state = django_filters.MultipleChoiceFilter(choices=PlannedChangeStateChoices)
+    open = django_filters.BooleanFilter(method="filter_open", label=_("Open"))
+    object_type = ContentTypeFilter()
+    object_type_id = MultiValueNumberFilter(field_name="object_type_id", label=_("Object type (ID)"))
+    created_by_id = MultiValueNumberFilter(field_name="created_by_id", label=_("Planned by (ID)"))
+    approved_by_id = MultiValueNumberFilter(field_name="approved_by_id", label=_("Approved by (ID)"))
+    applied_by_id = MultiValueNumberFilter(field_name="applied_by_id", label=_("Applied by (ID)"))
+
+    class Meta:
+        model = PlannedChange
+        fields = ("id", "object_id", "planned_for", "note", "request_id", "created_object_id")
+
+    def filter_open(self, queryset, name, value):
+        if value is None:
+            return queryset
+        if value:
+            return queryset.filter(state__in=PlannedChangeStateChoices.OPEN)
+        return queryset.exclude(state__in=PlannedChangeStateChoices.OPEN)
+
+    def search(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        return queryset.filter(Q(note__icontains=value) | Q(task__title__icontains=value))

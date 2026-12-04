@@ -122,3 +122,35 @@ class MaintenanceWindowQuerySet(RestrictedQuerySet):
         return self.with_effective_end().filter(
             Q(_effective_end__gt=start) | Q(starts_at__gte=start), starts_at__lt=end
         )
+
+
+class PlannedChangeQuerySet(VisibleTargetQuerySet):
+    """
+    A planned change is visible with its task and its target (SECURITY_AND_PERMISSIONS T6): restrict() also drops
+    changes whose task the user may not view, and updates whose target the user may not view. A ``create``
+    change has no target until applied; it is then visible like an update of the created object.
+    """
+
+    def restrict(self, user, action="view"):
+        queryset = RestrictedQuerySet.restrict(self, user, action)
+        if user is not None and user.is_active and user.is_superuser:
+            return queryset
+        if action == "add":
+            return queryset  # every add path checks the task and the target before saving (see VisibleTargetQuerySet)
+        from .models import Task
+
+        visible_tasks = Task.objects.restrict(user, "view").values("pk")
+        return queryset.filter(Q(object_id__isnull=True) | self.visible_targets_q(user), task__in=visible_tasks)
+
+    def visible_targets_q(self, user):
+        """As for links, plus changes whose target was deleted: history stays visible (it reveals no object)."""
+        type_ids = self.model.objects.values_list("object_type_id", flat=True).distinct().order_by()
+        query = Q(pk__in=[])
+        for content_type in ContentType.objects.filter(pk__in=list(type_ids)):
+            model = content_type.model_class()
+            if model is None or not hasattr(model.objects, "restrict"):
+                continue
+            visible = model.objects.restrict(user, "view").values("pk")
+            existing = model.objects.values("pk")
+            query |= Q(object_type=content_type) & (Q(object_id__in=visible) | ~Q(object_id__in=existing))
+        return query

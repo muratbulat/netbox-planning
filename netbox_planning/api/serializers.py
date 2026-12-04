@@ -22,6 +22,8 @@ from ..choices import (
     ImpactLevelChoices,
     MaintenanceKindChoices,
     MaintenanceStatusChoices,
+    PlannedChangeKindChoices,
+    PlannedChangeStateChoices,
     TaskPriorityChoices,
     TaskReferenceSchemeChoices,
     TaskStatusGroupChoices,
@@ -31,6 +33,7 @@ from ..models import (
     MaintenanceImpact,
     MaintenanceWindow,
     Milestone,
+    PlannedChange,
     Task,
     TaskObject,
     TaskReference,
@@ -42,6 +45,7 @@ from ..utils.permissions import can_view_object
 
 __all__ = (
     "BoardSerializer",
+    "PlannedChangeSerializer",
     "TaskMoveSerializer",
     "TaskQuickAddSerializer",
     "ImpactSpecSerializer",
@@ -669,3 +673,108 @@ class WindowImpactSerializer(MaintenanceImpactSerializer):
 
 
 from . import schema  # noqa: E402,F401  (registers the OpenAPI extensions for the fields above)
+
+
+class PlannedChangeSerializer(NetBoxModelSerializer):
+    """
+    Planned changes (API_SPECIFICATION 4.1). Representation only: creates and updates go through
+    ``services.planned_changes`` in the viewset (validation against the target's serializer, secret stripping,
+    permissions). Only changes whose task and target the requester may view are serialized
+    (PlannedChangeQuerySet.restrict). ``stale``, ``stale_fields`` and ``conflicts`` come from the view's context.
+    """
+
+    task = TaskSerializer(nested=True, read_only=True)
+    kind = ChoiceField(choices=PlannedChangeKindChoices, read_only=True)
+    state = ChoiceField(choices=PlannedChangeStateChoices, read_only=True)
+    object_type = serializers.SerializerMethodField()
+    object = serializers.SerializerMethodField()
+    display_diff = serializers.JSONField(source="display", read_only=True)
+    effective_date = serializers.DateField(read_only=True)
+    created_by = UserSerializer(nested=True, read_only=True)
+    approved_by = UserSerializer(nested=True, read_only=True)
+    applied_by = UserSerializer(nested=True, read_only=True)
+    stale = serializers.SerializerMethodField()
+    stale_fields = serializers.SerializerMethodField()
+    conflicts = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PlannedChange
+        fields = (
+            "id",
+            "url",
+            "display_url",
+            "display",
+            "task",
+            "kind",
+            "object_type",
+            "object_id",
+            "object",
+            "payload",
+            "before",
+            "display_diff",
+            "planned_for",
+            "effective_date",
+            "state",
+            "stale",
+            "stale_fields",
+            "conflicts",
+            "note",
+            "created_by",
+            "approved_by",
+            "approved_at",
+            "applied_by",
+            "applied_at",
+            "created_object_id",
+            "request_id",
+            "failure",
+            "tags",
+            "custom_fields",
+            "created",
+            "last_updated",
+        )
+        brief_fields = ("id", "url", "display", "kind", "state", "object_type", "object_id")
+        read_only_fields = (
+            "payload",
+            "before",
+            "object_id",
+            "approved_at",
+            "applied_at",
+            "created_object_id",
+            "request_id",
+            "failure",
+        )
+
+    def get_object_type(self, obj) -> str:
+        return f"{obj.object_type.app_label}.{obj.object_type.model}"
+
+    def get_object(self, obj) -> dict | None:
+        target_id = obj.object_id or obj.created_object_id
+        model = obj.object_type.model_class()
+        if not target_id or model is None:
+            return None
+        user = getattr(self.context.get("request"), "user", None)
+        target = model.objects.restrict(user, "view").filter(pk=target_id).first() if user is not None else None
+        if target is None:
+            return None
+        url = target.get_absolute_url() if hasattr(target, "get_absolute_url") else None
+        request = self.context.get("request")
+        return {
+            "id": target.pk,
+            "display": str(target),
+            "url": request.build_absolute_uri(url) if request is not None and url else url,
+        }
+
+    def _checks(self, obj):
+        return (self.context.get("checks") or {}).get(obj.pk)
+
+    def get_stale(self, obj) -> bool | None:
+        entry = self._checks(obj)
+        return entry["stale"] if entry else None
+
+    def get_stale_fields(self, obj) -> list[str] | None:
+        entry = self._checks(obj)
+        return entry["stale_fields"] if entry else None
+
+    def get_conflicts(self, obj) -> list[dict] | None:
+        entry = self._checks(obj)
+        return entry["conflicts"] if entry else None

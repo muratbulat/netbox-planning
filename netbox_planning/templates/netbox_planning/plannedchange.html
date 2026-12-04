@@ -1,0 +1,125 @@
+{% extends 'generic/object.html' %}
+{% load i18n helpers %}
+{# Planned change detail (change_views.PlannedChangeView, UI_UX 6.3): diff, conflicts, state timeline, state buttons. #}
+{# Buttons come from services.planned_changes.allowed_actions; every POST is checked again by the service. #}
+
+{% block extra_controls %}
+  {% if "apply" in allowed %}
+    <a href="{% url 'plugins:netbox_planning:plannedchange_apply' pk=object.pk %}" class="btn btn-success" data-testid="pc-apply">
+      <i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Apply" %}
+    </a>
+  {% endif %}
+  {% if "approve" in allowed %}
+    <form method="post" action="{% url 'plugins:netbox_planning:plannedchange_approve' pk=object.pk %}" class="d-inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary" data-testid="pc-approve"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Approve" %}</button>
+    </form>
+  {% endif %}
+  {% if "revoke" in allowed %}
+    <form method="post" action="{% url 'plugins:netbox_planning:plannedchange_revoke' pk=object.pk %}" class="d-inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-warning" data-testid="pc-revoke"><i class="mdi mdi-undo" aria-hidden="true"></i> {% trans "Revoke approval" %}</button>
+    </form>
+  {% endif %}
+  {% if "edit" in allowed %}
+    <a href="{% url 'plugins:netbox_planning:plannedchange_edit' pk=object.pk %}" class="btn btn-outline-secondary" data-testid="pc-edit">
+      <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit note and date" %}
+    </a>
+  {% endif %}
+  {% if "delete" in allowed %}
+    <a href="{% url 'plugins:netbox_planning:plannedchange_delete' pk=object.pk %}" class="btn btn-outline-danger" data-testid="pc-delete">
+      <i class="mdi mdi-trash-can-outline" aria-hidden="true"></i> {% trans "Delete" %}
+    </a>
+  {% endif %}
+{% endblock extra_controls %}
+
+{% block content %}
+<div class="row">
+  <div class="col-12 col-xl-8">
+    <div class="card">
+      <h2 class="card-header">{% trans "Changes" %}</h2>
+      <div class="table-responsive">
+        <table class="table table-hover card-table attr-table" data-testid="pc-diff">
+          <thead>
+            <tr>
+              <th scope="col">{% trans "Field" %}</th>
+              <th scope="col">{% trans "Planned from" %}</th>
+              <th scope="col">{% trans "Live now" %}</th>
+              <th scope="col">{% trans "Planned to" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr{% if row.stale %} class="table-warning"{% endif %} data-field="{{ row.field }}">
+                <th scope="row">{{ row.label }}</th>
+                <td>{{ row.from }}</td>
+                <td>
+                  {% if row.live is None %}<span class="text-secondary">—</span>{% else %}{{ row.live }}{% endif %}
+                  {% if row.stale %}<span class="badge text-bg-warning ms-1">{% trans "changed since planning" %}</span>{% endif %}
+                </td>
+                <td class="fw-medium">{{ row.to }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% if checks.conflicts or object.failure %}
+      <div class="card" data-testid="pc-conflicts">
+        <h2 class="card-header">{% trans "Warnings" %}</h2>
+        <ul class="list-group list-group-flush">
+          {% if object.failure %}
+            <li class="list-group-item text-danger"><i class="mdi mdi-alert-circle" aria-hidden="true"></i> {{ object.failure }}</li>
+          {% endif %}
+          {% for conflict in checks.conflicts %}
+            <li class="list-group-item" data-type="{{ conflict.type }}">
+              <i class="mdi mdi-alert text-warning" aria-hidden="true"></i> {{ conflict.message }}
+              {% if conflict.change %}<a href="{% url 'plugins:netbox_planning:plannedchange' pk=conflict.change %}" class="ms-1">#{{ conflict.change }}</a>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+  <div class="col-12 col-xl-4">
+    <div class="card">
+      <h2 class="card-header">{% trans "Planned change" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "State" %}</th><td>{% badge object.get_state_display bg_color=object.get_state_color %}</td></tr>
+        <tr><th scope="row">{% trans "Kind" %}</th><td>{{ object.get_kind_display }}</td></tr>
+        <tr><th scope="row">{% trans "Task" %}</th><td>{{ object.task|linkify }}</td></tr>
+        <tr><th scope="row">{% trans "Object type" %}</th><td>{{ object.object_type.name|bettertitle }}</td></tr>
+        <tr>
+          <th scope="row">{% trans "Object" %}</th>
+          <td data-testid="pc-target">{% if target %}{{ target|linkify }}{% elif object.kind == "create" %}<span class="text-secondary">{% trans "Created when applied" %}</span>{% else %}<span class="text-secondary">{% trans "The target object no longer exists." %}</span>{% endif %}</td>
+        </tr>
+        <tr><th scope="row">{% trans "Effective date" %}</th><td>{{ object.effective_date|isodate|placeholder }}{% if not object.planned_for and object.effective_date %} <span class="text-secondary small">({% trans "task due date" %})</span>{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Note" %}</th><td>{{ object.note|placeholder }}</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "Timeline" %}</h2>
+      <ol class="list-group list-group-flush" data-testid="pc-timeline">
+        <li class="list-group-item"><i class="mdi mdi-pencil-plus" aria-hidden="true"></i> {% trans "Planned" %} · {{ object.created|isodatetime:"minutes" }}{% if object.created_by %} · {{ object.created_by }}{% endif %}</li>
+        {% if object.approved_at %}<li class="list-group-item"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Approved" %} · {{ object.approved_at|isodatetime:"minutes" }}{% if object.approved_by %} · {{ object.approved_by }}{% endif %}</li>{% elif require_approval and object.state == "planned" %}<li class="list-group-item text-secondary"><i class="mdi mdi-timer-sand" aria-hidden="true"></i> {% trans "Waiting for approval" %}</li>{% endif %}
+        {% if object.applied_at %}<li class="list-group-item"><i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Applied" %} · {{ object.applied_at|isodatetime:"minutes" }}{% if object.applied_by %} · {{ object.applied_by }}{% endif %}</li>{% endif %}
+        {% if object.state == "failed" %}<li class="list-group-item text-danger"><i class="mdi mdi-alert-circle" aria-hidden="true"></i> {% trans "Failed" %} · {{ object.last_updated|isodatetime:"minutes" }}</li>{% endif %}
+        {% if object.state == "cancelled" %}<li class="list-group-item"><i class="mdi mdi-cancel" aria-hidden="true"></i> {% trans "Cancelled" %} · {{ object.last_updated|isodatetime:"minutes" }}</li>{% endif %}
+      </ol>
+      {% if "cancel" in allowed %}
+        <div class="card-body border-top">
+          <form method="post" action="{% url 'plugins:netbox_planning:plannedchange_cancel' pk=object.pk %}" class="d-flex flex-wrap gap-2 align-items-end">
+            {% csrf_token %}
+            <div class="flex-fill">
+              <label class="form-label" for="pc-cancel-reason">{% trans "Reason (optional)" %}</label>
+              <input type="text" name="reason" id="pc-cancel-reason" maxlength="200" class="form-control">
+            </div>
+            <button type="submit" class="btn btn-outline-danger" data-testid="pc-cancel">{% trans "Cancel change" %}</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+    {% include 'inc/panels/tags.html' %}
+  </div>
+</div>
+{% endblock content %}

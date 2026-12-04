@@ -1,5 +1,6 @@
 """
-Plugin menu: standard object pages, the calendar and maintenance (M4), My work and Calendar feeds (M5).
+Plugin menu: standard object pages, the calendar and maintenance (M4), My work and Calendar feeds (M5),
+Kanban and Planned changes (M6).
 
 My work and Calendar feeds are personal pages: shown to every signed-in user (``auth_required``), no model permission.
 """
@@ -48,6 +49,7 @@ menu = PluginMenu(
                 ),
                 item("board", _("Boards")),
                 item("milestone", _("Milestones")),
+                item("plannedchange", _("Planned changes"), add=False, bulk_import=False),
             ),
         ),
         (
