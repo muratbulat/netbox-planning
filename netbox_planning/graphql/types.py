@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Annotated
 import strawberry
 import strawberry_django
 from netbox.graphql.types import NetBoxObjectType, ObjectType, PrimaryObjectType, register_type
+from strawberry.scalars import JSON
 from utilities.querysets import RestrictedPrefetch
 
 from .. import models
@@ -319,7 +320,6 @@ class MaintenanceImpactType(ObjectType):
         "object_id",
         "payload",
         "before",
-        "display",
         "planned_for",
         "state",
         "note",
@@ -336,6 +336,13 @@ class PlannedChangeType(NetBoxObjectType):
     """A planned change, listed only when you may view its task and its target (PlannedChangeQuerySet.restrict)."""
 
     object_type: Annotated["ContentTypeType", strawberry.lazy("netbox.graphql.types")]
+
+    @strawberry_django.field(only=["display"])
+    def display(self, info: strawberry.Info) -> JSON:
+        """The diff rows; related objects are named only if you may view them."""
+        from ..services.planned_changes import display_rows
+
+        return display_rows(_user(info), self)
 
     @strawberry_django.field(**restricted_fk("task", TASK))
     def task(self, info: strawberry.Info) -> Annotated["TaskType", strawberry.lazy(LAZY)] | None:
