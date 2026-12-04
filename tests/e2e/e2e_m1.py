@@ -336,14 +336,20 @@ with sync_playwright() as p:
     go(page, "/")
     page.locator("button.nav-link.dropdown-toggle", has_text="Planning").first.click()
     menu_open(page.locator("button.nav-link.dropdown-toggle", has_text="Planning").first)
-    btns = (
-        page.locator("button.nav-link.dropdown-toggle", has_text="Planning")
+    btns = [
+        a.get_attribute("href")
+        for a in page.locator("button.nav-link.dropdown-toggle", has_text="Planning")
         .first.locator("xpath=..")
         .locator(".dropdown-item-buttons a")
-        .count()
-    )
+        .all()
+    ]
     page.screenshot(path=str(OUT / "limited-nav.png"))
-    record("limited: no add/import menu buttons", btns == 0, btns)
+    # The only button is "Add" on Calendar feeds (M5): every signed-in user manages their own feed tokens.
+    record(
+        "limited: no add/import menu buttons except their own feed token",
+        btns == ["/plugins/planning/feed-tokens/add/"],
+        btns,
+    )
     ctx.close()
 
     # ------------------------------------------------------------------ D4: delete a board that has tasks
