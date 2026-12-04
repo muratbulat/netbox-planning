@@ -11,7 +11,7 @@
       <span>{{ bucket.label }}</span>
       <span class="badge {% if bucket.key == 'overdue' and bucket.total %}text-bg-danger{% else %}text-bg-secondary{% endif %}">
         <span data-testid="my-work-count">{{ bucket.total }}</span>
-        <span class="visually-hidden">{% blocktrans count counter=bucket.total trimmed %}task{% plural %}tasks{% endblocktrans %}</span>
+        <span class="visually-hidden">{% blocktrans count counter=bucket.total context "my work count" trimmed %}task{% plural %}tasks{% endblocktrans %}</span>
       </span>
     </h2>
   </div>

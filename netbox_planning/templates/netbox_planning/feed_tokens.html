@@ -53,11 +53,11 @@
                 <td><code>{{ token.key_prefix }}…</code></td>
                 <td>
                   {% if token.all_boards %}
-                    <span class="text-secondary">{% trans "All boards" %}</span>
+                    <span class="text-secondary">{% trans "All visible boards" %}</span>
                   {% else %}
                     {% for board in token.visible_boards %}{{ board }}{% if not forloop.last %}, {% endif %}{% endfor %}
                     {% if token.hidden_boards %}<span class="text-secondary">{% blocktrans count counter=token.hidden_boards trimmed %}(+{{ counter }} no longer visible){% plural %}(+{{ counter }} no longer visible){% endblocktrans %}</span>{% endif %}
-                    {% if not token.visible_boards and not token.hidden_boards %}<span class="text-secondary">{% trans "No boards (the feed is empty)" %}</span>{% endif %}
+                    {% if not token.visible_boards %}<span class="text-secondary">{% trans "No visible boards (the feed is empty)" %}</span>{% endif %}
                   {% endif %}
                 </td>
                 <td>{{ token.include_labels|join:", " }}</td>
