@@ -824,3 +824,68 @@ Gotcha: ObjectType pk == ContentType pk, so an FK to `contenttypes.ContentType` 
 Navigation decision: no new menu item. Boards list -> board page (*Kanban* button and tab) -> Kanban; the calendar has a *Board*
 button when exactly one visible board is selected, the task page an *Open on board* link. A menu entry would have to pick a
 board for the viewer, which cannot be done without revealing or guessing board names.
+
+---
+
+### A25. M5 integration (overdue alert, menu, iCalendar feed, feed-token API)
+**Status: VERIFIED at v4.7.6** (`git show v4.7.6:<path>`)
+
+| API used by M5 | Where (v4.7.6) | Notes |
+|---|---|---|
+| `PluginTemplateExtension.alerts()` | `netbox/plugins/templates.py:88`; rendered by `{% plugin_alerts object %}` (`utilities/templatetags/plugins.py:85`) in `templates/generic/object.html:118` (`{% block alerts %}`, between the tabs and the content) | Returns an HTML string (marked safe by NetBox). Only object detail pages that extend `generic/object.html` show it. `template_content.OverdueAlert` is limited to `object_tab_models`, returns `""` without a query for viewers who lack `view_task` (the permission cache is already loaded by the page) and otherwise asks `services.my_work.overdue_for(user, obj)`. The *Dismiss* form posts with `{% csrf_token %}` (`csrf_token` is in the extension context). |
+| `PluginMenuItem(..., auth_required=True, permissions=None)` | `netbox/plugins/navigation.py:31-70`; filtered in `utilities/templatetags/navigation.py` (`auth_required and not user.is_authenticated` → hidden; `user.has_perms([])` is True) | *My work* and *Calendar feeds* are personal pages: `auth_required=True`, no model permission. The *Add* button of *Calendar feeds* has no permissions either (owner-only tokens). |
+| `GetReturnURLMixin.get_return_url()` / `safe_for_redirect()` | `utilities/views.py:160-185`, `utilities/request.py:128` | The dismiss view redirects to a safe `return_url` from the POST data, else to the task. |
+| No global login middleware | `netbox/middleware.py` (`CoreMiddleware` only sets request ID, language cookie, `Vary: HX-Request`, API version header) | A plain Django `View` (the `.ics` feed) is reachable without a session even with `LOGIN_REQUIRED=True`; the feed authenticates by its own token. `CoreMiddleware` overwrites `Vary`. Django's 4xx request logging (`django.request`) records `request.path`, not the query string, so the `?token=` secret is not logged by NetBox or Django; reverse proxies and calendar services may still log full URLs (SECURITY T7: revocable, read-only, hashed tokens). |
+| `TokenAuthentication` | `netbox/api/authentication.py:19-126` | Reads only the `Authorization` header and NetBox `Token` rows, so a feed token never authenticates the REST API (tested). |
+| `TokenWritePermission` | `netbox/api/authentication.py:176-187` | Raises for session authentication, so the feed-token viewset uses its own permission: a NetBox API token needs `write_enabled` for unsafe methods; sessions rely on CSRF. |
+| drf-spectacular on a non-NetBox `GenericViewSet` | `core.api.schema.NetBoxAutoSchema` (`DEFAULT_SCHEMA_CLASS`) | A plain `ModelSerializer` with a `HyperlinkedIdentityField` (`plugins-api:netbox_planning-api:feedtoken-detail`) and `extend_schema_view(create=...)` for the create response (`FeedTokenCreated`, with `secret` and `feed_url`) validates with `manage.py spectacular --validate --fail-on-warn`. |
+
+Findings and decisions (after security review pass 1):
+- **Board scope.** `CalendarFeedToken.all_boards` (migration 0005): set when a token is created or patched without
+  boards. Only then does the feed cover every board the owner can view; a scoped token uses its boards ∩ the boards
+  the owner can view *now*, and an empty intersection (boards deleted or hidden) gives an empty `VCALENDAR`. It never
+  widens.
+- **Visibility.** The ICS does not reuse `services.calendar`'s JSON records: `services.feeds` restricts tasks,
+  milestones and windows by the owner's `view` permission and names a related board, status, milestone, team (Group)
+  or provider only when the owner may view it. People (assignees, creators) are never named in a feed.
+- **No server-side cache (deviation from SECURITY T12 "cached 5 min per token", lead decision).** A permission change,
+  revocation, disabling, expiry or owner deactivation must take effect on the next request; a cache of the rendered
+  body would serve withdrawn data for up to five minutes. Clients get `Cache-Control: private, max-age=300`. The DoS
+  bound comes from the event cap, the clamped range and the constant number of queries below.
+- **Limits.** At most `feeds.MAX_EVENTS = 1000` events per feed (tasks first, then milestones, then windows); the range
+  is today − 7 days … today + min(`days`, `calendar_max_days`). The number of queries does not grow with the number of
+  records (tested).
+- **`last_used`** is written by one conditional `UPDATE` (`last_used IS NULL OR last_used < now − 60 s`); the feed path
+  never saves a token.
+- **Absolute URLs** (ICS `URL`, UID host, the REST `feed_url`) come from the plugin setting `base_url` when it is set,
+  else from `request.get_host()`, which Django validates against `ALLOWED_HOSTS`. With `ALLOWED_HOSTS = ['*']` the Host
+  header is attacker-controlled: set `base_url` in that case.
+- **Token hygiene in the feed view.** A plain Django `View` (no login mixin, so no `?next=` redirect carrying the
+  secret; no session use). Every unusable token gets the same 401 body, which never echoes the token. Errors are caught
+  in the view and answered with a generic 500; the log line carries only the token pk and prefix and a traceback
+  without the request (Django's error mails and Sentry would otherwise record the query string). `SuspiciousOperation`
+  raised in the view (e.g. `DisallowedHost`) is answered with a plain 400. Note: Django's `CommonMiddleware` already
+  calls `get_host()`, so a disallowed host is usually rejected before the view, by Django, which logs it on
+  `django.security.DisallowedHost` with the request; mask the query string there as below. Responses carry
+  `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow` and `X-Content-Type-Options: nosniff`.
+- **Access logs.** Django logs only `request.path` for 4xx/5xx responses, but web servers log full request lines.
+  Mask the token in access logs, for example:
+  - nginx: `map $request_uri $nbp_masked_uri { ~^(?<p>[^?]*\?(?:.*&)?token=)[^&]* "${p}***"; default $request_uri; }`
+    and a `log_format` that uses `$nbp_masked_uri` instead of `$request` / `$request_uri` (or
+    `location = /plugins/planning/calendar.ics { access_log off; proxy_pass ...; }`).
+  - gunicorn: an `access_log_format` without `%(r)s`, `%(U)s`/`%(q)s` (e.g. `'%(h)s %(t)s "%(m)s %(U)s" %(s)s %(b)s'`
+    logs the path only), or `--access-logfile` disabled when nginx logs requests.
+  - Calendar services that subscribe to the URL keep it; tokens are read-only, revocable and can expire (T7).
+- **Audit.** Creation, change (field names only), enabling/disabling and revocation are logged on
+  `netbox_planning.security` with the user pk, token pk and prefix; unusable tokens are logged at DEBUG without the
+  secret. SECURITY_AND_PERMISSIONS 3 asks for "a journal-style entry in the user's token list": the *Created* and *Last
+  used* columns of the token list page (frontend) serve that purpose; no separate journal is kept.
+- **Event rules on planning events.** The plugin's own bell notifications and e-mails check each recipient's view
+  permission at send time. Event rules that act on the planning event types (notification groups, webhooks, scripts;
+  `extras/events.py: process_event_rules`, `NotificationGroup.notify` in `extras/models/notifications.py:178-188`) are
+  configured by administrators and do **not** apply those per-recipient checks: every member of a notification group
+  is notified and a webhook receives the serialized object. Administrators must target them accordingly.
+- **Notification text is stored.** NetBox stores `Notification.object_repr` (the task title, `str(task)`) when the
+  notification is saved (`extras/models/notifications.py:62-65,105-107`); a later rename or a permission change does not
+  alter existing notifications, and the title stays readable in the recipient's notification list even if the recipient
+  loses view permission afterwards.

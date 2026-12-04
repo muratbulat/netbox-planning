@@ -57,6 +57,13 @@ gates and is the only one that deploys.
   `NBP_E2E_CHROMIUM` before spawning and gives each browser-testing agent its
   own e2e instance (database, port, state directory, Redis pair); browser
   suites wait for conditions, not fixed sleeps.
+- **Efficiency** (maintainer, M5): do not re-read unchanged documents or
+  files; give agents concise, file-specific assignments; delegate fixes to the
+  file owner; agents read pending messages before reporting; rely on
+  completion notifications instead of polling; review only changed code and
+  the security boundaries it touches; never repeat an identical successful
+  check on unchanged code; run independent gates concurrently within the
+  connection budget.
 - **Exit codes**: `tools/lab_test.sh` and `tools/run_tests.py` exit 5 when the
   labels match no tests; a browser suite with no checks fails; `e2e.sh stop`
   fails when connections of the e2e role remain.

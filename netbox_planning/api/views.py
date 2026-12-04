@@ -25,7 +25,7 @@ from utilities.exceptions import PreconditionFailed
 
 from .. import filtersets
 from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
-from ..services import calendar, linking, maintenance
+from ..services import calendar, linking, maintenance, my_work
 from ..services import tasks as task_service
 from ..services.tasks import default_status, lock_source_key
 from ..utils.permissions import restricted_count
@@ -83,6 +83,12 @@ class TaskMovePermission(_PostActionPermission):
 
 class TaskQuickAddPermission(_PostActionPermission):
     post_permissions = ("netbox_planning.add_task",)
+
+
+class TaskDismissOverduePermission(_PostActionPermission):
+    """Dismissing one's own overdue warning changes no task: ``view_task`` (the task must be the caller's work)."""
+
+    post_permissions = ("netbox_planning.view_task",)
 
 
 class Conflict(APIException):
@@ -237,6 +243,85 @@ class TaskViewSet(NetBoxModelViewSet):
                 "links": serializers.TaskLinkSerializer(links, many=True, context=context).data,
             }
         )
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "object_type",
+                OpenApiTypes.STR,
+                required=False,
+                description="Only tasks linked to an object: its type (`app_label.model` or content type ID).",
+            ),
+            OpenApiParameter(
+                "object_id", OpenApiTypes.INT, required=False, description="The linked object's ID (with object_type)."
+            ),
+        ],
+        responses={200: serializers.TaskSerializer(many=True)},
+    )
+    @action(detail=False, methods=["get"], url_path="overdue", pagination_class=None, filter_backends=[])
+    def overdue(self, request):
+        """
+        Your own overdue work (assigned to you, or queued on one of your teams with nobody assigned), minus the
+        warnings you dismissed for the task's current due moment; with ``object_type`` and ``object_id``, only tasks
+        linked to that object through a link you may view. "Overdue" is in your calendar time zone. Not paginated.
+        """
+        user = request.user
+        raw_type = (request.query_params.get("object_type") or "").strip()
+        raw_id = (request.query_params.get("object_id") or "").strip()
+        obj = None
+        if raw_type or raw_id:
+            if not raw_type or not raw_id:
+                raise APIValidationError({"object_type": [_("object_type and object_id go together.")]})
+            obj = self._linked_object(user, raw_type, raw_id)
+            if obj is None:
+                # Malformed, unknown or hidden: an empty list, as the task filters do (no oracle).
+                return Response([])
+        tasks = my_work.overdue_for(user, obj)
+        if tasks:
+            ids = [task.pk for task in tasks]
+            order = {pk: position for position, pk in enumerate(ids)}
+            tasks = sorted(self.get_queryset().filter(pk__in=ids), key=lambda task: order[task.pk])
+        return Response(self.get_serializer(tasks, many=True).data)
+
+    @staticmethod
+    def _linked_object(user, raw_type, raw_id):
+        from django.contrib.contenttypes.models import ContentType
+
+        if not raw_id.isdigit():
+            return None
+        try:
+            if raw_type.isdigit():
+                content_type = ContentType.objects.get(pk=int(raw_type))
+            else:
+                app_label, model = raw_type.lower().split(".")
+                content_type = ContentType.objects.get_by_natural_key(app_label, model)
+        except (ValueError, ContentType.DoesNotExist):
+            return None
+        model_class = content_type.model_class()
+        if model_class is None or not hasattr(model_class.objects, "restrict"):
+            return None
+        return model_class.objects.restrict(user, "view").filter(pk=int(raw_id)).first()
+
+    @extend_schema(request=None, responses={204: None})
+    @action(
+        detail=True, methods=["post"], url_path="dismiss-overdue", permission_classes=[TaskDismissOverduePermission]
+    )
+    def dismiss_overdue(self, request, pk=None):
+        """
+        Dismiss the overdue warning of one of your tasks for its current due moment (it warns again when the task
+        is rescheduled). 204 dismissed; 400 the task has no due date; 403 not your work; 404 task not visible.
+        """
+        user = request.user
+        task = Task.objects.restrict(user, "view").filter(pk=int(pk)).first() if str(pk).isdigit() else None
+        if task is None:
+            raise NotFound()
+        try:
+            my_work.dismiss_overdue(user, task)
+        except ValidationError as e:
+            raise APIValidationError({"detail": e.messages}) from e
+        except DjangoPermissionDenied as e:
+            raise PermissionDenied(str(e) or None) from e
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def perform_create(self, serializer):
         if self.request.user.is_authenticated:

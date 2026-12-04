@@ -1,0 +1,48 @@
+{% load i18n %}
+{% load nbp_colors %}
+{# Dashboard widget "My tasks" (widgets.MyTasksWidget). Only what the viewer may view; Bootstrap classes only, #}
+{# because the dashboard does not load the plugin's CSS. #}
+<div class="nbp-my-tasks-widget" data-testid="my-tasks-widget">
+  {% if tasks %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-1 align-middle">
+        <thead>
+          <tr>
+            <th scope="col">{% trans "Task" %}</th>
+            <th scope="col">{% trans "Board" %}</th>
+            <th scope="col">{% trans "Status" %}</th>
+            <th scope="col">{% trans "Priority" %}</th>
+            <th scope="col">{% trans "Due" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+            {% with card=task.card %}
+            <tr data-testid="my-tasks-widget-row" data-pk="{{ task.pk }}">
+              <td><a href="{{ task.get_absolute_url }}">{{ task.title }}</a></td>
+              <td>{% if task.board_visible %}<a href="{{ task.board.get_absolute_url }}">{{ task.board }}</a>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+              <td>{% if task.status_visible %}<span class="badge" style="background-color: #{{ task.status.color }}; color: {{ task.status.color|nbp_fgcolor }}">{{ task.status }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+              <td>{% if card.priority_icon %}<span class="badge text-bg-{{ task.get_priority_color }}">{{ task.get_priority_display }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+              <td class="text-nowrap">
+                {% if card.schedule %}
+                  <span class="{% if card.schedule.tone == 'danger' %}text-danger fw-semibold{% elif card.schedule.tone == 'warning' %}text-warning-emphasis fw-semibold{% else %}text-secondary{% endif %}">
+                    {% if card.schedule.overdue %}<i class="mdi mdi-alert-circle" aria-hidden="true"></i> {% endif %}{{ card.schedule.text }}
+                  </span>
+                {% else %}<span class="text-secondary">—</span>{% endif %}
+              </td>
+            </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="small text-secondary">
+      {% if more %}
+        {% blocktrans count counter=total trimmed %}{{ counter }} open task{% plural %}{{ counter }} open tasks{% endblocktrans %} ·
+      {% endif %}
+      <a href="{{ my_work_url }}">{% trans "Open My work" %}</a>
+    </div>
+  {% else %}
+    <p class="text-secondary text-center my-3" data-testid="my-tasks-widget-empty">{% trans "Nothing assigned to you. Enjoy it." %}</p>
+  {% endif %}
+</div>

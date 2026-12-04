@@ -1,0 +1,160 @@
+"""M5 REST: GET tasks/overdue/, POST tasks/{id}/dismiss-overdue/ and the assignee=me and overdue filters."""
+
+import datetime
+from unittest import mock
+
+from core.models import ObjectType
+from dcim.models import Site
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from rest_framework.test import APIClient
+from users.constants import TOKEN_PREFIX
+from users.models import Group, ObjectPermission, Token, User
+
+from netbox_planning.models import Board, Task, TaskObject, TaskOverdueDismissal
+
+API = "plugins-api:netbox_planning-api"
+# 2026-03-10 12:00 UTC = 08:00 in New York (EDT).
+NOW = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
+TODAY = NOW.date()
+DAY = datetime.timedelta(days=1)
+
+
+def grant(user, model, actions=("view",), constraints=None):
+    perm = ObjectPermission.objects.create(
+        name=f"{model._meta.label_lower} {actions} {constraints}", actions=list(actions), constraints=constraints
+    )
+    perm.object_types.add(ObjectType.objects.get_for_model(model))
+    perm.users.add(user)
+    return perm
+
+
+@override_settings(EXEMPT_VIEW_PERMISSIONS=[], LOGIN_REQUIRED=True)
+class OverdueApiTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.alice = User.objects.create_user(username="alice")
+        cls.bob = User.objects.create_user(username="bob")
+        cls.team = Group.objects.create(name="NOC team")
+        cls.alice.groups.add(cls.team)
+        cls.board = Board.objects.create(name="NOC", slug="noc")
+        cls.hidden_board = Board.objects.create(name="Hidden", slug="hidden")
+        cls.todo = cls.board.statuses.get(name="To do")
+        cls.done = cls.board.statuses.get(name="Done")
+
+        def task(title, due=None, due_time=None, assignees=(), team=None, status=None, board=None):
+            board = board or cls.board
+            item = Task.objects.create(
+                board=board,
+                status=status or board.statuses.get(name="To do"),
+                title=title,
+                due_date=due,
+                due_time=due_time,
+                team=team,
+            )
+            item.assignees.set(assignees)
+            return item
+
+        cls.overdue = task("Overdue", TODAY - DAY, assignees=[cls.alice])
+        cls.due_nine = task("Due 09:00 today", TODAY, datetime.time(9, 0), assignees=[cls.alice])
+        cls.today = task("Due today", TODAY, assignees=[cls.alice])
+        cls.queued = task("Queued on the team", TODAY - DAY, team=cls.team)
+        cls.taken = task("Team, taken by Bob", TODAY - DAY, team=cls.team, assignees=[cls.bob])
+        cls.closed = task("Closed", TODAY - DAY, status=cls.done, assignees=[cls.alice])
+        cls.undated = task("Undated", assignees=[cls.alice])
+        cls.hidden = task("Hidden", TODAY - DAY, assignees=[cls.alice], board=cls.hidden_board)
+        cls.site = Site.objects.create(name="Site 1", slug="site-1")
+        cls.secret_site = Site.objects.create(name="Secret", slug="secret")
+        TaskObject.objects.create(task=cls.overdue, object=cls.site)
+        TaskObject.objects.create(task=cls.queued, object=cls.secret_site)
+        grant(cls.alice, Task, constraints={"board__slug": "noc"})
+        grant(cls.alice, TaskObject)
+        grant(cls.alice, Site, constraints={"slug": "site-1"})
+
+    def setUp(self):
+        patcher = mock.patch("django.utils.timezone.now", return_value=NOW)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.api = self.client_for(self.alice)
+
+    @staticmethod
+    def client_for(user, write=True):
+        token = Token.objects.create(user=user, write_enabled=write)
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f"Bearer {TOKEN_PREFIX}{token.key}.{token.token}")
+        return api
+
+    def titles(self, response):
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return [row["title"] for row in response.json()]
+
+    def overdue_list(self, **params):
+        return self.api.get(reverse(f"{API}:task-overdue"), params)
+
+    def dismiss(self, task, api=None):
+        return (api or self.api).post(reverse(f"{API}:task-dismiss-overdue", args=[task.pk]))
+
+    def test_overdue_list(self):
+        response = self.overdue_list()
+        self.assertEqual(self.titles(response), ["Overdue", "Queued on the team", "Due 09:00 today"])
+        self.assertIsInstance(response.json(), list)  # not paginated
+
+    def test_overdue_for_an_object(self):
+        self.assertEqual(self.titles(self.overdue_list(object_type="dcim.site", object_id=self.site.pk)), ["Overdue"])
+        site_type = ObjectType.objects.get_for_model(Site).pk
+        self.assertEqual(self.titles(self.overdue_list(object_type=site_type, object_id=self.site.pk)), ["Overdue"])
+        # A hidden object, an unknown type or a malformed id: an empty list, never an error that confirms anything.
+        for params in (
+            {"object_type": "dcim.site", "object_id": self.secret_site.pk},
+            {"object_type": "dcim.nothing", "object_id": 1},
+            {"object_type": "dcim.site", "object_id": "x"},
+        ):
+            self.assertEqual(self.titles(self.overdue_list(**params)), [], params)
+        self.assertEqual(self.overdue_list(object_type="dcim.site").status_code, 400)
+
+    def test_overdue_in_the_users_time_zone(self):
+        self.alice.config.set("plugins.netbox_planning.timezone", "America/New_York", commit=True)
+        self.assertEqual(self.titles(self.overdue_list()), ["Overdue", "Queued on the team"])
+
+    def test_dismiss_status_codes(self):
+        self.assertEqual(self.dismiss(self.overdue).status_code, 204)
+        self.assertTrue(TaskOverdueDismissal.objects.filter(user=self.alice, task=self.overdue).exists())
+        self.assertNotIn("Overdue", self.titles(self.overdue_list()))
+        response = self.dismiss(self.taken)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["detail"], "Only the task's assignees can dismiss this.")
+        response = self.dismiss(self.undated)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("This task has no due date.", str(response.json()))
+        self.assertEqual(self.dismiss(self.hidden).status_code, 404)
+        self.assertEqual(self.api.post(reverse(f"{API}:task-dismiss-overdue", args=[999999])).status_code, 404)
+        # Without view_task: refused before anything is looked up; a read-only token cannot dismiss.
+        self.assertEqual(self.dismiss(self.overdue, self.client_for(self.bob)).status_code, 403)
+        self.assertEqual(self.dismiss(self.due_nine, self.client_for(self.alice, write=False)).status_code, 403)
+        self.assertEqual(self.client_for(self.bob).get(reverse(f"{API}:task-overdue")).status_code, 403)
+
+    def test_dismiss_is_rearmed_by_rescheduling(self):
+        self.dismiss(self.overdue)
+        Task.objects.filter(pk=self.overdue.pk).update(due_date=TODAY - 2 * DAY)
+        self.assertIn("Overdue", self.titles(self.overdue_list()))
+
+    def list_titles(self, **params):
+        response = self.api.get(reverse(f"{API}:task-list"), {"ordering": "title", **params})
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return sorted(row["title"] for row in response.json()["results"])
+
+    def test_assignee_filter(self):
+        mine = ["Closed", "Due 09:00 today", "Due today", "Overdue", "Queued on the team", "Undated"]
+        self.assertEqual(self.list_titles(assignee="me"), mine)
+        self.assertEqual(self.list_titles(assignee="bob"), ["Team, taken by Bob"])
+        self.assertEqual(self.list_titles(assignee=["me", "bob"]), sorted([*mine, "Team, taken by Bob"]))
+        self.assertEqual(self.list_titles(assignee="nobody"), [])
+        self.assertEqual(self.list_titles(assignee="me", is_open=True, overdue=True), mine[1:2] + mine[3:5])
+
+    def test_overdue_filter(self):
+        self.assertEqual(
+            self.list_titles(overdue=True), ["Due 09:00 today", "Overdue", "Queued on the team", "Team, taken by Bob"]
+        )
+        self.assertEqual(self.list_titles(overdue=False), ["Closed", "Due today", "Undated"])
+        self.alice.config.set("plugins.netbox_planning.timezone", "America/New_York", commit=True)
+        self.assertNotIn("Due 09:00 today", self.list_titles(overdue=True))
