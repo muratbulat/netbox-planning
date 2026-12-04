@@ -598,8 +598,8 @@ with sync_playwright() as pw:
         "maintenance: feed matches page (server warnings)",
         lambda: (
             sum(len(m["warnings"]) for m in feed["maintenance"]) == 2
-            and feed["unavailable_kinds"] == ["change"]
-            and len(feed["unavailable_checks"]) == 3,
+            and feed["unavailable_kinds"] == []  # M6: planned changes are available
+            and feed["unavailable_checks"] == [],
             feed["unavailable_kinds"],
         ),
     )
