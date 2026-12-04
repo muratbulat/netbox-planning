@@ -91,7 +91,7 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | # | Threat | Mitigation |
 |---|---|---|
 | T1 | Privilege escalation via planned changes: a user without `change` on a device plans a change and gets someone else to apply it unseen | Apply requires target permission of the applier; approval is explicit and shown with the diff; four-eyes default; every apply is change-logged under the applier with the task referenced in a journal entry. |
-| T2 | Editing a plan after approval | Payload immutable after creation; only `note`/`planned_for` editable while `planned`; approval revoked automatically if `planned_for` changes after approval. |
+| T2 | Editing a plan after approval | Payload immutable after creation; only `note`/`planned_for` editable while `planned` or `approved`; approval revoked automatically (and journaled) if `planned_for` changes after approval. |
 | T3 | Stale apply overwrites newer edits | Stale detection on `before` vs live; overwrite needs an explicit checkbox; overwritten values recorded. |
 | T4 | Planning changes to security-sensitive models (users, groups, permissions, tokens, config) | Hard deny-list independent of settings: `users.*`, `core.*` internals, `extras.configrevision`, `extras.script`-like executables, this plugin's models. |
 | T5 | Secrets captured in a payload | Write-only serializer fields and names matching `(?:^|_)(password|passwd|secret|token|passphrase|credential|private_key)(?:$|_|s$)` are stripped at plan time (Danbyte rule); payloads never logged. |
@@ -106,6 +106,7 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | T14 | Integration API abuse by another plugin | Functions require an explicit, active `user` and perform the same permission checks, constraints included; `None`, anonymous and inactive users are refused (no implicit superuser: jobs act as a service user). Changes are change-logged under that user. Missing and hidden objects give the same error (implemented and tested in M2). |
 | T16 | Disclosure through object integration (M2): the *Tasks* tab and its badge, task filters by linked object or reference, GraphQL nested objects and filters, link and upsert errors, journal entries of the deletion cleanup | Only tasks the viewer may see, through links the viewer may see, are listed and counted; filters count only visible links and references; GraphQL restricts every level (hidden related object → `null`, hidden list items left out, single hidden object → same error as missing); a hidden or missing link target gets the same 403 message and nothing is linked; the cleanup journal entry names neither the object nor its type. |
 | T17 | Duplicate tasks or links from concurrent integrations | (`source`, `external_id`) unique; upserts serialised by a PostgreSQL advisory lock and a row lock; link and reference writes lock the task row; unique constraints as the last line. Tested with eight concurrent connections. |
+| T18 | Disclosure or probing through a payload (M6) | Related objects in a payload must be visible to the planner; a hidden one gets NetBox's own "Related object not found using the provided numeric ID: N", the same as a missing one, so a plan cannot test whether a hidden object exists. Displays of related objects the viewer cannot view read "Restricted object". Warnings (overlaps, windows) use only changes and windows the viewer may view. |
 | T15 | Race conditions on apply (double apply) | `select_for_update` on the PlannedChange row; state checked inside the transaction; `confirm` flag required. |
 
 ## 2b. Kanban board and drawer (M3)
@@ -206,6 +207,22 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
   is already restricted by `view`; `tasks/overdue/` answers an empty list
   for a malformed, unknown or hidden object (no oracle).
 
+## 2d. M7 hardening
+
+Changes from the M6 security review and the M7 backlog (commits `5bc7128`,
+`d2e3bf1`):
+
+| Area | Behaviour |
+|---|---|
+| Planned-change actions | `approve`, `revoke`, `apply`, `cancel` look the change up with `restrict(user, "view")`: a change the user may not view is 404, not 403. |
+| Planned-change payloads | Related objects must be numeric IDs (attribute lookups answered differently for hidden and missing objects). A generic foreign key set by a payload must point at a visible object; hidden and missing get NetBox's own message. Secret-named custom fields are stripped like other secret fields. |
+| Planned-change diffs | Related objects are named per viewer (detail, apply page, REST `display_diff` and `preview`, GraphQL, target journal): "Restricted object" if the viewer may not view them. |
+| Task representation | Task page, list, export and REST name board, status (and group), milestone, maintenance window, team, creator and assignees only if the viewer may view them (hidden: `null` or left out; superusers see all). Calendar JSON sends no `status_group` for a hidden status. |
+| Task filters | `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (own user and own teams always): a behaviour change for integrations; `assignee=me` and `overdue=true` only narrow (M5). |
+| Maintenance ingest | A provider reference taken by a window the caller may not view or change gets 400 `{"external_ref": ["This provider already has a window with this reference."]}`, like the unique constraint on create (was 403). Residual: the constraint still reveals that a reference is taken. |
+| Feed tokens | A feed limited to boards leaves out maintenance windows (they belong to no board). Creating a token is post/redirect/get: the secret waits in the server-side session for one GET and is removed when shown; a reload says it is no longer displayed. The feed URL follows `base_url`. Tokens travel in the query string, so access logs should scrub `token=` (docs/calendar-feeds.md). |
+| Notifications | A due bell and its receipt commit together; no transaction stays open during SMTP (the receipt is committed first and removed if the send fails); a task created already closed sends `task_closed`. |
+
 ## 3. Audit logging
 
 | Event | Where it is recorded |
@@ -213,7 +230,7 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | Any create/update/delete of plugin models | `core.ObjectChange` (NetBox change log), with user, request id, pre/post data; integration API calls outside a request get their own request id |
 | Link removed because its object was deleted | ObjectChange (delete) on the link, attributed to the deleting user; *info* journal entry on the task without the object's name |
 | Approve, revoke, apply, cancel, fail | ObjectChange on the PlannedChange (state fields) + journal entry on the task |
-| Apply writing to a target object | ObjectChange on the **target** by the applying user, same `request_id` stored on the PlannedChange; journal entry on the target "Applied planned change from task «T»: Field: from → to" (Danbyte wording) |
+| Apply writing to a target object | ObjectChange on the **target** by the applying user, same `request_id` stored on the PlannedChange; journal entry on the target "Applied planned change #N: Field: from → to". **Deviation (M6, deliberate):** the target's journal names the change number, not the task title as Danbyte does, so a reader of the object's journal (who may not view the task) learns nothing about the task. The task's journal entry ("Planned change #N applied to <object>") is visible only to readers of the task. |
 | Feed token create/change/enable/disable/revoke | ObjectChange is not used (token model is not change-logged); a log line on the `netbox_planning.security` logger with user pk, token pk and prefix (changes: field names only), never the secret; unusable tokens at DEBUG. The *Created* and *Last used* columns of the user's token list serve as the journal-style record |
 | Background jobs | NetBox `core.Job` records with logs |
 

@@ -4,9 +4,8 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: pre-release (0.0.1, unreleased).** Milestones M1–M5 are
-implemented and tested; planned changes (M6) and the
-0.1.0 hardening (M7) are next. See the
+**Status: pre-release (0.0.1, unreleased).** Milestones M1–M6 are
+implemented; the 0.1.0 hardening (M7) is next. See the
 [roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
 
 ## Features
@@ -18,7 +17,7 @@ implemented and tested; planned changes (M6) and the
   advisories, tickets), a *Tasks* tab and *Add task* button on object pages,
   GraphQL, and a Python and REST integration API for other plugins
 - Kanban board with drag and drop, keyboard alternative, quick add and a
-  task drawer
+  task drawer; *Planning > Kanban* opens the last board you used
 - Calendar (month, week, day, agenda) of tasks, milestones and maintenance,
   with drag to reschedule
 - Maintenance windows and outages with impacted objects and an upcoming
@@ -28,11 +27,11 @@ implemented and tested; planned changes (M6) and the
 - NetBox bell notifications, e-mail with per-user opt-outs and daily
   reminders (M5)
 - iCalendar feeds with personal, revocable feed tokens (M5)
+- Planned changes (M6): record an edit of a NetBox object on a task and apply
+  it later, with preview, stale and conflict detection, four-eyes approval and
+  a change-logged apply ([guide](docs/planned-changes.md))
 - Every view, count, filter, feed and notification respects NetBox object
   permissions; English and Turkish interface
-
-Planned: planned changes to NetBox objects with preview, stale and conflict
-detection, explicit approval and change-logged apply (M6).
 
 Compatibility: NetBox 4.7.x, Python 3.12–3.14. All frontend assets are
 bundled; no internet access is needed at runtime.
@@ -44,6 +43,7 @@ bundled; no internet access is needed at runtime.
 - Using the Kanban board: [`docs/kanban.md`](docs/kanban.md)
 - My work, the My tasks widget and overdue alerts: [`docs/my-work.md`](docs/my-work.md)
 - Notifications and e-mail reminders: [`docs/notifications.md`](docs/notifications.md)
+- Planned changes: [`docs/planned-changes.md`](docs/planned-changes.md)
 - Calendar feeds (iCalendar subscriptions): [`docs/calendar-feeds.md`](docs/calendar-feeds.md)
 - Development: [`docs/development.md`](docs/development.md)
 - Integration (Python API, REST upsert/link, GraphQL): [`docs/integration.md`](docs/integration.md)
