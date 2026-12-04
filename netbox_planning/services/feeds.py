@@ -13,8 +13,8 @@ view. A scoped token whose boards were all deleted or hidden gives an empty cale
 The iCalendar document (``render_ics``) is built here from querysets restricted by the owner's view permission
 (tasks, milestones, maintenance windows). Related names (board, status, milestone, team, provider) appear only when
 the owner may view that object; people are never named. At most ``MAX_EVENTS`` events per feed; the range is
-today − 7 days … today + min(days, ``calendar_max_days``). The rendered document is cached for ``CACHE_SECONDS``
-(SECURITY T12), keyed by token pk and a digest of the token's settings, never by the secret.
+today − 7 days … today + min(days, ``calendar_max_days``) (SECURITY T12). The document is not cached on the server, so
+permission changes and revocation take effect on the next request; clients may cache it for ``CLIENT_MAX_AGE``.
 
 Owner: the lead wrote the token lifecycle; the integration agent owns this module from M5 on.
 """
@@ -30,7 +30,6 @@ from urllib.parse import urljoin
 
 from circuits.models import Provider
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import router, transaction
 from django.db.models import Q
@@ -51,12 +50,8 @@ PREFIX_LENGTH = 8
 MAX_TOKENS_PER_USER = 20
 #: Hard cap on events in one feed (tasks first, then milestones, then maintenance windows).
 MAX_EVENTS = 1000
-#: Server-side cache lifetime of a rendered feed (SECURITY T12); clients get ``max-age`` of the same length.
-CACHE_SECONDS = 300
 #: ``Cache-Control: private, max-age`` sent to calendar clients.
 CLIENT_MAX_AGE = 300
-#: Bump to invalidate every cached feed when the rendering changes.
-RENDER_VERSION = 1
 
 
 def hash_secret(secret):
@@ -466,52 +461,17 @@ def _visible(model, user, pks, field="name"):
     return dict(model.objects.restrict(user, "view").filter(pk__in=pks).values_list("pk", field))
 
 
-def _cache_key(token, board_ids, language, host, base, today):
-    parts = (
-        RENDER_VERSION,
-        token.name,
-        sorted(token.include or ()),
-        feed_days(token),
-        token.all_boards,
-        board_ids,
-        token.expires.isoformat() if token.expires else "",
-        language,
-        host,
-        base,
-        today.isoformat(),
-    )
-    digest = hashlib.sha256(repr(parts).encode()).hexdigest()[:32]
-    return f"netbox_planning:ics:{token.pk}:{digest}"
-
-
-def render_ics(token, *, host, absolute_url, now=None, use_cache=True):
+def render_ics(token, *, host, absolute_url, now=None):
     """
     The iCalendar document (str) for ``token`` (API_SPECIFICATION 7). ``host`` builds the UIDs
-    (``task-<id>@<host>``), ``absolute_url(path)`` the URL properties. Rendered in the owner's language and cached
-    for ``CACHE_SECONDS`` per token and settings.
+    (``task-<id>@<host>``), ``absolute_url(path)`` the URL properties. Rendered in the owner's language. Not cached on
+    the server: permission changes take effect on the next request; clients cache for ``CLIENT_MAX_AGE`` seconds.
     """
     user = token.user
     now = now or timezone.now()
     language = user.config.get("locale.language") or translation.get_language() or "en"
-    board_ids = scoped_boards(token)
-    key = None
-    if use_cache and CACHE_SECONDS:
-        today = calendar.local_now(user, now).date()
-        key = _cache_key(token, board_ids, language, host, absolute_url("/"), today)
-        try:
-            cached = cache.get(key)
-        except Exception:  # a cache outage must not break the feed
-            cached = None
-        if cached is not None:
-            return cached
     with translation.override(language):
-        body = _render(token, board_ids, host=host, absolute_url=absolute_url, now=now)
-    if key is not None:
-        try:
-            cache.set(key, body, CACHE_SECONDS)
-        except Exception:  # a cache outage must not break the feed
-            logger.debug("calendar feed cache unavailable: token=%s", token.pk)
-    return body
+        return _render(token, scoped_boards(token), host=host, absolute_url=absolute_url, now=now)
 
 
 def _render(token, board_ids, *, host, absolute_url, now):
