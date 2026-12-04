@@ -37,6 +37,8 @@ for name in ("plugins:netbox_vulnerabilities:vulnerability_list", "plugins:netbo
 paths.append("/")
 
 # Upcoming maintenance panel: registered for the configured models, template compiles, object pages render.
+import json
+
 from django.apps import apps
 from django.template.loader import get_template
 from netbox.plugins import get_plugin_config
@@ -165,7 +167,13 @@ with transaction.atomic():
                             "/api/plugins/planning/maintenance-windows/ingest/",
                         )
                     )
-                    marker += " mixin-doc-leak:" + str("get_related_object_by_attrs" in body)
+                    # Only this plugin's operations count: other plugins' docstrings are not ours to judge.
+                    _planning = {
+                        k: v
+                        for k, v in json.loads(body).get("paths", {}).items()
+                        if k.startswith("/api/plugins/planning/")
+                    }
+                    marker += " mixin-doc-leak:" + str("get_related_object_by_attrs" in json.dumps(_planning))
                     marker += " " + " ".join(
                         f"{n.split('/')[-2]}:{n in body}"
                         for n in ("/api/plugins/planning/tasks/upsert/", "/api/plugins/planning/tasks/{id}/link/")
@@ -223,7 +231,7 @@ with transaction.atomic():
                 if kind == "kanbanindex":
                     marker = "kanban-index:" + str(r.status_code in (200, 302))
                 if kind == "pclist":
-                    marker = "pc-list:" + str("<table" in body and "Planned changes" in body)
+                    marker = "pc-list:" + str("<table" in body and "/plugins/planning/planned-changes/" in body)
                 if kind == "pctab":
                     marker = "pc-tab-plan-button:" + str('data-testid="pc-tab-plan"' in body)
                 if kind == "pcplan":
