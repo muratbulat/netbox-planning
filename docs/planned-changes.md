@@ -243,10 +243,17 @@ objects are `null`.
   "Applied planned change #11: field: from → to". It names the change
   number, **not the task**, so someone who can read the object's journal
   learns nothing about a task they may not view.
-- Display values of related objects you may not view read "Restricted
-  object", and a payload that names an object you may not view gets NetBox's
-  own "Related object not found" message, so a plan cannot be used to find
-  out which objects exist.
+- Related objects in a payload (for example a site, a tenant or a tag) must
+  be given by **numeric ID** ("Give related objects by their numeric ID."),
+  and each must be visible to you. An object you may not view gets NetBox's
+  own "Related object not found" message, the same as a missing one, so a
+  plan cannot be used to find out which objects exist.
+- The change's diff names related objects **per viewer**: someone who may not
+  view a related object sees "Restricted object" on the change page, the
+  apply page, REST (`display_diff`, `preview`), GraphQL and the target's
+  journal entry.
+- Approving, revoking, applying or cancelling a change you may not view
+  answers 404 (REST and web), like a change that does not exist.
 
 ## For other plugins
 

@@ -110,6 +110,13 @@ task_count (ro)`.
 }
 ```
 
+**As implemented (M7, visibility).** The representation names related
+objects only if the requester may view them: `board`, `status` (and its
+`group`), `milestone`, `maintenance_window`, `team` and `created_by` are
+`null` when hidden, and `assignees` leaves out users the requester may not
+view (superusers see everything; the list page computes visibility once per
+page). The task page, task list and its export follow the same rule.
+
 Writes take ids: `board`, `status`, `assignees: [ids]`, `team`,
 `milestone`, `maintenance_window`, `tags`. `object_links` and `references`
 are read-only here (managed on their own endpoints, or via `link` and
@@ -129,7 +136,7 @@ need dates.
 | `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) | `board=`, `status=`, `milestone=` |
 | `status_group` | semantic group(s) | `status_group` field |
 | `open=true` | exclude closed groups | `open=1` |
-| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any | `assignee=` |
+| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any. **M7:** `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (their own user and own teams always), so they cannot reveal hidden users' assignments; an integration that filtered by a user it may not view now gets an empty list | `assignee=` |
 | `unassigned=true` | no assignees and no team | — |
 | `priority` | multi-value | — |
 | `due_date__lt/gte/...`, `start_date__*` | ranges | — |
@@ -238,6 +245,13 @@ payload, planned_for?, note?}`. Rules (Danbyte parity unless marked):
 On success the target is linked to the task (`TaskObject`) when not
 already linked.
 
+As built (M7), related objects in a payload must be numeric IDs ("Give
+related objects by their numeric ID."), and POST actions (`approve`,
+`revoke`, `apply`, `cancel`) on a change the requester may not view are
+`404`, like a missing one. Diff rows (`display_diff`, `preview`, GraphQL
+`display`) name related objects per viewer: "Restricted object" if the
+viewer may not view them.
+
 As built, service errors on create are reported under the key `payload` (a
 list of messages, serializer errors as `"field: message"`), not under the
 field named above; errors of update, delete and the actions are under
@@ -333,7 +347,11 @@ Actions:
   provider notice needs its reference."). Other fields as on create;
   unknown `kind`/`status` → 400, model validation as in DATA_MODEL §4.8. A
   match is updated in place (row-locked, change-logged) if the caller may
-  `change` it, else 403. `impacts` present replaces the impacts the caller
+  `change` it, else 403. **M7:** a reference already taken by a window the
+  caller may not view or may not change is answered like the unique
+  constraint on create: 400 `{"external_ref": ["This provider already has
+  a window with this reference."]}` (it was 403). Residual: the constraint
+  still reveals that the reference is taken. `impacts` present replaces the impacts the caller
   can see (add, change level/note, remove; each needs the matching impact
   permission); impacts the caller cannot view are kept, also when the
   request lists their target (no "already impacted" answer reveals them).
