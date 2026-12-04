@@ -141,16 +141,17 @@
     const before = lastFocus;
     return new Promise((resolve) => {
       confirmDialog.returnValue = "keep";
-      confirmDialog.addEventListener(
-        "close",
-        () => {
-          const discard = confirmDialog.returnValue === "discard";
-          // Keeping the edits puts the focus back where it was (the modal dialog would otherwise take it).
-          if (!discard && before && body.contains(before)) before.focus();
-          resolve(discard);
-        },
-        { once: true },
-      );
+      const onClose = () => {
+        // Chrome can deliver a late "close" from the previous answer after this dialog is shown again: only a
+        // closed dialog has answered, so a close event while it is open is ignored.
+        if (confirmDialog.open) return;
+        confirmDialog.removeEventListener("close", onClose);
+        const discard = confirmDialog.returnValue === "discard";
+        // Keeping the edits puts the focus back where it was (the modal dialog would otherwise take it).
+        if (!discard && before && body.contains(before)) before.focus();
+        resolve(discard);
+      };
+      confirmDialog.addEventListener("close", onClose);
       confirmDialog.showModal();
       document.getElementById("nbp-drawer-confirm-keep").focus();
     });
