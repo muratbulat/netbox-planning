@@ -198,11 +198,10 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
   Receivers only schedule delivery after commit (a rolled-back change
   notifies nobody); journal entries without an author notify nobody.
 - **Absolute links in e-mails** come from the `base_url` setting only, never
-  from a request's Host header; without `base_url` they are paths *(backend
-  security follow-up, pending merge)*.
+  from a request's Host header; without `base_url` they are paths.
 - **Calendar JSON** (`/api/plugins/planning/calendar/` and the calendar
   page) names related objects only when the viewer may view them, as the
-  feed does *(backend security follow-up, pending merge)*.
+  feed does.
 - **Filters**: `assignee=me` and `overdue=true` only narrow a queryset that
   is already restricted by `view`; `tasks/overdue/` answers an empty list
   for a malformed, unknown or hidden object (no oracle).

@@ -24,7 +24,7 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 | M2 Linking, object tabs, GraphQL | Tested | Tasks tab and *Add task* button, multi-select linking, REST `link`/`upsert` and link/reference filters, GraphQL, integration API 1.0, link cleanup on object deletion |
 | M3 Kanban | Tested; deployed 2026-12-04 | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
 | M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
-| M5 My work, notifications, feeds | Implemented, in acceptance (2026-12-04) | My work page, My tasks widget, overdue alert and dismissal, calendar feed tokens (UI, REST) and RFC 5545 feed, bell/e-mail notifications with opt-outs, hourly reminder job, REST overdue actions and filters, outgoing signals |
+| M5 My work, notifications, feeds | Tested; deployed 2026-12-04 | My work page, My tasks widget, overdue alert and dismissal, calendar feed tokens (UI, REST) and RFC 5545 feed, bell/e-mail notifications with opt-outs, hourly reminder job, REST overdue actions and filters, outgoing signals |
 | M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
 | M7 Hardening, 0.1.0 RC | Partial | List query-count baselines, M2 query-count tests on heavily linked objects, en/tr, light/dark browser checks, 800-day calendar timing; the rest open |
 
@@ -200,7 +200,7 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
 - Daily reminder system job.
 - Calendar feed tokens and RFC 5545 ICS endpoint.
 
-**Status (2026-12-04): implemented, in acceptance.** Built in parallel on
+**Status (2026-12-04): tested; deployed to NetBox-Lab (`3b28b72`).** Built in parallel on
 `m5/integration` (lead groundwork: models and migrations 0004/0005,
 `services/feeds.py` and `services/my_work.py`, event types, routes).
 
@@ -274,6 +274,6 @@ checklist.
 
 ## Recommended next milestone
 
-**M3 — Kanban board** is tested and deployed (2026-12-04). M5 (My work,
-notifications, feeds) is implemented and in acceptance. M6 (planned
-changes) is next and needs the maintainer's go-ahead.
+**M3 — Kanban board** and **M5 — My work, notifications, feeds** are tested
+and deployed (2026-12-04). M6 (planned changes) is next and needs the
+maintainer's go-ahead.
