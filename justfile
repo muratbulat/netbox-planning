@@ -40,7 +40,13 @@ check: lint test migrations-check
 e2e:
     tests/e2e/e2e.sh setup
     tests/e2e/e2e.sh start
-    python3 tests/e2e/e2e_m1.py; m1=$?; python3 tests/e2e/e2e_calendar.py; cal=$?; python3 tests/e2e/e2e_maintenance.py; mw=$?; python3 tests/e2e/e2e_m2.py; m2=$?; python3 tests/e2e/e2e_m3.py; m3=$?; tests/e2e/e2e.sh stop; exit $((m1 | cal | mw | m2 | m3))
+    python3 tests/e2e/e2e_m1.py; m1=$?; python3 tests/e2e/e2e_calendar.py; cal=$?; python3 tests/e2e/e2e_maintenance.py; mw=$?; python3 tests/e2e/e2e_m2.py; m2=$?; python3 tests/e2e/e2e_m3.py; m3=$?; python3 tests/e2e/e2e_m5.py; m5=$?; tests/e2e/e2e.sh stop; exit $((m1 | cal | mw | m2 | m3 | m5))
+
+# One browser suite against the isolated server, e.g. `just e2e-suite m5` (setup, start, run, stop)
+e2e-suite name:
+    tests/e2e/e2e.sh setup
+    tests/e2e/e2e.sh start
+    python3 tests/e2e/e2e_{{name}}.py; rc=$?; tests/e2e/e2e.sh stop; exit $rc
 
 # Drop the isolated browser-test database and state
 e2e-teardown:

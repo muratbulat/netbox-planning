@@ -6,7 +6,7 @@ confirm and cancel, conflict (412), server validation, permission loss, read-onl
 maintenance windows and outages with server-side warnings, the 07:00 scroll and time zone/DST conversion.
 """
 
-from e2e_common import BASE, finish, guard, launch, new_context, output_dir, seed, sessions, shell
+from e2e_common import BASE, finish, guard, launch, new_context, next_frame, output_dir, seed, sessions, shell, wait_js
 from e2e_common import check as check
 from playwright.sync_api import sync_playwright
 
@@ -54,9 +54,8 @@ def drag_to_day(page, locator, day, view="month"):
     page.mouse.down()
     for i in range(1, 16):
         page.mouse.move(sx + (tx - sx) * i / 15, sy + (ty - sy) * i / 15)
-        page.wait_for_timeout(25)
     page.mouse.up()
-    page.wait_for_timeout(400)
+    dropped(page)
 
 
 def resize_to_day(page, locator, day):
@@ -70,9 +69,27 @@ def resize_to_day(page, locator, day):
     page.mouse.down()
     for i in range(1, 16):
         page.mouse.move(sx + (tx - sx) * i / 15, sy + (ty - sy) * i / 15)
-        page.wait_for_timeout(25)
     page.mouse.up()
-    page.wait_for_timeout(400)
+    dropped(page)
+
+
+def dropped(page):
+    """After a drop: the confirmation dialog opened or a message appeared; a refused drag changes nothing (frames)."""
+    next_frame(page)
+    wait_js(
+        page,
+        "document.getElementById('nbp-calendar-confirm').open || "
+        "document.querySelector('#nbp-calendar-messages .alert')",
+        timeout=1500,
+    )
+
+
+def confirm(page):
+    """Confirm the pending change; returns the message once the calendar has refetched its events."""
+    with page.expect_response(lambda r: "format=fullcalendar" in r.url, timeout=10000):
+        page.locator("#nbp-calendar-confirm-ok").click()
+    next_frame(page)
+    return last_toast(page)
 
 
 def dialog_open(page):
@@ -149,7 +166,7 @@ with sync_playwright() as pw:
     ):
         page.locator(f".fc-{button}-button").click()
         page.wait_for_selector(f".{view_cls}")
-        page.wait_for_timeout(300)
+        wait_js(page, "v => location.search.includes('view=' + v)", arg=view)
         check(f"view switch {view}: URL state", lambda v=view: (f"view={v}" in page.url, page.url))
     check(
         "agenda button label",
@@ -273,7 +290,6 @@ with sync_playwright() as pw:
     page.screenshot(path=str(OUT / "admin-en-confirm.png"))
     check("drag opens confirmation", lambda: (opened and "Cal due-only" in body and "Dec 17, 2026" in body, body))
     page.locator("#nbp-calendar-confirm-cancel").click()
-    page.wait_for_timeout(300)
     lvl, msg = last_toast(page)
     check(
         "cancel: event restored + message",
@@ -284,9 +300,7 @@ with sync_playwright() as pw:
 
     # drag: confirm
     drag_to_day(page, ev(page, "Cal due-only"), "2026-12-17")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    lvl, msg = last_toast(page)
-    page.wait_for_timeout(800)
+    lvl, msg = confirm(page)
     check(
         "confirm: saved",
         lambda: (lvl == "success" and api(page, f"tasks/{IDS['due']}/")["due_date"] == "2026-12-17", (lvl, msg)),
@@ -306,9 +320,7 @@ with sync_playwright() as pw:
 
     # drag all-day span: both dates shift
     drag_to_day(page, ev(page, "Cal span"), "2026-12-08")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    last_toast(page)
-    page.wait_for_timeout(800)
+    confirm(page)
     s = api(page, f"tasks/{IDS['span']}/")
     check(
         "move span: start and due shift together",
@@ -320,9 +332,7 @@ with sync_playwright() as pw:
     resize_to_day(page, ev(page, "Cal span"), "2026-12-11")
     opened = dialog_open(page)
     if opened:
-        page.locator("#nbp-calendar-confirm-ok").click()
-        last_toast(page)
-        page.wait_for_timeout(800)
+        confirm(page)
     s = api(page, f"tasks/{IDS['span']}/")
     check(
         "resize: due date changes only",
@@ -342,9 +352,7 @@ with sync_playwright() as pw:
 
     # milestone drag
     drag_to_day(page, ev(page, "Cal milestone"), "2026-12-16")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    last_toast(page)
-    page.wait_for_timeout(800)
+    confirm(page)
     check(
         "milestone drag saves due date",
         lambda: (api(page, f"milestones/{IDS['milestone']}/")["due_date"] == "2026-12-16", ""),
@@ -358,9 +366,7 @@ with sync_playwright() as pw:
         "t.priority='urgent'\nt.save()\nprint('bumped')\n"
     )
     drag_to_day(page, ev(page, "Cal due-only"), "2026-12-18")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    lvl, msg = last_toast(page)
-    page.wait_for_timeout(800)
+    lvl, msg = confirm(page)
     page.screenshot(path=str(OUT / "admin-en-conflict.png"))
     check(
         "conflict: 412 -> warning, restored, unchanged",
@@ -375,9 +381,7 @@ with sync_playwright() as pw:
     clear_toasts(page)
     # after refresh the new ETag works
     drag_to_day(page, ev(page, "Cal due-only"), "2026-12-18")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    lvl, msg = last_toast(page)
-    page.wait_for_timeout(800)
+    lvl, msg = confirm(page)
     check(
         "after conflict refresh, retry succeeds",
         lambda: (lvl == "success" and api(page, f"tasks/{IDS['due']}/")["due_date"] == "2026-12-18", (lvl, msg)),
@@ -388,9 +392,7 @@ with sync_playwright() as pw:
     open_cal(page)
     page.evaluate(f"window.nbpCalendar.getEventById('task-{IDS['span']}').setExtendedProp('start_date', '2026-12-30')")
     drag_to_day(page, ev(page, "Cal span"), "2026-12-09")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    lvl, msg = last_toast(page)
-    page.wait_for_timeout(800)
+    lvl, msg = confirm(page)
     s = api(page, f"tasks/{IDS['span']}/")
     page.screenshot(path=str(OUT / "admin-en-validation.png"))
     check(
@@ -416,9 +418,8 @@ with sync_playwright() as pw:
         page.mouse.move(
             b["x"] + 10 + (col["x"] + 20 - b["x"] - 10) * i / 15, b["y"] + (slot["y"] + 5 - b["y"]) * i / 15
         )
-        page.wait_for_timeout(25)
     page.mouse.up()
-    page.wait_for_timeout(500)
+    dropped(page)
     lvl, msg = last_toast(page)
     check(
         "all-day to timed slot refused, restored",
@@ -461,9 +462,7 @@ with sync_playwright() as pw:
         "p.actions=['view']\np.save()\nprint('revoked')\n"
     )
     drag_to_day(page, ev(page, "Cal due-only"), "2026-12-21")
-    page.locator("#nbp-calendar-confirm-ok").click()
-    lvl, msg = last_toast(page)
-    page.wait_for_timeout(800)
+    lvl, msg = confirm(page)
     page.screenshot(path=str(OUT / "limited-en-permission-lost.png"))
     check(
         "permission lost: refused, restored, unchanged",
@@ -475,7 +474,7 @@ with sync_playwright() as pw:
             (lvl, msg),
         ),
     )
-    page.wait_for_timeout(500)
+    wait_js(page, f"!window.nbpCalendar.getEventById('task-{IDS['due']}').extendedProps.editable")
     check(
         "permission lost: events now read-only after refresh",
         lambda: (ev_data(page, f"task-{IDS['due']}")["editable"] is False, ""),
@@ -610,7 +609,11 @@ with sync_playwright() as pw:
 
     for view in ("timeGridWeek", "timeGridDay"):
         open_cal(page, f"date=2026-12-10&view={view}", shot=f"admin-maintenance-{view}")
-        page.wait_for_timeout(300)
+        wait_js(
+            page,
+            "() => { const b = document.querySelector('.fc-timegrid-body');"
+            " return b && b.closest('.fc-scroller').scrollTop > 0; }",
+        )
         st = scroll_state()
         check(f"{view}: initial scroll at 07:00", lambda: (st["top"] > 0 and abs(st["offset"]) <= 2, st))
         check(f"{view}: 00:00-23:30 slots rendered", lambda: (st["first"] and st["last"], st))
@@ -619,12 +622,12 @@ with sync_playwright() as pw:
             lambda: (visible("Cal early") is False, visible("Cal early")),
         )
         page.evaluate("document.querySelector('.fc-timegrid-body').closest('.fc-scroller').scrollTop = 0")
-        page.wait_for_timeout(150)
+        next_frame(page)
         check(f"{view}: scroll up reaches 04:00 event", lambda: (visible("Cal early") is True, ""))
         page.evaluate(
             "const s = document.querySelector('.fc-timegrid-body').closest('.fc-scroller');s.scrollTop = s.scrollHeight"
         )
-        page.wait_for_timeout(150)
+        next_frame(page)
         check(f"{view}: scroll down reaches 22:00 event", lambda: (visible("Cal late") is True, ""))
     late = ev_data(page, f"maintenance-{IDS['mw_late']}")
     check("time zone: 21:00 UTC shown 22:00 Copenhagen", lambda: (late["start"].startswith("2026-12-10T22:00"), late))
@@ -762,7 +765,8 @@ with sync_playwright() as pw:
             page.screenshot(path=str(OUT / f"admin-{tag}-agenda.png"), full_page=True)
             page.locator(".fc-dayGridMonth-button").click()
             page.wait_for_selector(".fc-dayGridMonth-view")
-            page.wait_for_timeout(300)
+            ev(page, "Cal due-only").wait_for()
+            next_frame(page)
             drag_to_day(page, ev(page, "Cal due-only"), "2026-12-24")
             body = page.locator("#nbp-calendar-confirm-body").inner_text()
             check(
