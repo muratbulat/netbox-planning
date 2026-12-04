@@ -36,7 +36,7 @@ from django.utils.translation import gettext as _
 from netbox.api.viewsets import ETagMixin
 from netbox.plugins import get_plugin_config
 
-from ..models import MaintenanceImpact, MaintenanceWindow, Milestone, Task
+from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskStatus
 from ..utils.permissions import restricted_count
 from . import conflicts
 
@@ -186,6 +186,11 @@ class CalendarData:
     timezone: datetime.tzinfo
     windows: list = ()
     window_conflicts: dict = None
+    # What the viewer may see on the records (SECURITY_AND_PERMISSIONS 2b): ids of visible boards, statuses and
+    # users (the viewer included). Hidden ones give null names and are left out of the assignees.
+    visible_boards: frozenset = frozenset()
+    visible_statuses: frozenset = frozenset()
+    visible_users: frozenset = frozenset()
 
 
 def collect(user, query):
@@ -243,7 +248,24 @@ def collect(user, query):
             .order_by("starts_at", "pk")
         )
         window_conflicts = conflicts.window_conflicts(user, windows)
-    return CalendarData(query, tasks, milestones, editable_tasks, editable_milestones, tz, windows, window_conflicts)
+    from . import visibility
+
+    visible_boards = visibility.visible_ids(user, Board, {t.board_id for t in tasks} | {m.board_id for m in milestones})
+    visible_statuses = visibility.visible_ids(user, TaskStatus, {t.status_id for t in tasks})
+    visible_users = visibility.visible_user_ids(user, {person.pk for t in tasks for person in t.assignees.all()})
+    return CalendarData(
+        query,
+        tasks,
+        milestones,
+        editable_tasks,
+        editable_milestones,
+        tz,
+        windows,
+        window_conflicts,
+        frozenset(visible_boards),
+        frozenset(visible_statuses),
+        frozenset(visible_users),
+    )
 
 
 def _etag(obj):
@@ -285,16 +307,22 @@ def _date_str(value):
     return value.isoformat() if value else None
 
 
-def _task_record(task, editable):
+#: Event colour of a task whose status the viewer may not view (the status colour is not disclosed).
+HIDDEN_STATUS_COLOR = "9e9e9e"
+
+
+def _task_record(task, editable, data):
+    board_visible = task.board_id in data.visible_boards
+    status_visible = task.status_id in data.visible_statuses
     return {
         "id": task.pk,
         "url": task.get_absolute_url(),
         "api_url": reverse("plugins-api:netbox_planning-api:task-detail", args=[task.pk]),
         "board": task.board_id,
-        "board_name": task.board.name,
+        "board_name": task.board.name if board_visible else None,
         "title": task.title,
-        "status_name": task.status.name,
-        "status_color": task.status.color,
+        "status_name": task.status.name if status_visible else None,
+        "status_color": task.status.color if status_visible else None,
         "status_group": task.status.group,
         "priority": task.priority,
         "start_date": _date_str(task.start_date),
@@ -302,20 +330,20 @@ def _task_record(task, editable):
         "due_date": _date_str(task.due_date),
         "due_time": _time(task.due_time),
         "milestone": task.milestone_id,
-        "assignees": [user.username for user in task.assignees.all()],
+        "assignees": [user.username for user in task.assignees.all() if user.pk in data.visible_users],
         "is_closed": task.is_closed,
         "editable": editable,
         "etag": _etag(task),
     }
 
 
-def _milestone_record(milestone, editable):
+def _milestone_record(milestone, editable, data):
     return {
         "id": milestone.pk,
         "url": milestone.get_absolute_url(),
         "api_url": reverse("plugins-api:netbox_planning-api:milestone-detail", args=[milestone.pk]),
         "board": milestone.board_id,
-        "board_name": milestone.board.name,
+        "board_name": milestone.board.name if milestone.board_id in data.visible_boards else None,
         "name": milestone.name,
         "color": milestone.color,
         "due_date": _date_str(milestone.due_date),
@@ -360,8 +388,8 @@ def json_feed(data):
         "start": data.query.start.isoformat(),
         "end": data.query.end.isoformat(),
         "timezone": str(data.timezone),
-        "tasks": [_task_record(task, task.pk in data.editable_tasks) for task in data.tasks],
-        "milestones": [_milestone_record(m, m.pk in data.editable_milestones) for m in data.milestones],
+        "tasks": [_task_record(task, task.pk in data.editable_tasks, data) for task in data.tasks],
+        "milestones": [_milestone_record(m, m.pk in data.editable_milestones, data) for m in data.milestones],
         "changes": [],
         "maintenance": [_window_record(w, data) for w in data.windows],
         "unavailable_kinds": [kind for kind in KINDS if kind not in AVAILABLE_KINDS],
@@ -373,8 +401,8 @@ def fullcalendar_events(data):
     """The same records as FullCalendar event objects (``?format=fullcalendar``)."""
     events = []
     for task in data.tasks:
-        record = _task_record(task, task.pk in data.editable_tasks)
-        color = task.status.color
+        record = _task_record(task, task.pk in data.editable_tasks, data)
+        color = record["status_color"] or HIDDEN_STATUS_COLOR
         editable = record["editable"]
         events.append(
             {
@@ -393,7 +421,7 @@ def fullcalendar_events(data):
             }
         )
     for milestone in data.milestones:
-        record = _milestone_record(milestone, milestone.pk in data.editable_milestones)
+        record = _milestone_record(milestone, milestone.pk in data.editable_milestones, data)
         events.append(
             {
                 "id": f"milestone-{milestone.pk}",

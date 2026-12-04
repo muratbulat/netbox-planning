@@ -398,7 +398,8 @@ class FeedTest(CalendarBase):
             ]
         )
         client = self.api()
-        with self.assertNumQueries(10):
+        # 10 + the viewer's visible boards, statuses and users (M5 security review: no hidden names on records).
+        with self.assertNumQueries(13):
             client.get(reverse(FEED), {"start": "2026-03-01", "end": "2026-04-01"})
 
 

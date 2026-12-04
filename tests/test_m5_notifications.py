@@ -219,6 +219,31 @@ class TriggerTest(NotificationFixtures, TestCase):
             self.assertEqual(self.bells(nobody), [])
         self.assertEqual(notifications.mentioned_usernames("hi @a.b, @c. and e@f @g-h"), {"a.b", "c", "g-h"})
 
+    def test_at_most_20_mentions_per_entry(self):
+        task = self.task()
+        people = [
+            User.objects.create_user(username=f"m{number:02d}", email=f"m{number}@example.com") for number in range(25)
+        ]
+        grant(people, Task)
+        self.comment(task, " ".join(f"@{person.username}" for person in people))
+        notified = [person for person in people if self.bells(person, events.TASK_MENTIONED)]
+        self.assertEqual(notified, people[:20])
+
+    def test_recipients_per_event_are_capped(self):
+        task = self.task()
+        with (
+            override_settings(PLUGINS_CONFIG=plugin_config(notification_max_recipients=1)),
+            self.assertLogs("netbox_planning.notifications", "WARNING"),
+            self.committed(self.actor),
+        ):
+            task.assignees.add(self.alice, self.bob)
+        self.assertEqual(Notification.objects.filter(event_type=events.TASK_ASSIGNED).count(), 1)
+
+    def test_mentions_are_exact_usernames(self):
+        task = self.task()
+        self.comment(task, "@ALICE @Bob")
+        self.assertEqual(Notification.objects.count(), 0)
+
     def test_entries_without_author_or_on_other_objects_notify_nobody(self):
         task = self.task(assignees=[self.alice])
         Notification.objects.all().delete()
@@ -267,7 +292,7 @@ class EmailTest(NotificationFixtures, TestCase):
         self.assertIn(task.get_absolute_url(), body)
         self.assertNotIn("http", body)
 
-    def test_link_from_the_request(self):
+    def test_request_host_is_never_used_for_links(self):
         task = self.task()
         grant([self.actor], User)
         token = Token.objects.create(user=self.actor)
@@ -280,7 +305,67 @@ class EmailTest(NotificationFixtures, TestCase):
                 format="json",
             )
         self.assertEqual(response.status_code, 200, response.content[:300])
-        self.assertIn(f"http://testserver{task.get_absolute_url()}", self.mails_to(self.alice)[0].body)
+        body = self.mails_to(self.alice)[0].body
+        self.assertIn(task.get_absolute_url(), body)
+        self.assertNotIn("testserver", body)
+        self.assertNotIn("http", body)
+
+    def test_subject_has_no_line_breaks_and_body_no_comment_text(self):
+        task = self.task("Title\r\nBcc: victim@example.com", assignees=[self.alice])
+        mail.outbox.clear()
+        with self.committed(self.actor):
+            JournalEntry.objects.create(
+                assigned_object=task, created_by=self.actor, kind="info", comments="SECRET-COMMENT-TEXT @bob"
+            )
+        messages = self.mails_to(self.alice) + self.mails_to(self.bob)
+        self.assertEqual(len(messages), 2)
+        for message in messages:
+            self.assertNotIn("\n", message.subject)
+            self.assertNotIn("\r", message.subject)
+            self.assertNotIn("SECRET-COMMENT-TEXT", message.body)
+            self.assertNotIn("SECRET-COMMENT-TEXT", message.subject)
+
+    def test_one_failing_recipient_does_not_stop_the_others(self):
+        calls = []
+
+        def flaky(subject, body, sender, recipients):
+            calls.append(recipients)
+            if len(calls) == 1:
+                raise OSError("smtp refused")
+            mail.outbox.append(mock.Mock(to=recipients, subject=subject, body=body))
+
+        with (
+            mock.patch.object(notifications, "send_mail", side_effect=flaky),
+            self.assertLogs("netbox_planning.notifications", "ERROR"),
+        ):
+            self.assign(self.alice, self.bob)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_job_arguments_carry_ids_only(self):
+        captured = []
+        self.enqueue.side_effect = lambda items: captured.append(items)
+        self.assign(self.alice)
+        (items,) = captured
+        for item in items:
+            self.assertLessEqual(set(item), {"user", "key", "event", "task", "now"})
+            self.assertTrue(all(not isinstance(value, str) or "@" not in value for value in item.values()))
+            self.assertNotIn("Patch", str(item))
+
+    def test_inactive_superuser_gets_nothing(self):
+        boss = User.objects.create_user(username="boss", email="boss@example.com", is_superuser=True, is_active=False)
+        self.assign(boss)
+        self.assertEqual(self.bells(boss), [])
+        self.assertEqual(self.mails_to(boss), [])
+        self.assertFalse(notifications.may_view(boss, Task, Task.objects.first().pk))
+
+    def test_recipient_deactivated_before_the_mail_is_sent(self):
+        captured = []
+        self.enqueue.side_effect = lambda items: captured.append(items)
+        self.assign(self.alice)
+        User.objects.filter(pk=self.alice.pk).update(is_active=False)
+        self.assertEqual(notifications.send_emails(captured[0]), 0)
+        self.assertEqual(mail.outbox, [])
 
     def test_board_and_status_hidden_from_a_recipient_who_may_not_view_them(self):
         ObjectPermission.objects.filter(object_types__model__in=("board", "taskstatus")).delete()
@@ -397,15 +482,15 @@ class IdempotencyTest(NotificationFixtures, TestCase):
         self.assertEqual(len(self.mails_to(self.alice)), 1)
         self.assertEqual(len(self.mails_to(self.bob)), 1)
 
-    def test_failed_send_leaves_no_receipt_and_the_retry_sends(self):
+    def test_failed_send_leaves_no_receipt_and_a_rerun_sends(self):
         items = [{"user": self.alice.pk, "key": "assigned:1:x", "event": events.TASK_ASSIGNED, "task": None}]
         task = self.task()
         items[0]["task"] = task.pk
         with (
             mock.patch.object(notifications, "send_mail", side_effect=OSError("smtp down")),
-            self.assertRaises(OSError),
+            self.assertLogs("netbox_planning.notifications", "ERROR"),
         ):
-            notifications.send_emails(items)
+            self.assertEqual(notifications.send_emails(items), 0)
         self.assertFalse(NotificationReceipt.objects.filter(key="mail:assigned:1:x").exists())
         self.assertEqual(notifications.send_emails(items), 1)
         self.assertEqual(notifications.send_emails(items), 0)
@@ -519,6 +604,30 @@ class ReminderTest(NotificationFixtures, TestCase):
         self.assertEqual(self.mails_to(self.alice), [])
         self.assertEqual(self.bells(self.alice, events.TASK_DUE), [self.overdue.pk])
         self.assertEqual(len(self.mails_to(self.bob)), 1)
+
+    def test_pruning_keeps_due_receipts_of_tasks_still_overdue(self):
+        self.run_at(NOW)
+        closed = self.task("Closed meanwhile", due_date=TODAY - DAY, assignees=[self.alice])
+        NotificationReceipt.objects.create(user=self.alice, key=f"due:{closed.pk}:{closed.due_key}")
+        Task.objects.filter(pk=closed.pk).update(status=self.done)
+        NotificationReceipt.objects.create(user=self.alice, key="due:999999:2026-01-01")
+        NotificationReceipt.objects.create(user=self.alice, key=f"due:{self.overdue.pk}:2020-01-01")
+        NotificationReceipt.objects.update(created=NOW - datetime.timedelta(days=200))
+        notifications.prune_receipts(NOW)
+        self.assertEqual(
+            list(NotificationReceipt.objects.values_list("key", flat=True)),
+            [f"due:{self.overdue.pk}:{self.overdue.due_key}"],
+        )
+        Notification.objects.all().delete()
+        self.run_at(NOW + datetime.timedelta(days=200))
+        self.assertEqual(self.bells(self.alice, events.TASK_DUE), [])  # no repeated overdue bell
+
+    def test_inactive_superuser_gets_no_reminder(self):
+        boss = User.objects.create_user(username="boss", email="boss@example.com", is_superuser=True, is_active=False)
+        self.task("Boss task", due_date=TODAY - DAY, assignees=[boss])
+        self.run_at(NOW)
+        self.assertEqual(self.bells(boss), [])
+        self.assertEqual(self.mails_to(boss), [])
 
     def test_system_job_runs_and_prunes(self):
         old = NotificationReceipt.objects.create(user=self.alice, key="old")

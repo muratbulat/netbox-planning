@@ -38,8 +38,11 @@ class NetBoxPlanningConfig(PluginConfig):
         "calendar_max_days": 800,
         "email_notifications": True,
         "reminder_lookahead_days": 7,
-        # Absolute base URL for links in notification e-mails sent outside a request (e.g. "https://netbox.example.com").
+        # Absolute base URL for the links in notification e-mails (e.g. "https://netbox.example.com"); without it the
+        # links are paths. The request's host is never used (services.notifications).
         "base_url": None,
+        # At most this many users are notified per event (assignment, team queue, comment, mention).
+        "notification_max_recipients": 200,
     }
 
     def ready(self):

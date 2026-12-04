@@ -9,7 +9,7 @@ user or group contributes neither a name nor a count. Every lookup is one query 
 from django.contrib.auth import get_user_model
 from users.models import Group
 
-__all__ = ("annotate_task", "visible_group_ids", "visible_user_ids")
+__all__ = ("annotate_task", "mark_board_status", "visible_group_ids", "visible_ids", "visible_user_ids")
 
 User = get_user_model()
 
@@ -35,6 +35,30 @@ def visible_group_ids(viewer, ids):
     if not ids or not _authenticated(viewer):
         return set()
     return set(Group.objects.restrict(viewer, "view").filter(pk__in=ids).values_list("pk", flat=True))
+
+
+def visible_ids(viewer, model, ids):
+    """The subset of ``ids`` of ``model`` that ``viewer`` may view (one query; inactive viewers see nothing)."""
+    ids = {pk for pk in ids if pk is not None}
+    if not ids or not _authenticated(viewer):
+        return set()
+    return set(model.objects.restrict(viewer, "view").filter(pk__in=ids).values_list("pk", flat=True))
+
+
+def mark_board_status(viewer, tasks):
+    """
+    Set ``task.board_visible`` and ``task.status_visible`` on each task (two queries for any number of tasks):
+    a board or status the viewer may not view must not be named (SECURITY_AND_PERMISSIONS 2b).
+    """
+    from ..models import Board, TaskStatus
+
+    tasks = list(tasks)
+    boards = visible_ids(viewer, Board, {task.board_id for task in tasks})
+    statuses = visible_ids(viewer, TaskStatus, {task.status_id for task in tasks})
+    for task in tasks:
+        task.board_visible = task.board_id in boards
+        task.status_visible = task.status_id in statuses
+    return tasks
 
 
 def annotate_task(viewer, task):
