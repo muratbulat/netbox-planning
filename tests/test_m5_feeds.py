@@ -11,7 +11,6 @@ import re
 from unittest import mock
 
 from core.models import ObjectType
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase, override_settings
@@ -125,13 +124,6 @@ class FeedBase(TestCase):
         cls.board_perm = grant(cls.alice, Board, constraints={"slug__in": ["noc", "ops"]})
         grant(cls.alice, Milestone, constraints={"board__slug__in": ["noc", "ops"]})
         grant(cls.alice, MaintenanceWindow, constraints={"name__startswith": "Visible"})
-
-    def setUp(self):
-        super().setUp()
-        # Most tests check what one request shows; FeedCacheTest covers the server-side cache.
-        patcher = mock.patch.object(feeds, "CACHE_SECONDS", 0)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def settings_patch(self, **values):
         """Patch plugin settings read by services.feeds (``base_url``, ``calendar_max_days``)."""
@@ -629,53 +621,6 @@ class FeedHygieneTest(FeedBase):
         response = self.client.get(FEED, {"token": secret}, HTTP_HOST="evil.example")
         self.assertEqual(response.status_code, 400)
         self.assertNotIn(b"evil.example", response.content)
-
-
-class FeedCacheTest(FeedBase):
-    def setUp(self):
-        super().setUp()
-        patcher = mock.patch.object(feeds, "CACHE_SECONDS", 300)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        cache.clear()
-        self.addCleanup(cache.clear)
-
-    def test_rendered_feed_is_cached_per_token_and_settings(self):
-        token, secret = self.token()
-        first = self.body(secret)
-        Task.objects.filter(pk=self.allday.pk).update(title="Renamed")
-        self.assertEqual(self.body(secret), first)  # served from the cache for up to five minutes
-        feeds.update_token(self.alice, token, name="Tablet")
-        second = self.body(secret)
-        self.assertIn("Renamed", summaries(second))
-        self.assertIn("Planning: Tablet", second)
-
-    def test_revoked_or_disabled_token_is_never_served_from_the_cache(self):
-        token, secret = self.token()
-        self.body(secret)
-        CalendarFeedToken.objects.filter(pk=token.pk).update(enabled=False)
-        self.assertEqual(self.feed(secret).status_code, 401)
-        CalendarFeedToken.objects.filter(pk=token.pk).update(enabled=True)
-        self.assertEqual(self.feed(secret).status_code, 200)
-        feeds.revoke_token(self.alice, token.pk)
-        self.assertEqual(self.feed(secret).status_code, 401)
-
-    def test_cache_key_has_no_secret_and_differs_per_token(self):
-        one, secret_one = self.token(name="One")
-        two, _secret_two = self.token(name="Two")
-        with mock.patch.object(feeds.cache, "set") as cache_set:
-            self.body(secret_one)
-        key = cache_set.call_args[0][0]
-        self.assertTrue(key.startswith(f"netbox_planning:ics:{one.pk}:"))
-        self.assertNotIn(secret_one, key)
-        self.assertNotIn(one.key_hash, key)
-        self.assertNotEqual(two.pk, one.pk)
-
-    def test_cache_outage_does_not_break_the_feed(self):
-        _token, secret = self.token()
-        broken = mock.Mock(get=mock.Mock(side_effect=ConnectionError), set=mock.Mock(side_effect=ConnectionError))
-        with mock.patch.object(feeds, "cache", broken):
-            self.assertIn("All day", summaries(self.body(secret)))
 
 
 class TokenValidationTest(FeedBase):

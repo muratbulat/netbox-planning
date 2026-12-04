@@ -848,11 +848,10 @@ Findings and decisions (after security review pass 1):
 - **Visibility.** The ICS does not reuse `services.calendar`'s JSON records: `services.feeds` restricts tasks,
   milestones and windows by the owner's `view` permission and names a related board, status, milestone, team (Group)
   or provider only when the owner may view it. People (assignees, creators) are never named in a feed.
-- **Server-side cache (T12).** The rendered feed is cached for 5 minutes (`feeds.CACHE_SECONDS`) in NetBox's cache,
-  keyed by `netbox_planning:ics:<token pk>:<digest of the token's settings, scope, language, host and date>`, never by
-  the secret. Revoking, disabling or expiring a token, or deactivating its owner, takes effect immediately (the token
-  is checked before the cache); a PATCH changes the key; permission changes show within 5 minutes. A cache outage falls
-  back to rendering. Clients get `Cache-Control: private, max-age=300`.
+- **No server-side cache (deviation from SECURITY T12 "cached 5 min per token", lead decision).** A permission change,
+  revocation, disabling, expiry or owner deactivation must take effect on the next request; a cache of the rendered
+  body would serve withdrawn data for up to five minutes. Clients get `Cache-Control: private, max-age=300`. The DoS
+  bound comes from the event cap, the clamped range and the constant number of queries below.
 - **Limits.** At most `feeds.MAX_EVENTS = 1000` events per feed (tasks first, then milestones, then windows); the range
   is today − 7 days … today + min(`days`, `calendar_max_days`). The number of queries does not grow with the number of
   records (tested).
