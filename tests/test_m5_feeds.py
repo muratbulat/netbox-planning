@@ -8,8 +8,11 @@ CRLF, 75-octet folding on UTF-8 boundaries, TEXT escaping, DTSTAMP, UIDs, all-da
 
 import datetime
 import re
+from unittest import mock
 
 from core.models import ObjectType
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -20,7 +23,7 @@ from drf_spectacular.settings import spectacular_settings
 from drf_spectacular.validation import validate_schema
 from rest_framework.test import APIClient
 from users.constants import TOKEN_PREFIX
-from users.models import ObjectPermission, Token, User
+from users.models import Group, ObjectPermission, Token, User
 
 from netbox_planning.models import (
     Board,
@@ -36,6 +39,7 @@ FEED = "/plugins/planning/calendar.ics"
 API = "/api/plugins/planning/feed-tokens/"
 UNAUTHORIZED = b"A valid calendar feed token is required."
 DAY = datetime.timedelta(days=1)
+CRLF = "\r\n"
 
 
 def grant(user, model, actions=("view",), constraints=None):
@@ -121,6 +125,24 @@ class FeedBase(TestCase):
         cls.board_perm = grant(cls.alice, Board, constraints={"slug__in": ["noc", "ops"]})
         grant(cls.alice, Milestone, constraints={"board__slug__in": ["noc", "ops"]})
         grant(cls.alice, MaintenanceWindow, constraints={"name__startswith": "Visible"})
+
+    def setUp(self):
+        super().setUp()
+        # Most tests check what one request shows; FeedCacheTest covers the server-side cache.
+        patcher = mock.patch.object(feeds, "CACHE_SECONDS", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def settings_patch(self, **values):
+        """Patch plugin settings read by services.feeds (``base_url``, ``calendar_max_days``)."""
+        from netbox.plugins import get_plugin_config
+
+        def fake(plugin, name, default=None):
+            return values[name] if name in values else get_plugin_config(plugin, name, default)
+
+        patcher = mock.patch.object(feeds, "get_plugin_config", fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def token(self, user=None, **kwargs):
         return feeds.create_token(user or self.alice, name=kwargs.pop("name", "Phone"), **kwargs)
@@ -320,17 +342,50 @@ class FeedDisclosureTest(FeedBase):
         self.assertIn("Go live", titles)
 
     def test_board_scoping(self):
-        _token, secret = self.token(boards=[self.noc])
+        token, secret = self.token(boards=[self.noc])
+        self.assertFalse(token.all_boards)
         titles = summaries(self.body(secret))
         self.assertIn("All day", titles)
         self.assertNotIn("Ops task", titles)
         self.assertIn("Visible window", titles)  # windows belong to no board
-        # The token's only board becomes hidden: no tasks or milestones at all, never "every board".
+        all_token, all_secret = self.token(name="All")
+        self.assertTrue(all_token.all_boards)
+        self.assertTrue({"All day", "Ops task"} <= summaries(self.body(all_secret)))
+
+    def test_scoped_token_whose_board_is_hidden_is_empty(self):
+        _token, secret = self.token(boards=[self.noc])
         self.board_perm.constraints = {"slug": "ops"}
         self.board_perm.save()
-        titles = summaries(self.body(secret))
-        self.assertFalse({"All day", "Ops task", "Go live"} & titles)
-        self.assertIn("Visible window", titles)
+        body = self.body(secret)
+        self.assertEqual(events(body), [])
+        self.assertTrue(body.startswith("BEGIN:VCALENDAR" + CRLF))
+        self.assertTrue(body.endswith("END:VCALENDAR" + CRLF))
+
+    def test_scoped_token_whose_board_is_deleted_is_empty(self):
+        board = Board.objects.create(name="Temporary", slug="ops-temp")
+        self.board_perm.constraints = {"slug__in": ["noc", "ops", "ops-temp"]}
+        self.board_perm.save()
+        token, secret = self.token(boards=[board])
+        board.delete()
+        self.assertEqual(list(token.boards.all()), [])
+        self.assertEqual(events(self.body(secret)), [])
+
+    def test_hidden_team_milestone_and_people_never_appear(self):
+        team = Group.objects.create(name="Secret team")
+        hidden_milestone = Milestone.objects.create(board=self.secret_board, name="Hidden phase")
+        Task.objects.filter(pk=self.allday.pk).update(team=team, milestone=hidden_milestone)
+        self.allday.assignees.set([self.bob, self.alice])
+        _token, secret = self.token()
+        body = unfold(self.body(secret))
+        for hidden in ("Secret team", "Hidden phase", "bob", "alice", "Team:", "Milestone:"):
+            self.assertNotIn(hidden, body, hidden)
+        grant(self.alice, Group)
+        grant(self.alice, Milestone)
+        grant(self.alice, User)
+        body = unfold(self.body(secret))
+        self.assertIn("Team: Secret team", body)
+        self.assertIn("Milestone: Hidden phase", body)
+        self.assertNotIn("bob", body)  # people are never named in a feed
 
     def test_include_kinds(self):
         _token, secret = self.token(include=["maintenance"])
@@ -347,6 +402,18 @@ class FeedDisclosureTest(FeedBase):
         self.assertFalse({"Too early", "Too late"} & titles)
         _token, secret = self.token(name="Short", days=7)
         self.assertNotIn("Last day", summaries(self.body(secret)))
+
+    def test_days_clamped_to_calendar_max_days(self):
+        self.settings_patch(calendar_max_days=7)
+        _token, secret = self.token(days=60)
+        titles = summaries(self.body(secret))
+        self.assertIn("First day", titles)
+        self.assertNotIn("Last day", titles)
+
+    def test_event_cap(self):
+        with mock.patch.object(feeds, "MAX_EVENTS", 3):
+            _token, secret = self.token()
+            self.assertEqual(len(events(self.body(secret))), 3)
 
 
 class FeedUsageTest(FeedBase):
@@ -370,7 +437,8 @@ class FeedUsageTest(FeedBase):
         self.assertEqual(len(queries), 1)
         self.assertTrue(queries[0]["sql"].startswith("UPDATE"))
         self.assertFalse(feeds.touch(token, now + datetime.timedelta(seconds=30)))
-        self.assertTrue(feeds.touch(token, now + datetime.timedelta(seconds=60)))
+        self.assertFalse(feeds.touch(token, now + datetime.timedelta(seconds=60)))
+        self.assertTrue(feeds.touch(token, now + datetime.timedelta(seconds=61)))
 
     def test_bounded_queries(self):
         _token, secret = self.token()
@@ -410,6 +478,8 @@ class FeedTokenAPITest(FeedBase):
         self.assertEqual(data["feed_url"], f"http://testserver{FEED}?token={secret}")
         self.assertEqual(data["key_prefix"], secret[:8])
         self.assertEqual((data["boards"], data["include"], data["days"]), ([self.noc.pk], ["tasks"], 30))
+        self.assertFalse(data["all_boards"])
+        self.assertNotIn("key_hash", data)
         self.assertEqual(response["Cache-Control"], "no-store")
         token = CalendarFeedToken.objects.get(pk=data["id"])
         self.assertEqual(token.user, self.alice)
@@ -479,6 +549,7 @@ class FeedTokenAPITest(FeedBase):
         self.assertEqual(self.client.get(FEED, {"token": secret}).status_code, 401)
         self.assertEqual(self.api.patch(url, {"enabled": True, "boards": []}, format="json").status_code, 200)
         self.assertEqual(list(CalendarFeedToken.objects.get(pk=token.pk).boards.all()), [])
+        self.assertTrue(CalendarFeedToken.objects.get(pk=token.pk).all_boards)
         self.assertEqual(self.client.get(FEED, {"token": secret}).status_code, 200)
         self.assertEqual(self.api.put(url, {"name": "x"}, format="json").status_code, 405)
         self.assertEqual(self.api.delete(url).status_code, 204)
@@ -490,7 +561,8 @@ class FeedTokenAPITest(FeedBase):
         self.board_perm.constraints = {"slug": "ops"}
         self.board_perm.save()
         self.api.force_authenticate(User.objects.get(pk=self.alice.pk))  # a new request loads permissions afresh
-        self.assertEqual(self.api.get(f"{API}{token.pk}/").json()["boards"], [self.ops.pk])
+        data = self.api.get(f"{API}{token.pk}/").json()
+        self.assertEqual((data["boards"], data["all_boards"]), ([self.ops.pk], False))
 
     def test_netbox_token_authentication_and_write_enabled(self):
         api = APIClient()
@@ -503,6 +575,147 @@ class FeedTokenAPITest(FeedBase):
         writable = Token.objects.create(user=self.alice, write_enabled=True)
         api.credentials(HTTP_AUTHORIZATION=f"Bearer {TOKEN_PREFIX}{writable.key}.{writable.token}")
         self.assertEqual(api.post(API, {"name": "x"}, format="json").status_code, 201)
+
+
+class FeedHygieneTest(FeedBase):
+    def test_robots_and_referrer_headers(self):
+        _token, secret = self.token()
+        for response in (self.feed(secret), self.feed("x" * 40)):
+            self.assertEqual(response["Referrer-Policy"], "no-referrer")
+            self.assertIn("noindex", response["X-Robots-Tag"])
+            self.assertNotIn(secret, response.content.decode())
+
+    def test_errors_are_generic_and_never_log_the_secret(self):
+        token, secret = self.token()
+        with (
+            mock.patch.object(feeds, "render_ics", side_effect=RuntimeError("boom")),
+            self.assertLogs("netbox_planning.security", "DEBUG") as logs,
+        ):
+            response = self.feed(secret)
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.content, b"The calendar feed is unavailable.")
+        output = "\n".join(logs.output)
+        self.assertIn(f"token={token.pk} prefix={token.key_prefix}", output)
+        self.assertNotIn(secret, output)
+
+    def test_security_log_lines_never_contain_the_secret(self):
+        with self.assertLogs("netbox_planning.security", "DEBUG") as logs:
+            token, secret = self.token()
+            feeds.update_token(self.alice, token, name="Tablet")
+            feeds.update_token(self.alice, token, enabled=False)
+            feeds.update_token(self.alice, token, enabled=True)
+            self.feed("y" * 40)
+            feeds.revoke_token(self.alice, token.pk)
+        output = "\n".join(logs.output)
+        for text in ("created", "changed", "disabled", "enabled", "revoked", "unusable token"):
+            self.assertIn(text, output)
+        self.assertNotIn(secret, output)
+        self.assertNotIn("y" * 40, output)
+
+    def test_base_url_builds_urls_and_uids(self):
+        self.settings_patch(base_url="https://netbox.example.com/")
+        _token, secret = self.token()
+        event = next(e for e in events(self.body(secret)) if e["SUMMARY"] == "All day")
+        self.assertEqual(event["UID"], f"task-{self.allday.pk}@netbox.example.com")
+        self.assertEqual(event["URL"], f"https://netbox.example.com{self.allday.get_absolute_url()}")
+        api = APIClient()
+        api.force_authenticate(self.alice)
+        data = api.post(API, {"name": "Phone"}, format="json").json()
+        self.assertEqual(data["feed_url"], f"https://netbox.example.com{FEED}?token={data['secret']}")
+
+    @override_settings(ALLOWED_HOSTS=["testserver"])
+    def test_disallowed_host_is_rejected_without_rendering(self):
+        _token, secret = self.token()
+        response = self.client.get(FEED, {"token": secret}, HTTP_HOST="evil.example")
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn(b"evil.example", response.content)
+
+
+class FeedCacheTest(FeedBase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(feeds, "CACHE_SECONDS", 300)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_rendered_feed_is_cached_per_token_and_settings(self):
+        token, secret = self.token()
+        first = self.body(secret)
+        Task.objects.filter(pk=self.allday.pk).update(title="Renamed")
+        self.assertEqual(self.body(secret), first)  # served from the cache for up to five minutes
+        feeds.update_token(self.alice, token, name="Tablet")
+        second = self.body(secret)
+        self.assertIn("Renamed", summaries(second))
+        self.assertIn("Planning: Tablet", second)
+
+    def test_revoked_or_disabled_token_is_never_served_from_the_cache(self):
+        token, secret = self.token()
+        self.body(secret)
+        CalendarFeedToken.objects.filter(pk=token.pk).update(enabled=False)
+        self.assertEqual(self.feed(secret).status_code, 401)
+        CalendarFeedToken.objects.filter(pk=token.pk).update(enabled=True)
+        self.assertEqual(self.feed(secret).status_code, 200)
+        feeds.revoke_token(self.alice, token.pk)
+        self.assertEqual(self.feed(secret).status_code, 401)
+
+    def test_cache_key_has_no_secret_and_differs_per_token(self):
+        one, secret_one = self.token(name="One")
+        two, _secret_two = self.token(name="Two")
+        with mock.patch.object(feeds.cache, "set") as cache_set:
+            self.body(secret_one)
+        key = cache_set.call_args[0][0]
+        self.assertTrue(key.startswith(f"netbox_planning:ics:{one.pk}:"))
+        self.assertNotIn(secret_one, key)
+        self.assertNotIn(one.key_hash, key)
+        self.assertNotEqual(two.pk, one.pk)
+
+    def test_cache_outage_does_not_break_the_feed(self):
+        _token, secret = self.token()
+        broken = mock.Mock(get=mock.Mock(side_effect=ConnectionError), set=mock.Mock(side_effect=ConnectionError))
+        with mock.patch.object(feeds, "cache", broken):
+            self.assertIn("All day", summaries(self.body(secret)))
+
+
+class TokenValidationTest(FeedBase):
+    def assertInvalid(self, field, **kwargs):
+        kwargs.setdefault("name", "x")
+        with self.assertRaises(ValidationError) as caught:
+            feeds.create_token(self.alice, **kwargs)
+        self.assertIn(field, caught.exception.message_dict)
+
+    def test_bad_input_is_a_validation_error(self):
+        for days in ("abc", 7.5, True, None, [7], "1e3"):
+            self.assertInvalid("days", days=days)
+        for include in ([["tasks"]], [{"a": 1}], "tasks", 5, [None]):
+            self.assertInvalid("include", include=include)
+        self.assertInvalid("expires", expires=datetime.datetime(2099, 1, 1))  # naive
+        self.assertInvalid("expires", expires="2099-01-01")
+        self.assertInvalid("boards", boards=["abc"])
+        self.assertInvalid("boards", boards=[[1]])
+        self.assertInvalid("name", name=None)
+        self.assertInvalid("name", name=["x"])
+        self.assertFalse(CalendarFeedToken.objects.exists())
+
+    def test_update_token_validates_and_sets_scope(self):
+        token, _secret = self.token()
+        with self.assertRaises(ValidationError):
+            feeds.update_token(self.alice, token, boards=[self.secret_board])
+        with self.assertRaises(ValidationError):
+            feeds.update_token(self.bob, token, name="Mine now")
+        feeds.update_token(self.alice, token, boards=[self.noc])
+        token.refresh_from_db()
+        self.assertFalse(token.all_boards)
+        feeds.update_token(self.alice, token, boards=[])
+        token.refresh_from_db()
+        self.assertTrue(token.all_boards)
+        self.assertEqual(list(token.boards.all()), [])
+
+    def test_create_locks_the_owner_row(self):
+        with CaptureQueriesContext(connection) as queries:
+            self.token()
+        self.assertTrue(any("FOR UPDATE" in q["sql"] and "users_user" in q["sql"] for q in queries))
 
 
 class FeedTokenSchemaTest(TestCase):
