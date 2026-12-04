@@ -69,11 +69,13 @@ changes* (Maintenance/Operations group) comes with M6.
 
 ### 2.2 Calendar feeds (`/plugins/planning/feed-tokens/`, M5)
 
-- List: name, key prefix, boards ("All visible boards", or the visible
-  boards plus "+N no longer visible"), include, days, expires, last used,
+- List: name, key prefix, boards ("All boards", the visible chosen boards
+  plus "+N no longer visible", or "No visible boards (the feed is empty)"), include, days, expires, last used,
   created, disabled marker, *Revoke* with a confirmation dialog.
-- *Add a feed* form: name, boards (empty = all visible), include, days
-  ahead (7–366), expires. At the limit (20) the form is replaced by a
+- *Add a feed* form: name, board scope (*All boards I can see* / *Only
+  these boards* + chosen boards, at least one), include, days ahead
+  (7–366), expires; superusers get a warning that an all-boards feed shows
+  everything. At the limit (20) the form is replaced by a
   message.
 - Result page (the POST response, `no-store`, `no-referrer`): the feed URL
   in a read-only input with *Copy*, a "shown only once" warning and how to

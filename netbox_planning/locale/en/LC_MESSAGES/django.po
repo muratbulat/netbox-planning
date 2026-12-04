@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 00:14+0000\n"
+"POT-Creation-Date: 2026-12-04 00:21+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -68,6 +68,9 @@ msgid "You can't change the task for this source and external ID."
 msgstr ""
 
 msgid "A task with this source and external ID already exists."
+msgstr ""
+
+msgid "object_type and object_id go together."
 msgstr ""
 
 msgid "Select a valid board."
@@ -225,7 +228,10 @@ msgstr ""
 msgid "Assignee (ID)"
 msgstr ""
 
-msgid "Assignee (username)"
+msgid "Assignee (username, or “me” for my work)"
+msgstr ""
+
+msgid "Overdue"
 msgstr ""
 
 msgid "Unassigned"
@@ -484,6 +490,18 @@ msgstr ""
 msgid "Boards"
 msgstr ""
 
+msgid "All boards I can see"
+msgstr ""
+
+msgid "Only these boards"
+msgstr ""
+
+msgid "Chosen boards"
+msgstr ""
+
+msgid "Used with “Only these boards”. Boards added later are not included."
+msgstr ""
+
 msgid "Include"
 msgstr ""
 
@@ -497,6 +515,9 @@ msgid "Expires"
 msgstr ""
 
 msgid "Optional. The feed stops working at this time."
+msgstr ""
+
+msgid "Choose at least one board, or choose “All boards I can see”."
 msgstr ""
 
 msgid "An active user is required."
@@ -703,9 +724,7 @@ msgid "This board already has a milestone with this name."
 msgstr ""
 
 msgid "task"
-msgid_plural "tasks"
-msgstr[0] ""
-msgstr[1] ""
+msgstr ""
 
 msgid "object type"
 msgstr ""
@@ -992,6 +1011,12 @@ msgstr ""
 msgid "Calendar feeds"
 msgstr ""
 
+msgid "Send"
+msgstr ""
+
+msgid "Do not send"
+msgstr ""
+
 msgid "NetBox default"
 msgstr ""
 
@@ -1001,6 +1026,38 @@ msgstr ""
 msgid ""
 "Decides what “today” and “now” are on the planning calendar. Task times are "
 "shown as entered."
+msgstr ""
+
+msgid "E-mail when assigned"
+msgstr ""
+
+msgid "An e-mail when you are assigned to a planning task."
+msgstr ""
+
+msgid "E-mail when queued for my team"
+msgstr ""
+
+msgid "An e-mail when a planning task is queued for one of your teams."
+msgstr ""
+
+msgid "E-mail on comments"
+msgstr ""
+
+msgid ""
+"An e-mail when a planning task you are assigned to, created or commented on "
+"gets a new comment."
+msgstr ""
+
+msgid "E-mail when mentioned"
+msgstr ""
+
+msgid "An e-mail when someone mentions you (@username) on a planning task."
+msgstr ""
+
+msgid "Daily planning reminder"
+msgstr ""
+
+msgid "A daily e-mail with your overdue and soon due planning tasks."
 msgstr ""
 
 msgid "You don't have permission to add this column."
@@ -1126,9 +1183,6 @@ msgstr ""
 msgid "An object is listed more than once."
 msgstr ""
 
-msgid "Overdue"
-msgstr ""
-
 msgid "Due today"
 msgstr ""
 
@@ -1142,6 +1196,38 @@ msgid "No due date"
 msgstr ""
 
 msgid "This task has no due date."
+msgstr ""
+
+#, python-brace-format
+msgid "Your work: {overdue} overdue, {today} due today, {soon} due soon"
+msgstr ""
+
+msgid "You were assigned to a task."
+msgstr ""
+
+msgid "A task was queued for your team."
+msgstr ""
+
+msgid "A task you follow has a new comment."
+msgstr ""
+
+msgid "You were mentioned in a comment on a task."
+msgstr ""
+
+#, python-brace-format
+msgid "Assigned to you: {title}"
+msgstr ""
+
+#, python-brace-format
+msgid "Queued for your team: {title}"
+msgstr ""
+
+#, python-brace-format
+msgid "New comment: {title}"
+msgstr ""
+
+#, python-brace-format
+msgid "You were mentioned: {title}"
 msgstr ""
 
 msgid "You don't have permission to make this change."
@@ -1302,10 +1388,35 @@ msgstr ""
 msgid "Schedule warnings"
 msgstr ""
 
+#, python-format
+msgid "Your work: %(overdue)s overdue, %(today)s due today, %(soon)s due soon."
+msgstr ""
+
+msgid "due"
+msgstr ""
+
+#, python-format
+msgid "…and %(counter)s more task."
+msgid_plural "…and %(counter)s more tasks."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "You can switch this e-mail off in your NetBox preferences."
+msgstr ""
+
+msgid "You can switch these e-mails off in your NetBox preferences."
+msgstr ""
+
 msgid "Add a calendar feed"
 msgstr ""
 
 msgid "Calendar feed"
+msgstr ""
+
+msgid ""
+"You are a superuser: this feed will show everything you can see in NetBox, "
+"which is every board, task, milestone and maintenance window. Consider "
+"limiting it to the boards you need."
 msgstr ""
 
 msgid "Cancel"
@@ -1373,13 +1484,16 @@ msgstr ""
 msgid "Disabled"
 msgstr ""
 
+msgid "All visible boards"
+msgstr ""
+
 #, python-format
 msgid "(+%(counter)s no longer visible)"
 msgid_plural "(+%(counter)s no longer visible)"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "All visible boards"
+msgid "No visible boards (the feed is empty)"
 msgstr ""
 
 msgid "Never"
@@ -1439,6 +1553,12 @@ msgstr ""
 
 msgid "Move down"
 msgstr ""
+
+msgctxt "my work count"
+msgid "task"
+msgid_plural "tasks"
+msgstr[0] ""
+msgstr[1] ""
 
 #, python-format
 msgid "Show %(counter)s more in the task list"

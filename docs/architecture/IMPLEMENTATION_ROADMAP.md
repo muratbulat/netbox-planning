@@ -24,7 +24,7 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 | M2 Linking, object tabs, GraphQL | Tested | Tasks tab and *Add task* button, multi-select linking, REST `link`/`upsert` and link/reference filters, GraphQL, integration API 1.0, link cleanup on object deletion |
 | M3 Kanban | Tested; deployed 2026-12-04 | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
 | M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
-| M5 My work, notifications, feeds | Implemented, in acceptance (2026-12-04) | My work page, My tasks widget, overdue alert and dismissal, calendar feed tokens (UI, REST) and RFC 5545 feed, menu entries; notifications, reminders, REST overdue actions and filters being integrated (see M5) |
+| M5 My work, notifications, feeds | Implemented, in acceptance (2026-12-04) | My work page, My tasks widget, overdue alert and dismissal, calendar feed tokens (UI, REST) and RFC 5545 feed, bell/e-mail notifications with opt-outs, hourly reminder job, REST overdue actions and filters, outgoing signals |
 | M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
 | M7 Hardening, 0.1.0 RC | Partial | List query-count baselines, M2 query-count tests on heavily linked objects, en/tr, light/dark browser checks, 800-day calendar timing; the rest open |
 
@@ -124,8 +124,8 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 - Tests: `test_m2_linking`, `test_m2_integration` (incl. eight-thread
   concurrency), `test_m2_tabs`, `test_m2_graphql` (incl. NetBox's generic
   GraphQL test case), `test_m2_performance`; browser suite `e2e_m2.py`.
-- Open: the outgoing lifecycle signals and `schedule_maintenance` stay in
-  the integration API plan (M5–M7); GraphQL descriptions are English only
+- Open: `schedule_maintenance` stays in the integration API plan (M7; the
+  outgoing lifecycle signals came with M5); GraphQL descriptions are English only
   (see API_SPECIFICATION §8).
 
 ## M3 — Kanban board
@@ -209,15 +209,20 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
   object pages with dismissal, *Calendar feeds* token pages and REST
   `feed-tokens/`, the iCalendar feed `calendar.ics` with the security review
   fixes (board scope `all_boards`, visibility of related names, token
-  hygiene, 5-minute server cache, 1000-event cap)
+  hygiene, no server-side cache, 1000-event cap)
   ([docs/calendar-feeds.md](../calendar-feeds.md)), menu entries and the
   calendar's *Subscribe* link, Turkish translations.
-- Being integrated (backend): bell and e-mail notifications for the five
-  event types with opt-out preferences and idempotent delivery, the hourly
-  reminder system job, REST `tasks/overdue/` and `dismiss-overdue/`,
-  filters `assignee=me` and `overdue=true`, the `base_url` setting, outgoing
-  integration signals, the calendar JSON visibility fix and the M1 task
-  page assignee fix ([docs/notifications.md](../notifications.md)).
+- Backend, merged: bell and e-mail notifications for the five event types
+  with opt-out preferences and idempotent delivery
+  (`NotificationReceipt`), the hourly *Planning reminders* system job
+  (digest from 06:00 local, receipts pruned after 90 days), planning events
+  in NetBox's event pipeline, REST `tasks/overdue/` and `dismiss-overdue/`,
+  filters `assignee=me` and `overdue=true`, the `base_url` setting, the
+  outgoing signals `task_created`, `task_status_changed`, `task_closed`,
+  and the M1 task page/list assignee fix
+  ([docs/notifications.md](../notifications.md)).
+- Backend security follow-up, pending: the calendar JSON visibility fix
+  and e-mail links built from `base_url` only.
 - Acceptance: full source suite, browser suite `e2e_m5.py`, security
   review, translations.
 
