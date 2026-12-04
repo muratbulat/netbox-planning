@@ -22,13 +22,15 @@ from django.utils.translation import gettext_lazy
 from netbox.plugins import get_plugin_config
 
 from ..choices import TaskPriorityChoices
-from ..models import Board, Task, TaskObject, TaskOverdueDismissal, TaskStatus
+from ..models import Task, TaskObject, TaskOverdueDismissal
 from . import board as board_service
-from . import calendar
+from . import calendar, visibility
 
 SCOPES = ("mine", "assigned", "team")
 DEFAULT_SCOPE = "mine"
 BUCKET_LIMIT = 50
+#: Most tasks returned by ``GET tasks/overdue/`` (API_SPECIFICATION 3.3).
+OVERDUE_LIMIT = 200
 
 BUCKET_LABELS = {
     "overdue": gettext_lazy("Overdue"),
@@ -159,17 +161,7 @@ def collect(user, scope=DEFAULT_SCOPE, *, now=None, limit=BUCKET_LIMIT):
         shown.extend(tasks)
     if shown:
         board_service.decorate(user, shown)
-        boards = set(
-            Board.objects.restrict(user, "view").filter(pk__in={t.board_id for t in shown}).values_list("pk", flat=True)
-        )
-        statuses = set(
-            TaskStatus.objects.restrict(user, "view")
-            .filter(pk__in={t.status_id for t in shown})
-            .values_list("pk", flat=True)
-        )
-        for task in shown:
-            task.board_visible = task.board_id in boards
-            task.status_visible = task.status_id in statuses
+        visibility.mark_board_status(user, shown)
     return work
 
 
@@ -180,10 +172,11 @@ def _object_task_ids(user, obj):
     )
 
 
-def overdue_for(user, obj=None, *, now=None):
+def overdue_for(user, obj=None, *, now=None, limit=None):
     """
     The user's own overdue tasks (``for_user``), minus those dismissed for their current due moment; only tasks
-    linked to ``obj`` (through a link the user may view) when ``obj`` is given. Ordered like My work.
+    linked to ``obj`` (through a link the user may view) when ``obj`` is given. Ordered like My work, at most
+    ``limit`` tasks. Each task carries ``board_visible`` and ``status_visible`` (services.visibility).
     """
     if user is None or not user.is_authenticated:
         return []
@@ -191,13 +184,20 @@ def overdue_for(user, obj=None, *, now=None):
     queryset = scope_queryset(user, "mine").overdue(local.date(), local.time())
     if obj is not None:
         queryset = queryset.filter(pk__in=_object_task_ids(user, obj))
-    tasks = list(ordered(Task.objects.filter(pk__in=queryset.values("pk"))).select_related("status", "board"))
+    rows = list(ordered(Task.objects.filter(pk__in=queryset.values("pk"))).values_list("pk", "due_date", "due_time"))
     dismissed = dict(
-        TaskOverdueDismissal.objects.filter(user=user, task_id__in=[task.pk for task in tasks]).values_list(
+        TaskOverdueDismissal.objects.filter(user=user, task_id__in=[pk for pk, _date, _time in rows]).values_list(
             "task_id", "due_key"
         )
     )
-    return [task for task in tasks if dismissed.get(task.pk) != task.due_key]
+    ids = [
+        pk for pk, due_date, due_time in rows if dismissed.get(pk) != Task(due_date=due_date, due_time=due_time).due_key
+    ]
+    if limit is not None:
+        ids = ids[:limit]
+    position = {pk: index for index, pk in enumerate(ids)}
+    tasks = sorted(Task.objects.filter(pk__in=ids).select_related("status", "board"), key=lambda t: position[t.pk])
+    return visibility.mark_board_status(user, tasks)
 
 
 def is_users_work(user, task):

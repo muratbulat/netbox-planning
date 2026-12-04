@@ -4,7 +4,7 @@ from circuits.models import Provider
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, router, transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
 from drf_spectacular.types import OpenApiTypes
@@ -86,9 +86,18 @@ class TaskQuickAddPermission(_PostActionPermission):
 
 
 class TaskDismissOverduePermission(_PostActionPermission):
-    """Dismissing one's own overdue warning changes no task: ``view_task`` (the task must be the caller's work)."""
+    """
+    Dismissing one's own overdue warning changes no task, so the POST needs no model permission: the view looks the
+    task up through ``restrict(user, "view")`` (404 otherwise) and checks that it is the caller's work (403). An
+    authenticated user is required, and an API token must be write-enabled (TokenPermissions).
+    """
 
-    post_permissions = ("netbox_planning.view_task",)
+    post_permissions = ()
+
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+        return super().has_permission(request, view)
 
 
 class Conflict(APIException):
@@ -263,7 +272,9 @@ class TaskViewSet(NetBoxModelViewSet):
         """
         Your own overdue work (assigned to you, or queued on one of your teams with nobody assigned), minus the
         warnings you dismissed for the task's current due moment; with ``object_type`` and ``object_id``, only tasks
-        linked to that object through a link you may view. "Overdue" is in your calendar time zone. Not paginated.
+        linked to that object through a link you may view. "Overdue" is in your calendar time zone. Not paginated: at
+        most 200 tasks, the earliest due first. ``object_type`` is one of the models with a Tasks tab
+        (``object_tab_models``); an unknown type, a missing object and one you may not view all give an empty list.
         """
         user = request.user
         raw_type = (request.query_params.get("object_type") or "").strip()
@@ -276,7 +287,7 @@ class TaskViewSet(NetBoxModelViewSet):
             if obj is None:
                 # Malformed, unknown or hidden: an empty list, as the task filters do (no oracle).
                 return Response([])
-        tasks = my_work.overdue_for(user, obj)
+        tasks = my_work.overdue_for(user, obj, limit=my_work.OVERDUE_LIMIT)
         if tasks:
             ids = [task.pk for task in tasks]
             order = {pk: position for position, pk in enumerate(ids)}
@@ -285,17 +296,26 @@ class TaskViewSet(NetBoxModelViewSet):
 
     @staticmethod
     def _linked_object(user, raw_type, raw_id):
+        """
+        The object named by ``object_type`` (one of the ``object_tab_models``, as ``app_label.model`` or its content
+        type id) and ``object_id``, fetched through ``restrict(user, "view")``; None for anything else.
+        """
         from django.contrib.contenttypes.models import ContentType
+        from netbox.plugins import get_plugin_config
 
-        if not raw_id.isdigit():
+        if not raw_id.isdigit() or len(raw_id) > 18 or len(raw_type) > 100:
             return None
-        try:
-            if raw_type.isdigit():
-                content_type = ContentType.objects.get(pk=int(raw_type))
-            else:
-                app_label, model = raw_type.lower().split(".")
-                content_type = ContentType.objects.get_by_natural_key(app_label, model)
-        except (ValueError, ContentType.DoesNotExist):
+        query = Q(pk__in=[])
+        for label in get_plugin_config("netbox_planning", "object_tab_models") or ():
+            app_label, _dot, model = str(label).lower().partition(".")
+            if app_label and model:
+                query |= Q(app_label=app_label, model=model)
+        content_types = {f"{ct.app_label}.{ct.model}": ct for ct in ContentType.objects.filter(query)}
+        if raw_type.isdigit():
+            content_type = next((ct for ct in content_types.values() if ct.pk == int(raw_type)), None)
+        else:
+            content_type = content_types.get(raw_type.lower())
+        if content_type is None:
             return None
         model_class = content_type.model_class()
         if model_class is None or not hasattr(model_class.objects, "restrict"):

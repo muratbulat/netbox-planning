@@ -346,8 +346,10 @@
         info.el.setAttribute("title", windowTooltip(p));
         info.el.dataset.warnings = String((p.warnings || []).length);
       } else {
-        const detail = p.kind === "task" ? `${p.board_name} · ${p.status_name}` : p.board_name;
-        info.el.setAttribute("title", p.editable ? detail : `${detail} · ${S.readOnly}`);
+        // A board or status the viewer may not view comes as null and is left out.
+        const parts = p.kind === "task" ? [p.board_name, p.status_name] : [p.board_name];
+        if (!p.editable) parts.push(S.readOnly);
+        info.el.setAttribute("title", parts.filter(Boolean).join(" · "));
       }
       decorate(info.el, p);
       info.el.dataset.kind = p.kind;
