@@ -32,6 +32,8 @@ SESSION = sessions()
 OUT = output_dir("m2")
 DEVICE = f"/dcim/devices/{IDS['device']}/"
 TAB = DEVICE + "planning-tasks/"
+# The shared seed (tests/e2e/seed_m5.py) adds an overdue M5 task linked to e2e-sw1; it is open and admin sees it.
+M5_SW1 = "M5 Overdue firmware on sw1"
 SITE_TAB = f"/dcim/sites/{IDS['site']}/planning-tasks/"
 
 TEXT = {
@@ -99,7 +101,7 @@ with sync_playwright() as pw:
         "device page: Tasks tab with badge of open tasks",
         lambda: (
             tab_link(page, "Tasks").count() == 1
-            and tab_link(page, "Tasks").locator(".badge").inner_text().strip() == "2",
+            and tab_link(page, "Tasks").locator(".badge").inner_text().strip() == "3",
             tab_link(page, "Tasks").inner_text(),
         ),
     )
@@ -115,7 +117,7 @@ with sync_playwright() as pw:
     shot(page, "en-light-device-tab")
     check(
         "tab lists open tasks by default",
-        lambda: (table_titles(page) == ["Hidden task", "M2 open on sw1"], table_titles(page)),
+        lambda: (table_titles(page) == ["Hidden task", "M2 open on sw1", M5_SW1], table_titles(page)),
     )
     check(
         "tab shows status, priority, board and assignees",
@@ -131,7 +133,10 @@ with sync_playwright() as pw:
     page.wait_for_load_state("networkidle")
     check(
         "All shows the closed task too",
-        lambda: (table_titles(page) == ["Hidden task", "M2 closed on sw1", "M2 open on sw1"], table_titles(page)),
+        lambda: (
+            table_titles(page) == ["Hidden task", "M2 closed on sw1", "M2 open on sw1", M5_SW1],
+            table_titles(page),
+        ),
     )
 
     # Add task from the tab: the device is pre-linked.
