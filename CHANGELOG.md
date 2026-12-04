@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 ## [0.0.1] - Unreleased
 
 ### Added
+- M6 planned changes: record an edit of a NetBox object (or a new object) on a
+  task and apply it later. Plan from an object page (*Plan change*), field
+  picker validated through the target's REST serializer, secrets stripped, a
+  deny-list of sensitive models, `plannable_models`, `require_approval` and
+  `allow_self_approval` settings, approve/revoke (custom `approve` action,
+  four-eyes by default), confirmed apply with stale detection and explicit
+  overwrite, retry of failed changes, warnings (overlap, past, task window,
+  other window, change freeze, gone target), a *Planned changes* tab, badge
+  and alert on object pages, calendar items, REST (`planned-changes/`,
+  `preview`, `approve`, `revoke`, `apply`, `cancel`, `map`), GraphQL
+  (`planning_planned_change`), ObjectChange and journal audit trail and the
+  `planned_change_applied` signal (`docs/planned-changes.md`).
 - *Planning > Kanban*: the way into the kanban boards. Reopens the board last
   used in the kanban view while it stays visible, opens the only visible board
   directly, or lists the visible boards; *Switch board* on the kanban view

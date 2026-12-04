@@ -40,6 +40,7 @@ M5 (`navigation.py`):
 | Work | Kanban | `/plugins/planning/kanban/` (last board if still visible, the only board, or a chooser) | `view_board` + `view_task` | |
 | Work | Boards | `/plugins/planning/boards/` | `view_board` | Add, Import |
 | Work | Milestones | `/plugins/planning/milestones/` | `view_milestone` | Add, Import |
+| Work | Planned changes | `/plugins/planning/planned-changes/` | `view_plannedchange` | none (plan from an object page) |
 | Maintenance | Maintenance Windows | `/plugins/planning/maintenance-windows/` | `view_maintenancewindow` | Add, Import |
 | Maintenance | Impacts | `/plugins/planning/maintenance-impacts/` | `view_maintenanceimpact` | Add |
 | Configuration | Statuses | `/plugins/planning/statuses/` | `view_taskstatus` | Add, Import |
@@ -47,8 +48,7 @@ M5 (`navigation.py`):
 | Configuration | References | `/plugins/planning/task-references/` | `view_taskreference` | Add, Import |
 | Configuration | Calendar feeds | `/plugins/planning/feed-tokens/` | authenticated (own tokens) | Add |
 
-*My work* replaces the planned *My tasks* filtered-list entry. *Planned
-changes* (Maintenance/Operations group) comes with M6.
+*My work* replaces the planned *My tasks* filtered-list entry.
 
 ### 2.1 My work (`/plugins/planning/my-work/`, M5)
 
@@ -270,6 +270,36 @@ planned-change summary, maintenance window panel, tags, custom fields.
   when stale), conflicts summary, and *Apply change* / *Back*. After apply:
   link to the object's change log entry and the object.
 
+**As built (M6).** Differences from the above:
+
+- **List** columns: ID, Task, Kind, Object type, Object, Fields, Planned
+  for, Effective date, State, Planned by, Approved by, Applied by (note and
+  more via the table configuration). Filters: search, state, open, kind,
+  object type, board, task; no date-range filter and no *Stale* column (the
+  stale check is on the change page, the preview and the apply
+  confirmation). No *Add* button: changes are planned from an object page.
+- **Plan form** (`/planned-changes/plan/?object_type=&object_id=&task=`):
+  task selector (only tasks the user may view), *Planned for*, *Note*, and the
+  target's own edit form with a *Fields to change* checklist; only ticked
+  fields are recorded. There is no *Create a new task* modal: the task must
+  exist. Banner: "Saving records what you changed on the task. Nothing is
+  written to this object now - someone applies it when the work is done."
+  (with an em dash).
+- **Detail page**: *Changes* table (*Field | Planned from | Live now | Planned
+  to*, stale rows badged *changed since planning*), *Warnings* panel, a
+  *Planned change* summary, a *Timeline* (planned, approved, applied, failed,
+  cancelled; *Waiting for approval* while approval is required), and the
+  buttons *Approve*, *Revoke approval*, *Apply*, *Edit note and date*,
+  *Delete* and *Cancel change* (with an optional reason) according to
+  `allowed_actions()`.
+- **Apply confirmation**: the same diff, an *Overwrite the current values*
+  checkbox (a refused stale apply re-renders the page with status 409) and a
+  *confirm* checkbox.
+- **Object pages** (models of `object_tab_models`): a *Plan change* button
+  (needs `add_plannedchange` and a plannable type), a *Planned changes* tab
+  with an open/all switch and a badge counting open changes, and an alert
+  "N planned changes · next DATE · task".
+
 ## 7. Calendar (`/plugins/planning/calendar/`)
 
 FullCalendar standard bundle, configured to match Danbyte:
@@ -311,8 +341,8 @@ the page shows the same data as a grouped list.
   outages (flash icon) are shown; change-freeze windows carry a snowflake
   and windows with a schedule warning a warning icon and outline. Their
   tooltip lists kind, status, provider, freeze and the warnings. Windows
-  are read-only here. Planned changes appear with M6, and the page says
-  so.
+  are read-only here. Planned changes (M6) are all-day violet items with
+  the state in their class; they open the change page and cannot be dragged.
 - Week and day views open scrolled to 07:00 inside a fixed-height grid;
   all 24 hours stay reachable by scrolling and nothing is hidden. Month
   and agenda grow with their content.

@@ -87,6 +87,22 @@ Functions in `API_VERSION` 1.x are only extended (new optional keyword arguments
 incompatibly; a removal needs a major version and one release with a deprecation warning. The API does not depend
 on any consumer: netbox-planning never imports another plugin.
 
+### Signals
+
+Outgoing Django signals in `netbox_planning.signals`, sent with `send_robust` after the change commits (a failing
+receiver is logged and affects neither the change nor other receivers). `user` is the user of the active request
+context, else `None`.
+
+| Signal | kwargs |
+|---|---|
+| `task_created` | `task`, `user` |
+| `task_status_changed` | `task`, `old_status`, `new_status`, `user` |
+| `task_closed` | `task`, `user` |
+| `planned_change_applied` | `change`, `user` (the applied `PlannedChange`; `change.object_type`, `change.object_id`, `change.created_object_id` say what was written) |
+
+Planned changes themselves are managed through the REST API and the UI, not the Python API: see
+[planned changes](planned-changes.md).
+
 ## REST API
 
 | Request | Permission | Result |
@@ -96,6 +112,9 @@ on any consumer: netbox-planning never imports another plugin.
 | `GET /api/plugins/planning/tasks/?object_type=dcim.device&object_id=17` | `view_task` | tasks linked to the object |
 | `GET /api/plugins/planning/tasks/?reference=CVE-2026-1234` / `?reference_scheme=cve` | `view_task` | tasks with the reference |
 | `GET /api/plugins/planning/tasks/?source=…&external_id=…` | `view_task` | the integration's task |
+
+Planned changes (`/api/plugins/planning/planned-changes/`, with `approve`, `revoke`, `apply`, `cancel`, `preview`
+and `map` actions) are described in [planned changes](planned-changes.md#rest-api).
 
 Upsert body: `source` and `external_id` (required), any writable task field, and optionally
 `object_links: [{object_type, object_id, note?}]` and `references: [{scheme, identifier, link?, note?}]`. On
@@ -111,7 +130,7 @@ only what the requester may view.
 
 Read-only query fields `planning_board`, `planning_task_status`, `planning_milestone`, `planning_task`,
 `planning_task_object`, `planning_task_reference`, `planning_maintenance_window` and
-`planning_maintenance_impact`, each with a `_list` variant (filters and pagination). Types are named
+`planning_maintenance_impact` and `planning_planned_change`, each with a `_list` variant (filters and pagination). Types are named
 `Planning…Type`. Example:
 
 ```graphql

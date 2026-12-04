@@ -58,7 +58,8 @@ and appear in every feed that includes maintenance.
 
 A feed **never** shows: objects you cannot view, names of related objects
 you cannot view, people (assignees, creators), comments, undated tasks, or
-planned changes.
+[planned changes](planned-changes.md) (they appear on the calendar page and in
+its JSON, not in iCalendar feeds).
 
 ## Freshness and limits
 
