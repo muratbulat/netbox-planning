@@ -66,8 +66,13 @@ class FeedTokenAddView(LoginRequiredMixin, View):
     template_name = "netbox_planning/feed_token_add.html"
     result_template_name = "netbox_planning/feed_token_created.html"
 
+    @staticmethod
+    def context(request, form):
+        # A superuser's feed shows every board and window in NetBox: say so before the token is created.
+        return {"form": form, "superuser": request.user.is_superuser}
+
     def get(self, request):
-        return _private(render(request, self.template_name, {"form": FeedTokenForm(user=request.user)}))
+        return _private(render(request, self.template_name, self.context(request, FeedTokenForm(user=request.user))))
 
     def post(self, request):
         form = FeedTokenForm(request.POST, user=request.user)
@@ -94,7 +99,7 @@ class FeedTokenAddView(LoginRequiredMixin, View):
                     render(request, self.result_template_name, {"token": token, "feed_url": feed_url(request, secret)}),
                     secret=True,
                 )
-        return _private(render(request, self.template_name, {"form": form}))
+        return _private(render(request, self.template_name, self.context(request, form)))
 
 
 class FeedTokenRevokeView(LoginRequiredMixin, View):

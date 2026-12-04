@@ -1,29 +1,38 @@
-{% extends 'generic/_base.html' %}
+{% extends 'base/base.html' %}
 {% load i18n %}
 {# The new feed's address, shown once (feed_token_views.FeedTokenAddView.post). Served with no-store and no-referrer. #}
+{# A bare page on purpose: NetBox's layout carries external links (sidebar, footer); this page links only back to #}
+{# the plugin's feed list, so nothing on it can send the address anywhere else. #}
 
 {% block title %}{% trans "Calendar feed created" %}{% endblock %}
 
-{% block content %}
-  <div class="card mt-3">
-    <h2 class="card-header">{{ token.name }}</h2>
-    <div class="card-body">
-      <div class="alert alert-warning" role="alert" data-testid="feed-token-once-warning">
-        <i class="mdi mdi-alert" aria-hidden="true"></i>
-        {% trans "Copy this address now. It is shown only once and cannot be displayed again. Anyone who has it can read your planning calendar; keep it private." %}
+{% block layout %}
+  <div class="page">
+    <div class="page-wrapper">
+      <div class="container-xl py-4">
+        <h1 class="page-title mb-3">{% trans "Calendar feed created" %}</h1>
+        <div class="card">
+          <h2 class="card-header">{{ token.name }}</h2>
+          <div class="card-body">
+            <div class="alert alert-warning" role="alert" data-testid="feed-token-once-warning">
+              <i class="mdi mdi-alert" aria-hidden="true"></i>
+              {% trans "Copy this address now. It is shown only once and cannot be displayed again. Anyone who has it can read your planning calendar; keep it private." %}
+            </div>
+            <label for="nbp-feed-url" class="form-label">{% trans "Feed address" %}</label>
+            <div class="input-group">
+              <input type="text" class="form-control font-monospace" id="nbp-feed-url" value="{{ feed_url }}" readonly
+                     autocomplete="off" spellcheck="false" data-testid="feed-token-url">
+              <button type="button" class="btn btn-primary copy-content" data-clipboard-target="#nbp-feed-url" data-testid="feed-token-copy">
+                <i class="mdi mdi-content-copy" aria-hidden="true"></i> {% trans "Copy" %}
+              </button>
+            </div>
+            <p class="form-text mt-2 mb-0">{% trans "Add it to your calendar app as a subscription (an internet or network calendar), not as a one-time import." %}</p>
+          </div>
+          <div class="card-footer text-end">
+            <a href="{% url 'plugins:netbox_planning:feedtoken_list' %}" class="btn btn-primary">{% trans "Done" %}</a>
+          </div>
+        </div>
       </div>
-      <label for="nbp-feed-url" class="form-label">{% trans "Feed address" %}</label>
-      <div class="input-group">
-        <input type="text" class="form-control font-monospace" id="nbp-feed-url" value="{{ feed_url }}" readonly
-               autocomplete="off" spellcheck="false" data-testid="feed-token-url">
-        <button type="button" class="btn btn-primary copy-content" data-clipboard-target="#nbp-feed-url" data-testid="feed-token-copy">
-          <i class="mdi mdi-content-copy" aria-hidden="true"></i> {% trans "Copy" %}
-        </button>
-      </div>
-      <p class="form-text mt-2 mb-0">{% trans "Add it to your calendar app as a subscription (an internet or network calendar), not as a one-time import." %}</p>
-    </div>
-    <div class="card-footer text-end">
-      <a href="{% url 'plugins:netbox_planning:feedtoken_list' %}" class="btn btn-outline-secondary">{% trans "Done" %}</a>
     </div>
   </div>
-{% endblock content %}
+{% endblock layout %}
