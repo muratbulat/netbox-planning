@@ -25,7 +25,7 @@ the NetBox mechanism that will carry it, and a classification.
 | **Deferred** | Planned, after v1.0 |
 | **Omitted** | Not reproduced; reason given |
 
-**Status** (reconciled with the code, tests and history on 2026-12-03, commit
+**Status** (the calendar-sources row, section 7 and the REST row updated for 0.1.0rc1 on 2026-12-04; otherwise reconciled with the code, tests and history on 2026-12-03, commit
 after `c4bc1cb`):
 
 | Status | Meaning |
@@ -112,7 +112,7 @@ NetBox mechanisms are verified against v4.7.6 in
 |---|---|---|---|---|---|---|---|
 | Month view (Mon-first, ISO weeks) | L | 6×7 grid, bars tinted by status | FullCalendar `dayGridMonth`, `firstDay: 1`, `weekNumbers` | Parity | M4 | Tested | `test_calendar`, e2e calendar |
 | Week and day views | S | Hour grid, all-day band, now-line | FullCalendar `timeGridWeek`/`timeGridDay` | Parity | M4 | Tested | e2e calendar (07:00 scroll, slots) |
-| Sources: tasks, milestones, planned changes, maintenance | L S | Exactly four (`calendar.py`) | Feed endpoint returning the four kinds, plus outages as a maintenance kind | Parity | M4 | Partial | tasks, milestones, maintenance, outages tested; planned changes need M6 (`unavailable_kinds`) |
+| Sources: tasks, milestones, planned changes, maintenance | L S | Exactly four (`calendar.py`) | Feed endpoint returning the four kinds, plus outages as a maintenance kind | Parity | M4 | Tested | tasks, milestones, maintenance, outages and (M6) planned changes; `unavailable_kinds` is empty |
 | Board filter (not applied to events) | S | Deliberate | Same, plus kind toggles | Parity | M4 | Tested | `test_calendar`, e2e calendar |
 | Drag to reschedule tasks and milestones | S | Moves both dates; times untouched | FullCalendar `eventDrop` → permission-checked endpoint | Parity | M4 | Tested | If-Match conflicts, validation, permission loss; e2e calendar |
 | Timezone | L S | Badge; mixed server/user/browser TZ (quirk) | Single rule: user preference, else `TIME_ZONE`; times serialised with offsets | Improved | M4 | Tested | `TimezoneTest`, DST checks in e2e calendar |
@@ -135,16 +135,16 @@ NetBox mechanisms are verified against v4.7.6 in
 
 | Feature | Ev. | Danbyte behaviour | NetBox mechanism | Class | MS | Status (2026-12-03) | Evidence |
 |---|---|---|---|---|---|---|---|
-| Record a change against an existing object | L S | Target edit form in "plan mode"; only changed keys stored with `before` | Plugin *Plan change* form: pick fields, enter values; validated through the target's REST serializer (`partial=True`); diff stored | Adapted | M6 | Not implemented | M6 |
-| Plan creation of a new object | S | `kind=create`, validated at plan time | Same, `kind=create` | Parity | M6 | Not implemented | M6 |
-| Change preview (from → to) | L | Field-level diff with labels | Diff table rendered from `display` and live values | Parity | M6 | Not implemented | M6 |
-| Secrets never stored | S | Write-only fields matching a secret pattern stripped | Same rule | Parity | M6 | Not implemented | M6 |
-| Stale detection at apply | S | 409 with stale fields; "Overwrite and apply" | Apply confirmation view shows stale fields; overwrite needs an explicit checkbox | Parity | M6 | Not implemented | M6 |
-| Conflict detection between plans | — | Multiple plans per object allowed; conflicts only at apply | Warn when two open plans touch the same field of the same object, or when a change date falls outside its task's maintenance window | Extension | M6 | Not implemented | M6 (maintenance-only warnings exist in `services/conflicts.py`) |
-| Explicit approval | — | None; Apply runs immediately with no confirmation (L) | New `approved` state; custom permission action `approve`; optional four-eyes (approver ≠ author) | Extension | M6 | Not implemented | M6 |
-| Explicit confirmation before apply | L | None | Confirmation view (POST with confirm token) | Improved | M6 | Not implemented | M6 |
-| Apply attribution and audit | S | Change log + journal note on target | Applied inside NetBox's change-logging request context → `ObjectChange` by the applying user; journal entry on target and task | Parity | M6 | Not implemented | M6 |
-| Planned-change badge and tab on object pages | S | Header pill, list markers, field markers, rack ghost | Header badge + *Planned changes* tab; list/field markers and rack ghost omitted | Adapted | M6 | Not implemented | M6 |
+| Record a change against an existing object | L S | Target edit form in "plan mode"; only changed keys stored with `before` | Plugin *Plan change* form: pick fields, enter values; validated through the target's REST serializer (`partial=True`); diff stored | Adapted | M6 | Tested | `PlanTest`, `e2e_m6` plan flow |
+| Plan creation of a new object | S | `kind=create`, validated at plan time | Same, `kind=create` | Parity | M6 | Tested | `PlanTest` create cases, REST create |
+| Change preview (from → to) | L | Field-level diff with labels | Diff table rendered from `display` and live values | Parity | M6 | Tested | `display_rows`, REST `preview`, detail page diff (`e2e_m6`) |
+| Secrets never stored | S | Write-only fields matching a secret pattern stripped | Same rule | Parity | M6 | Tested | `PLAN_SECRET_FIELD_RE`, secret custom fields (`SecurityReviewTest`) |
+| Stale detection at apply | S | 409 with stale fields; "Overwrite and apply" | Apply confirmation view shows stale fields; overwrite needs an explicit checkbox | Parity | M6 | Tested | `ApplyStale` → 409, overwrite checkbox (`LifecycleTest`, `e2e_m6` stale flow) |
+| Conflict detection between plans | — | Multiple plans per object allowed; conflicts only at apply | Warn when two open plans touch the same field of the same object, or when a change date falls outside its task's maintenance window | Extension | M6 | Tested | `checks()`: overlap, past, outside_window, window, freeze, gone (`VisibilityAndChecksTest`) |
+| Explicit approval | — | None; Apply runs immediately with no confirmation (L) | New `approved` state; custom permission action `approve`; optional four-eyes (approver ≠ author) | Extension | M6 | Tested | `approve_plannedchange`, `require_approval`, `allow_self_approval` (`LifecycleTest`, `e2e_m6`) |
+| Explicit confirmation before apply | L | None | Confirmation view (POST with confirm token) | Improved | M6 | Tested | apply confirmation view, keyboard apply (`e2e_m6`) |
+| Apply attribution and audit | S | Change log + journal note on target | Applied inside NetBox's change-logging request context → `ObjectChange` by the applying user; journal entry on target and task | Parity | M6 | Tested | ObjectChange with `request_id`, journals on target and task, `planned_change_applied` signal (`LifecycleTest`) |
+| Planned-change badge and tab on object pages | S | Header pill, list markers, field markers, rack ghost | Header badge + *Planned changes* tab; list/field markers and rack ghost omitted | Adapted | M6 | Tested | tab badge, *Plan change* button, alert (`UITest`, `e2e_m6`, `QueryBudgetTest`) |
 | Apply in bulk / scheduled | — | — | NetBox background job applying approved changes for a task | Deferred | post-1.0 | Deferred | post-1.0 |
 | Branch-based staging | — | — | Optional hand-off to netbox-branching | Deferred | post-1.0 | Deferred | post-1.0 |
 
@@ -159,7 +159,7 @@ NetBox mechanisms are verified against v4.7.6 in
 | Daily digest section | S | Monitoring digest "Planned work" | Covered by the reminder e-mail | Omitted | — | Omitted | — |
 | Event-rule integration | — | — | Model events flow through NetBox event rules / webhooks automatically | Extension | M1 | Implemented | inherited from `NetBoxModel`; no plugin test |
 | iCalendar feed | S | `calendar.ics?token=<API token>`; no DTSTAMP; task times dropped | Per-user, revocable, read-only **feed token**; RFC 5545 compliant (DTSTAMP, times kept) | Improved | M5 | Tested (M5) | `calendar.ics`, token pages and REST `feed-tokens/`; hashed secrets, board scope, 5-minute cache, 1000-event cap |
-| REST API | L S | `/api/planning/...` | `/api/plugins/planning/...` NetBox REST conventions, brief mode, filters | Parity | M1–M6 | Partial | M1, M2 (`link`, `upsert`, link/reference filters) and M4 endpoints tested, OpenAPI schema tested; M3 `move` and `quick-add` implemented; M5 `feed-tokens/`, `tasks/overdue/` and `dismiss-overdue/` implemented; M6 actions missing |
+| REST API | L S | `/api/planning/...` | `/api/plugins/planning/...` NetBox REST conventions, brief mode, filters | Parity | M1–M6 | Partial | M1, M2 (`link`, `upsert`, link/reference filters) and M4 endpoints tested, OpenAPI schema tested; M3 `move` and `quick-add` implemented; M5 `feed-tokens/`, `tasks/overdue/` and `dismiss-overdue/` implemented; M6 `planned-changes/` with `preview`, `approve`, `revoke`, `apply`, `cancel`, `map` tested |
 | GraphQL | — | — | Strawberry types for all models | Extension | M2 | Tested | M2: `planning_*` queries for the eight models so far, nested permissions; `test_m2_graphql`, e2e M2 |
 
 ## 9. Integration with future plugins
