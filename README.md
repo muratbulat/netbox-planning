@@ -4,8 +4,10 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: pre-release (0.0.1, unreleased).** Milestones M1–M6 are
-implemented; the 0.1.0 hardening (M7) is next. See the
+**Status: Release candidate 0.1.0rc1.** Milestones M1–M6 and the M7 security
+hardening are implemented and tested; see the
+[release notes](docs/release-notes/0.1.0rc1.md) and the
+[known limitations](docs/known-limitations.md). See the
 [roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
 
 ## Features
@@ -38,6 +40,14 @@ bundled; no internet access is needed at runtime.
 
 ## Documentation
 
+- Installing, upgrading and rolling back: [`docs/install.md`](docs/install.md)
+- Settings: [`docs/configuration.md`](docs/configuration.md)
+- User guide (tour of all features): [`docs/user-guide.md`](docs/user-guide.md)
+- Calendar: [`docs/calendar.md`](docs/calendar.md)
+- Security overview: [`docs/security.md`](docs/security.md)
+- Compatibility: [`docs/compatibility.md`](docs/compatibility.md)
+- Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
+- Release notes: [`docs/release-notes/0.1.0rc1.md`](docs/release-notes/0.1.0rc1.md)
 - Architecture: [`docs/architecture/`](docs/architecture/)
 - Research: [`docs/research/`](docs/research/)
 - Using the Kanban board: [`docs/kanban.md`](docs/kanban.md)
