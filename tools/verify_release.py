@@ -50,9 +50,9 @@ def _read_init_fallback_version() -> str:
 
 def _read_latest_changelog_version() -> str:
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    m = re.search(r"(?m)^## \[(\d+\.\d+\.\d+)\]", text)
+    m = re.search(r"(?m)^## \[(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?)\]", text)
     if not m:
-        raise SystemExit("FAIL: could not find a '## [X.Y.Z]' entry in CHANGELOG.md")
+        raise SystemExit("FAIL: could not find a '## [X.Y.Z]' (PEP 440) entry in CHANGELOG.md")
     return m.group(1)
 
 
