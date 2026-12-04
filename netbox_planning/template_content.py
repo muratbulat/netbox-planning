@@ -178,7 +178,7 @@ class OverdueAlert(PluginTemplateExtension):
         user = request.user
         if not user.is_authenticated or not user.has_perm("netbox_planning.view_task"):
             return ""
-        tasks = my_work.overdue_for(user, obj)
+        tasks, total = my_work.overdue_page(user, obj, limit=ALERT_LIMIT)
         if not tasks:
             return ""
         today = calendar.local_now(user).date()
@@ -186,11 +186,10 @@ class OverdueAlert(PluginTemplateExtension):
             "netbox_planning/inc/overdue_alert.html",
             extra_context={
                 "tasks": [
-                    {"task": task, "days": (today - task.due_date).days if task.due_date else 0}
-                    for task in tasks[:ALERT_LIMIT]
+                    {"task": task, "days": (today - task.due_date).days if task.due_date else 0} for task in tasks
                 ],
-                "total": len(tasks),
-                "more": max(0, len(tasks) - ALERT_LIMIT),
+                "total": total,
+                "more": max(0, total - ALERT_LIMIT),
                 "return_url": request.get_full_path(),
             },
         )

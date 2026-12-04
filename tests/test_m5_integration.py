@@ -124,6 +124,18 @@ class OverdueAlertTest(IntegrationBase):
         self.assertContains(response, "more in My work")
         self.assertLessEqual(len(many), len(one) + 1)
 
+    def test_alert_loads_only_the_tasks_it_shows(self):
+        from netbox_planning.services import my_work
+        from netbox_planning.template_content import ALERT_LIMIT
+
+        for n in range(12):
+            self.task(f"Many {n}", due=self.today - DAY)
+        tasks, total = my_work.overdue_page(self.user, self.site, limit=ALERT_LIMIT)
+        self.assertEqual((len(tasks), total), (ALERT_LIMIT, 13))
+        response = self.site_page()
+        self.assertEqual(response.content.decode().count('data-testid="overdue-alert-row"'), ALERT_LIMIT)
+        self.assertContains(response, "more in My work")
+
 
 class DismissViewTest(IntegrationBase):
     def url(self, task):
