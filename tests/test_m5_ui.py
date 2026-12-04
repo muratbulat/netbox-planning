@@ -327,7 +327,8 @@ class FeedTokenPagesTest(TestCase):
         grant(self.user, Board, constraints={"slug": "visible"})
 
     def create(self, **data):
-        payload = {"name": "Phone", "include": ["tasks", "milestones"], "days": "30", **data}
+        payload = {"name": "Phone", "scope": "chosen" if "boards" in data else "all"}
+        payload.update({"include": ["tasks", "milestones"], "days": "30", **data})
         return self.client.post(reverse(TOKEN_ADD), payload)
 
     def test_anonymous_is_sent_to_login(self):
@@ -344,6 +345,7 @@ class FeedTokenPagesTest(TestCase):
 
     def test_list_shows_own_tokens_only(self):
         mine, _ = feeds.create_token(self.user, name="My phone", boards=[self.board])
+        CalendarFeedToken.objects.filter(pk=mine.pk).update(all_boards=False)  # create_token sets it (integration)
         theirs, _ = feeds.create_token(self.intruder, name="Their laptop")
         self.user.is_superuser = True
         self.user.save()
@@ -363,10 +365,45 @@ class FeedTokenPagesTest(TestCase):
 
     def test_list_hides_boards_the_owner_can_no_longer_view(self):
         token, _ = feeds.create_token(self.user, name="Phone", boards=[self.board])
+        CalendarFeedToken.objects.filter(pk=token.pk).update(all_boards=False)
         token.boards.add(self.hidden)
         content = self.client.get(reverse(TOKENS)).content.decode()
         self.assertNotIn("Hidden board", content)
+        self.assertIn("Visible board", content)
         self.assertIn("+1 no longer visible", content)
+        self.assertNotIn("All boards", content)
+        token.boards.clear()
+        content = self.client.get(reverse(TOKENS)).content.decode()
+        self.assertIn("No boards (the feed is empty)", content)  # a scoped token never reads as "all boards"
+
+    def test_list_shows_all_boards(self):
+        token, _ = feeds.create_token(self.user, name="Phone")
+        CalendarFeedToken.objects.filter(pk=token.pk).update(all_boards=True)
+        content = self.client.get(reverse(TOKENS)).content.decode()
+        self.assertIn("All boards", content)
+
+    def test_board_scope_choice(self):
+        form = FeedTokenForm({"name": "x", "scope": "chosen", "include": ["tasks"], "days": 60}, user=self.user)
+        self.assertFalse(form.is_valid())
+        self.assertIn("boards", form.errors)
+        form = FeedTokenForm(
+            {"name": "x", "scope": "all", "boards": [self.board.pk], "include": ["tasks"], "days": 60}, user=self.user
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["boards"], [])  # "all boards" ignores a stale selection
+        self.assertFalse(FeedTokenForm({"name": "x", "include": ["tasks"], "days": 60}, user=self.user).is_valid())
+        self.create(boards=[self.board.pk])
+        self.assertEqual(list(CalendarFeedToken.objects.get(user=self.user).boards.all()), [self.board])
+        CalendarFeedToken.objects.all().delete()
+        self.create()
+        self.assertFalse(CalendarFeedToken.objects.get(user=self.user).boards.exists())
+
+    def test_superuser_warning(self):
+        warning = 'data-testid="feed-token-superuser-warning"'
+        self.assertNotIn(warning, self.client.get(reverse(TOKEN_ADD)).content.decode())
+        self.user.is_superuser = True
+        self.user.save()
+        self.assertIn(warning, self.client.get(reverse(TOKEN_ADD)).content.decode())
 
     def test_add_form(self):
         response = self.client.get(reverse(TOKEN_ADD))
@@ -388,6 +425,8 @@ class FeedTokenPagesTest(TestCase):
         self.assertTrue(url.startswith("http://testserver/plugins/planning/calendar.ics?token="))
         secret = url.split("token=", 1)[1]
         self.assertEqual(len(secret), feeds.SECRET_LENGTH)
+        self.assertEqual(re.findall(r'(?:href|src|action)="(?:https?:)?//[^"]*"', content), [])  # no external links
+        self.assertNotIn("<form", content)
         for testid in ("feed-token-url", "feed-token-copy", "feed-token-once-warning"):
             self.assertIn(f'data-testid="{testid}"', content)
         token = CalendarFeedToken.objects.get(user=self.user)
