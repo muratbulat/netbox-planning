@@ -371,16 +371,21 @@ class FeedTokenPagesTest(TestCase):
         self.assertNotIn("Hidden board", content)
         self.assertIn("Visible board", content)
         self.assertIn("+1 no longer visible", content)
-        self.assertNotIn("All boards", content)
+        self.assertNotIn("All visible boards", content)
+        self.assertNotIn("No visible boards", content)
+        token.boards.remove(self.board)  # only the hidden board is left
+        content = self.client.get(reverse(TOKENS)).content.decode()
+        self.assertIn("No visible boards (the feed is empty)", content)
+        self.assertNotIn("Hidden board", content)
         token.boards.clear()
         content = self.client.get(reverse(TOKENS)).content.decode()
-        self.assertIn("No boards (the feed is empty)", content)  # a scoped token never reads as "all boards"
+        self.assertIn("No visible boards (the feed is empty)", content)  # a scoped token never reads as "all boards"
 
     def test_list_shows_all_boards(self):
         token, _ = feeds.create_token(self.user, name="Phone")
         CalendarFeedToken.objects.filter(pk=token.pk).update(all_boards=True)
         content = self.client.get(reverse(TOKENS)).content.decode()
-        self.assertIn("All boards", content)
+        self.assertIn("All visible boards", content)
 
     def test_board_scope_choice(self):
         form = FeedTokenForm({"name": "x", "scope": "chosen", "include": ["tasks"], "days": 60}, user=self.user)
@@ -393,10 +398,14 @@ class FeedTokenPagesTest(TestCase):
         self.assertEqual(form.cleaned_data["boards"], [])  # "all boards" ignores a stale selection
         self.assertFalse(FeedTokenForm({"name": "x", "include": ["tasks"], "days": 60}, user=self.user).is_valid())
         self.create(boards=[self.board.pk])
-        self.assertEqual(list(CalendarFeedToken.objects.get(user=self.user).boards.all()), [self.board])
+        token = CalendarFeedToken.objects.get(user=self.user)
+        self.assertEqual(list(token.boards.all()), [self.board])
+        self.assertFalse(token.all_boards)
         CalendarFeedToken.objects.all().delete()
         self.create()
-        self.assertFalse(CalendarFeedToken.objects.get(user=self.user).boards.exists())
+        token = CalendarFeedToken.objects.get(user=self.user)
+        self.assertFalse(token.boards.exists())
+        self.assertTrue(token.all_boards)
 
     def test_superuser_warning(self):
         warning = 'data-testid="feed-token-superuser-warning"'
