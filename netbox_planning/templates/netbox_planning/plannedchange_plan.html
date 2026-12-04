@@ -39,6 +39,7 @@
         </div>
         <div class="col-12 col-md-9">
           {{ row.field }}
+          {# help_text is safe as in NetBox render_field: literal or render_markdown() (sanitized) #}
           {% if row.field.help_text %}<div class="form-text">{{ row.field.help_text|safe }}</div>{% endif %}
           {% for e in row.field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
         </div>
