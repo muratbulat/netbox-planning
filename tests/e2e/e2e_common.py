@@ -9,13 +9,13 @@ database; they are read from the state directory outside the repository and neve
 
 import json
 import os
-import platform
 import re
-import shlex
 import subprocess
 import sys
 import urllib.request
 from pathlib import Path
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 E2E_DIR = Path(__file__).resolve().parent
 PORT = int(os.environ.get("NBP_E2E_PORT", "8010"))
@@ -29,28 +29,10 @@ results, console_errors, failed_requests = [], [], []
 
 
 # ------------------------------------------------------------------ shell access to the isolated instance
-def _shell_prefix():
-    if os.environ.get("NBP_E2E_SHELL"):
-        return shlex.split(os.environ["NBP_E2E_SHELL"])
-    if platform.system() == "Windows":
-        return ["wsl.exe", "-d", os.environ.get("NBP_E2E_DISTRO", "NetBox-Lab"), "--"]
-    return []
-
-
-def _shell_path(path):
-    """The driver's path as seen by the shell that runs it (WSL path when the browser runs on Windows)."""
-    text = str(path)
-    if platform.system() == "Windows" and not os.environ.get("NBP_E2E_SHELL"):
-        drive, rest = text[0].lower(), text[2:].replace("\\", "/")
-        return f"/mnt/{drive}{rest}"
-    return text
-
-
 def e2e(*args, stdin=None):
-    """Run ``e2e.sh <args>`` and return its stdout."""
-    env_names = ("NBP_E2E_DB", "NBP_E2E_PORT", "NBP_E2E_STATE", "NBP_E2E_REDIS_DB", "NBP_PKG", "NETBOX_ROOT")
-    env = [f"{n}={os.environ[n]}" for n in env_names if os.environ.get(n)]
-    command = [*_shell_prefix(), "env", *env, "bash", _shell_path(E2E_DIR / "e2e.sh"), *args]
+    """Run ``e2e.sh <args>`` (native Linux, in NetBox-Lab) and return its stdout; the NBP_E2E_* environment is
+    inherited."""
+    command = ["bash", str(E2E_DIR / "e2e.sh"), *args]
     return subprocess.run(command, input=stdin, capture_output=True, text=True, check=True).stdout
 
 
@@ -173,12 +155,34 @@ def submit(page):
 
 
 # ------------------------------------------------------------------ condition-based waits (no fixed sleeps)
+class WaitTimeout(AssertionError):
+    """A condition-based wait did not see its condition in time: the check (or the suite) fails at once."""
+
+
+def _timed_out(what, timeout, error):
+    record(f"wait: {what[:100]}", False, f"not true within {timeout} ms")
+    raise WaitTimeout(f"not true within {timeout} ms: {what[:200]}") from error
+
+
 def wait_js(page, expression, arg=None, timeout=8000):
-    """True when the page expression becomes truthy within the timeout; False otherwise (the caller's check fails)."""
+    """Wait until the page expression is truthy; on timeout record a failure and raise ``WaitTimeout``.
+
+    A later step must never run against a page that did not reach the state it needs (a silent timeout only showed up
+    as a confusing failure further on). Use ``probe_js`` where a timeout is an expected outcome."""
+    try:
+        page.wait_for_function(expression, arg=arg, timeout=timeout)
+    except PlaywrightTimeoutError as error:
+        _timed_out(" ".join(expression.split()), timeout, error)
+    return True
+
+
+def probe_js(page, expression, arg=None, timeout=8000):
+    """True when the page expression becomes truthy within the timeout, False otherwise: only for waits whose
+    timeout is an expected outcome (a drag that never starts on a locked card)."""
     try:
         page.wait_for_function(expression, arg=arg, timeout=timeout)
         return True
-    except Exception:  # noqa: BLE001
+    except PlaywrightTimeoutError:
         return False
 
 
@@ -203,7 +207,8 @@ def mark_seen(page, selector):
 
 
 def wait_new(page, selector, timeout=8000):
-    """Wait for an element matching ``selector`` that appeared after ``mark_seen``; returns its text or None."""
+    """Wait for an element matching ``selector`` that appeared after ``mark_seen`` and return its text; on timeout
+    record a failure and raise ``WaitTimeout``."""
     try:
         handle = page.wait_for_function(
             "s => { const e = [...document.querySelectorAll(s)].find(x => !x.dataset.e2eSeen);"
@@ -211,9 +216,9 @@ def wait_new(page, selector, timeout=8000):
             arg=selector,
             timeout=timeout,
         )
-        return handle.json_value()
-    except Exception:  # noqa: BLE001
-        return None
+    except PlaywrightTimeoutError as error:
+        _timed_out(f"new {selector}", timeout, error)
+    return handle.json_value()
 
 
 def h1(page):
