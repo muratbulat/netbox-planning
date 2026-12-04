@@ -49,6 +49,7 @@ include = ["netbox_planning*"]
 [tool.setuptools.package-data]
 netbox_planning = [
     "templates/**/*.html",
+    "templates/**/*.txt",
     "static/**/*",
     "locale/**/*.mo",
     "locale/**/*.po",
