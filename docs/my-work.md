@@ -70,8 +70,9 @@ the task stays overdue in My work, on the board and in the calendar.
 The same is available in the REST API: `GET
 /api/plugins/planning/tasks/overdue/?object_type=dcim.device&object_id=17`
 and `POST /api/plugins/planning/tasks/<id>/dismiss-overdue/`
-([API specification §3.3](architecture/API_SPECIFICATION.md#33-actions);
-to be confirmed when the backend lands).
+([API specification §3.3](architecture/API_SPECIFICATION.md#33-actions)).
+The task list filters `assignee=me` (the *My work* rule) and `overdue=true`
+(in your calendar time zone) give the same selections in lists and exports.
 
 Design and security details: [UI/UX specification §2, §8, §10](architecture/UI_UX_SPECIFICATION.md),
 [security](architecture/SECURITY_AND_PERMISSIONS.md).

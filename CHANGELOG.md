@@ -139,11 +139,21 @@ All notable changes to this project are documented here. The format follows
   (DTSTAMP, task times kept, maintenance status). REST
   `/api/plugins/planning/feed-tokens/` (own tokens only; secret returned
   once on create). User guide: `docs/calendar-feeds.md`.
-- Notifications (bell and e-mail for assignment, team queueing, comments,
-  @mentions; daily reminders; opt-outs in the NetBox preferences; settings
-  `email_notifications`, `reminder_lookahead_days`, `base_url`), REST
-  `tasks/overdue/` and `tasks/{id}/dismiss-overdue/`, filters `assignee=me`
-  and `overdue=true`: being integrated, see `docs/notifications.md`.
+- Notifications: NetBox bell and plain-text e-mail (in the recipient's
+  language) when you are assigned, when a task is queued for your team, on
+  comments on tasks you follow and on `@mentions`; opt-outs per kind in the
+  NetBox preferences (the bell always stays). Hourly system job *Planning
+  reminders*: one digest e-mail per user and day from 06:00 local time and
+  a bell entry for each newly overdue task. Delivery is idempotent and
+  happens after the change commits; e-mail goes through the `low` queue.
+  Planning events reach NetBox event rules. Settings `email_notifications`,
+  `reminder_lookahead_days` and new `base_url`. User guide:
+  `docs/notifications.md`.
+- REST `GET tasks/overdue/` (optionally per object) and
+  `POST tasks/{id}/dismiss-overdue/`; task filters `assignee=me` (the My
+  work rule) and `overdue=true` (in the user's calendar time zone).
+- Integration signals `task_created`, `task_status_changed` and
+  `task_closed` in `netbox_planning.signals`, sent after commit.
 - Models `TaskOverdueDismissal`, `CalendarFeedToken`, `NotificationReceipt`
   (migrations `0004`, `0005`; private, not change-logged).
 - Turkish and English catalogs cover the M5 strings merged so far.
@@ -180,12 +190,23 @@ All notable changes to this project are documented here. The format follows
   REST API. The feed runs with the owner's current permissions, never names
   people or hidden related objects, and a board-scoped token never widens.
   The same 401 for every unusable token, no token in logs, Referer or the
-  browser cache; 5-minute server cache keyed without the secret (revocation
-  is immediate); at most 1000 events. Operators should mask `?token=` in
+  browser cache; no server-side cache, so revocation and permission changes
+  apply on the next request; at most 1000 events. Operators should mask `?token=` in
   web server access logs and set `base_url` when `ALLOWED_HOSTS = ['*']`
   (`docs/calendar-feeds.md`).
+- Notifications reach only active users who may view the task when it is
+  delivered, never the actor; `@mentions` of unknown or ineligible users are
+  ignored silently; e-mails name board and status only when visible. E-mail
+  links are built from `base_url` only, never from the request's Host
+  header (pending merge).
 
 ### Fixed
+- The task page and the task list showed assignees, team and creator to
+  anyone who could view the task; they now follow the board's rule (people
+  need `users.view_user`, teams `users.view_group`; you always see
+  yourself).
+- The calendar JSON endpoint and calendar page name related objects only
+  when the viewer may view them, as the iCalendar feed does (pending merge).
 - Creating the first link to an object type (UI or REST) failed with
   "Operation failed due to object-level permissions violation"; links of a
   type that already had links were unaffected.

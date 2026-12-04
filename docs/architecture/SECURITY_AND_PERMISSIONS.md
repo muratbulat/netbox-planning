@@ -101,7 +101,7 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | T9 | XSS via task title/description, status names, colours | Django autoescaping; markdown through NetBox's sanitising `markdown` filter; colours validated by `ColorField` (hex only); JSON for FullCalendar emitted with `json_script`/DRF, titles inserted as text, never HTML. |
 | T10 | Stored XSS / injection in ICS | RFC 5545 TEXT escaping and line folding; no user HTML in feeds. |
 | T11 | @mention spam / enumeration | Mentions resolve only to active users who can view the task; unknown names ignored silently. |
-| T12 | Denial of service via large calendar ranges or boards | Range limit (`calendar_max_days`), column pagination, `MAX_PAGE_SIZE`, indexed queries; feed responses cached 5 min per token. |
+| T12 | Denial of service via large calendar ranges or boards | Range limit (`calendar_max_days`), column pagination, `MAX_PAGE_SIZE`, indexed queries; feeds: at most 1000 events, range clamped to `calendar_max_days`, a constant number of queries per request; no server-side cache (deliberate deviation from the original "cached 5 min per token", so revocation and permission changes apply on the next request; clients may cache 5 min). |
 | T13 | Supply chain (vendored JS) | Pinned versions with SHA-256 lock file verified in CI; no CDN; licences recorded; Dependabot for GitHub Actions only. |
 | T14 | Integration API abuse by another plugin | Functions require an explicit, active `user` and perform the same permission checks, constraints included; `None`, anonymous and inactive users are refused (no implicit superuser: jobs act as a service user). Changes are change-logged under that user. Missing and hidden objects give the same error (implemented and tested in M2). |
 | T16 | Disclosure through object integration (M2): the *Tasks* tab and its badge, task filters by linked object or reference, GraphQL nested objects and filters, link and upsert errors, journal entries of the deletion cleanup | Only tasks the viewer may see, through links the viewer may see, are listed and counted; filters count only visible links and references; GraphQL restricts every level (hidden related object → `null`, hidden list items left out, single hidden object → same error as missing); a hidden or missing link target gets the same 403 message and nothing is linked; the cleanup journal entry names neither the object nor its type. |
@@ -140,8 +140,9 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 - ~~Known limitation: the M1 task detail page shows assignees to anyone who
   can view the task.~~ **Fixed in M5**: the task page follows the same rule
   as the board and drawer (assignees need `users.view_user`, the team
-  `users.view_group`; the viewer's own assignment is shown) *(backend; to
-  be confirmed at merge)*.
+  `users.view_group`; the viewer's own assignment is shown). The task list
+  columns follow the same rule, and so does the creator
+  (`services/visibility.py`, `test_m1_assignee_visibility`).
 
 ## 2c. My work, notifications and calendar feeds (M5)
 
@@ -178,12 +179,14 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 - **Host header**: absolute URLs use `base_url` when set, else the
   `ALLOWED_HOSTS`-validated request host; operators with
   `ALLOWED_HOSTS = ['*']` must set `base_url`.
-- **Cache and limits (T12)**: rendered feeds cached 5 minutes keyed by token
-  pk and a digest of its settings, never the secret; revocation, disabling,
-  expiry and owner deactivation take effect immediately (checked before the
-  cache); permission changes within 5 minutes. At most 1000 events per
-  feed; query count independent of the data.
-- **Notifications (T6, T11)** *(backend; to be confirmed at merge)*:
+- **No server cache, bounded size (T12)**: the feed is rendered for every
+  request, so revocation, disabling, expiry, owner deactivation and
+  permission changes take effect on the next request (a deliberate deviation
+  from the 5-minute server cache first specified; NETBOX_EXTENSION_POINTS
+  A25). Clients get `Cache-Control: private, max-age=300`. At most 1000
+  events per feed, days clamped to `calendar_max_days`, query count
+  independent of the data.
+- **Notifications (T6, T11)** (`services/notifications.py`):
   recipients must be active, able to view the task at send time and not the
   actor; `@mentions` resolve only to such users, unknown names are ignored
   silently; e-mails name board and status only when the recipient may view
@@ -192,6 +195,17 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
   administrators on planning event types do not apply per-recipient checks
   (NETBOX_EXTENSION_POINTS A25). NetBox stores the task title in the
   notification, so it stays readable if the recipient later loses access.
+  Receivers only schedule delivery after commit (a rolled-back change
+  notifies nobody); journal entries without an author notify nobody.
+- **Absolute links in e-mails** come from the `base_url` setting only, never
+  from a request's Host header; without `base_url` they are paths *(backend
+  security follow-up, pending merge)*.
+- **Calendar JSON** (`/api/plugins/planning/calendar/` and the calendar
+  page) names related objects only when the viewer may view them, as the
+  feed does *(backend security follow-up, pending merge)*.
+- **Filters**: `assignee=me` and `overdue=true` only narrow a queryset that
+  is already restricted by `view`; `tasks/overdue/` answers an empty list
+  for a malformed, unknown or hidden object (no oracle).
 
 ## 3. Audit logging
 

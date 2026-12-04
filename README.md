@@ -4,22 +4,35 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: pre-alpha.** Research and architecture are complete and awaiting
-review; the package is an installable scaffold without models or features
-yet. See the [roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
+**Status: pre-release (0.0.1, unreleased).** Milestones M1–M4 are
+implemented and tested, M5 is in acceptance; planned changes (M6) and the
+0.1.0 hardening (M7) are next. See the
+[roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
 
-## Planned features
+## Features
 
-- Kanban boards with custom statuses, drag-and-drop, quick-add and a task drawer
-- Tasks with priorities, tags as labels, assignees, teams, milestones and
-  links to any NetBox object
-- Calendar (month, week, day) of tasks, milestones, planned changes and
-  maintenance; iCalendar feeds with revocable feed tokens
-- Maintenance windows and outages with impacted objects
-- Planned changes to NetBox objects: preview, stale and conflict detection,
-  explicit approval, confirmed and change-logged apply
-- My tasks, NetBox notifications, e-mail reminders, REST and GraphQL APIs
-- An integration API for other plugins (e.g. vulnerability remediation)
+- Boards with board-specific statuses, milestones and tasks (priorities,
+  NetBox tags as labels, assignees, NetBox groups as teams, dates and
+  times), standard NetBox list, detail, import, bulk edit and REST views
+- Links from tasks to any NetBox object and external references (CVE,
+  advisories, tickets), a *Tasks* tab and *Add task* button on object pages,
+  GraphQL, and a Python and REST integration API for other plugins
+- Kanban board with drag and drop, keyboard alternative, quick add and a
+  task drawer
+- Calendar (month, week, day, agenda) of tasks, milestones and maintenance,
+  with drag to reschedule
+- Maintenance windows and outages with impacted objects and an upcoming
+  maintenance panel on object pages
+- My work page, *My tasks* dashboard widget and overdue alerts on object
+  pages (M5)
+- NetBox bell notifications, e-mail with per-user opt-outs and daily
+  reminders (M5)
+- iCalendar feeds with personal, revocable feed tokens (M5)
+- Every view, count, filter, feed and notification respects NetBox object
+  permissions; English and Turkish interface
+
+Planned: planned changes to NetBox objects with preview, stale and conflict
+detection, explicit approval and change-logged apply (M6).
 
 Compatibility: NetBox 4.7.x, Python 3.12–3.14. All frontend assets are
 bundled; no internet access is needed at runtime.
