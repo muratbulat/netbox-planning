@@ -1,17 +1,22 @@
 """
-Calendar feed tokens (M5; AD-9, SECURITY T7, API_SPECIFICATION 7).
+Calendar feed tokens and the iCalendar feed (M5; AD-9, SECURITY T6, T7, T10, T12, API_SPECIFICATION 7).
 
 A token is a random 40-character URL-safe secret. Only its SHA-256 is stored, with the first 8 characters as a
 display prefix; the secret is returned once, by ``create_token``. A token is usable while it is enabled, not
 expired and its owner is active; the feed then runs with the owner's *current* permissions. Tokens are not
-change-logged; creation and revocation are logged on the ``netbox_planning.security`` logger (without the secret).
+change-logged; creation, change, enabling/disabling and revocation are logged on the ``netbox_planning.security``
+logger with the token's pk and prefix, never the secret.
 
-Owner: the lead wrote the token lifecycle; the integration agent owns this module from M5 on (ICS rendering,
-``last_used`` throttling, ``update_token``).
+Scope: ``all_boards`` = every board the owner can view; otherwise only the token's ``boards`` the owner can still
+view. A scoped token whose boards were all deleted or hidden gives an empty calendar; it never widens.
 
-The iCalendar document (``render_ics``) is built from services.calendar.collect, so it never shows a record the
-JSON calendar would not show the owner: every source is restricted by the owner's *current* view permission.
-Board names, status names and providers appear only when the owner may view them.
+The iCalendar document (``render_ics``) is built here from querysets restricted by the owner's view permission
+(tasks, milestones, maintenance windows). Related names (board, status, milestone, team, provider) appear only when
+the owner may view that object; people are never named. At most ``MAX_EVENTS`` events per feed; the range is
+today − 7 days … today + min(days, ``calendar_max_days``). The rendered document is cached for ``CACHE_SECONDS``
+(SECURITY T12), keyed by token pk and a digest of the token's settings, never by the secret.
+
+Owner: the lead wrote the token lifecycle; the integration agent owns this module from M5 on.
 """
 
 import datetime
@@ -21,15 +26,21 @@ import logging
 import re
 import secrets
 import unicodedata
+from urllib.parse import urljoin
 
+from circuits.models import Provider
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import router, transaction
 from django.db.models import Q
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
+from netbox.plugins import get_plugin_config
+from users.models import Group
 
 from ..choices import MaintenanceStatusChoices
-from ..models import Board, CalendarFeedToken, TaskStatus
+from ..models import Board, CalendarFeedToken, MaintenanceWindow, Milestone, Task, TaskStatus
 from ..models.personal import FEED_DAYS_DEFAULT, FEED_DAYS_MAX, FEED_DAYS_MIN, FEED_KINDS
 from . import calendar
 
@@ -38,6 +49,14 @@ logger = logging.getLogger("netbox_planning.security")
 SECRET_LENGTH = 40
 PREFIX_LENGTH = 8
 MAX_TOKENS_PER_USER = 20
+#: Hard cap on events in one feed (tasks first, then milestones, then maintenance windows).
+MAX_EVENTS = 1000
+#: Server-side cache lifetime of a rendered feed (SECURITY T12); clients get ``max-age`` of the same length.
+CACHE_SECONDS = 300
+#: ``Cache-Control: private, max-age`` sent to calendar clients.
+CLIENT_MAX_AGE = 300
+#: Bump to invalidate every cached feed when the rendering changes.
+RENDER_VERSION = 1
 
 
 def hash_secret(secret):
@@ -56,26 +75,54 @@ def user_tokens(user):
     return CalendarFeedToken.objects.filter(user=user).prefetch_related("boards")
 
 
+def _clean_days(days):
+    if isinstance(days, bool):
+        return None
+    if isinstance(days, int):
+        return days
+    if isinstance(days, str) and days.strip().isdigit():
+        return int(days.strip())
+    return None
+
+
 def _clean(user, name, boards, include, days, expires):
+    """Validate token fields; raises ``ValidationError`` with field errors (never a server error for bad input)."""
     errors = {}
-    name = (name or "").strip()
+    name = name.strip() if isinstance(name, str) else ""
     if not name:
         errors["name"] = _("A name is required.")
     elif len(name) > 100:
         errors["name"] = _("Use at most 100 characters.")
-    include = list(dict.fromkeys(include if include is not None else FEED_KINDS))
+
+    if include is None:
+        include = list(FEED_KINDS)
+    if not isinstance(include, (list, tuple)) or not all(isinstance(kind, str) for kind in include):
+        include = []
+    include = list(dict.fromkeys(include))
     if not include or any(kind not in FEED_KINDS for kind in include):
         errors["include"] = _("Choose at least one of: tasks, milestones, maintenance.")
-    try:
-        days = int(days)
-    except (TypeError, ValueError):
-        days = None
+
+    days = _clean_days(days)
     if days is None or not FEED_DAYS_MIN <= days <= FEED_DAYS_MAX:
         errors["days"] = _("Choose between {low} and {high} days.").format(low=FEED_DAYS_MIN, high=FEED_DAYS_MAX)
-    if expires is not None and expires <= timezone.now():
-        errors["expires"] = _("The expiry must be in the future.")
-    board_ids = sorted({int(getattr(board, "pk", board)) for board in boards or ()})
-    if board_ids:
+
+    if expires is not None:
+        if not isinstance(expires, datetime.datetime):
+            errors["expires"] = _("Enter a valid date and time.")
+        elif timezone.is_naive(expires):
+            errors["expires"] = _("Include a time zone in the expiry.")
+        elif expires <= timezone.now():
+            errors["expires"] = _("The expiry must be in the future.")
+
+    board_ids = set()
+    for board in boards or ():
+        value = getattr(board, "pk", board)
+        if isinstance(value, bool) or not isinstance(value, (int, str)) or not str(value).strip().isdigit():
+            errors["boards"] = _("Choose only boards you can view.")
+            break
+        board_ids.add(int(value))
+    board_ids = sorted(board_ids)
+    if board_ids and "boards" not in errors:
         visible = set(Board.objects.restrict(user, "view").filter(pk__in=board_ids).values_list("pk", flat=True))
         if visible != set(board_ids):
             # A hidden board is reported like an unknown one (no existence oracle).
@@ -88,13 +135,15 @@ def _clean(user, name, boards, include, days, expires):
 def create_token(user, *, name, boards=(), include=None, days=FEED_DAYS_DEFAULT, expires=None):
     """
     Create a token for ``user`` and return ``(token, secret)``. The secret is not stored and cannot be shown
-    again. Raises ``ValidationError`` (field errors) for invalid input or when the user already has
-    ``MAX_TOKENS_PER_USER`` tokens.
+    again. No boards = every board the owner can view (``all_boards``). Raises ``ValidationError`` (field errors)
+    for invalid input or when the user already has ``MAX_TOKENS_PER_USER`` tokens.
     """
     if user is None or not user.is_authenticated or not user.is_active:
         raise ValidationError(_("Sign in to create a calendar feed."))
     name, board_ids, include, days = _clean(user, name, boards, include, days, expires)
     with transaction.atomic(using=router.db_for_write(CalendarFeedToken)):
+        # Lock the owner's row so concurrent creates cannot exceed the limit.
+        list(get_user_model().objects.select_for_update().filter(pk=user.pk).values_list("pk", flat=True))
         if CalendarFeedToken.objects.filter(user=user).count() >= MAX_TOKENS_PER_USER:
             raise ValidationError(
                 _("You already have {count} calendar feeds. Revoke one first.").format(count=MAX_TOKENS_PER_USER)
@@ -105,6 +154,7 @@ def create_token(user, *, name, boards=(), include=None, days=FEED_DAYS_DEFAULT,
             name=name,
             key_prefix=secret[:PREFIX_LENGTH],
             key_hash=hash_secret(secret),
+            all_boards=not board_ids,
             include=include,
             days=days,
             expires=expires,
@@ -119,9 +169,14 @@ def revoke_token(user, pk):
     """Delete one of ``user``'s tokens. Returns False if ``pk`` is not one of theirs (callers answer 404)."""
     if user is None or not user.is_authenticated:
         return False
+    try:
+        pk = int(pk)
+    except (TypeError, ValueError):
+        return False
+    prefix = CalendarFeedToken.objects.filter(user=user, pk=pk).values_list("key_prefix", flat=True).first()
     deleted, _rows = CalendarFeedToken.objects.filter(user=user, pk=pk).delete()
     if deleted:
-        logger.info("calendar feed token revoked: user=%s token=%s", user.pk, pk)
+        logger.info("calendar feed token revoked: user=%s token=%s prefix=%s", user.pk, pk, prefix)
     return bool(deleted)
 
 
@@ -151,11 +206,12 @@ def update_token(
 ):
     """
     Change one of ``user``'s tokens (the caller fetched it through ``user_tokens``). Only the given fields change;
-    validation is the same as ``create_token``. The secret never changes (revoke and create a new token instead).
+    validation is the same as ``create_token`` (including the board visibility check). Giving ``boards`` also sets
+    the scope: an empty list means every board the owner can view. The secret never changes (revoke and create a
+    new token instead).
     """
-    if token.user_id != getattr(user, "pk", None):
+    if user is None or token.user_id != getattr(user, "pk", None):
         raise ValidationError(_("This is not your calendar feed."))
-    current_boards = list(token.boards.values_list("pk", flat=True))
     given_boards = boards is not _UNSET
     if expires is not _UNSET and expires == token.expires:
         expires = _UNSET  # unchanged; an expiry already in the past may stay as it is
@@ -167,16 +223,47 @@ def update_token(
         token.days if days is _UNSET else days,
         None if expires is _UNSET else expires,
     )
+    was_enabled = token.enabled
     token.name, token.include, token.days = name, include, days
     if expires is not _UNSET:
         token.expires = expires
     if enabled is not _UNSET:
         token.enabled = bool(enabled)
+    fields = ["name", "include", "days", "expires", "enabled"]
+    if given_boards:
+        token.all_boards = not board_ids
+        fields.append("all_boards")
     with transaction.atomic(using=router.db_for_write(CalendarFeedToken)):
-        token.save(update_fields=("name", "include", "days", "expires", "enabled"))
-        if given_boards and set(board_ids) != set(current_boards):
+        token.save(update_fields=fields)
+        if given_boards:
             token.boards.set(board_ids)
-    logger.info("calendar feed token changed: user=%s token=%s", user.pk, token.pk)
+    changed = [
+        field
+        for field, value in (
+            ("name", name),
+            ("boards", boards),
+            ("include", include),
+            ("days", days),
+            ("expires", expires),
+            ("enabled", enabled),
+        )
+        if value is not _UNSET
+    ]
+    logger.info(
+        "calendar feed token changed: user=%s token=%s prefix=%s fields=%s",
+        user.pk,
+        token.pk,
+        token.key_prefix,
+        ",".join(changed),
+    )
+    if token.enabled != was_enabled:
+        logger.info(
+            "calendar feed token %s: user=%s token=%s prefix=%s",
+            "enabled" if token.enabled else "disabled",
+            user.pk,
+            token.pk,
+            token.key_prefix,
+        )
     return token
 
 
@@ -189,12 +276,39 @@ def touch(token, now=None):
     now = now or timezone.now()
     updated = (
         CalendarFeedToken.objects.filter(pk=token.pk)
-        .filter(Q(last_used__isnull=True) | Q(last_used__lte=now - LAST_USED_INTERVAL))
+        .filter(Q(last_used__isnull=True) | Q(last_used__lt=now - LAST_USED_INTERVAL))
         .update(last_used=now)
     )
     if updated:
         token.last_used = now
     return bool(updated)
+
+
+def absolute_url(path, request=None):
+    """
+    ``path`` as an absolute URL: from the plugin setting ``base_url`` when set, else from the request's host (which
+    Django validates against ALLOWED_HOSTS; with ``ALLOWED_HOSTS = ['*']`` set ``base_url``). Path only without both.
+    """
+    base = get_plugin_config("netbox_planning", "base_url")
+    if base:
+        return urljoin(base if base.endswith("/") else base + "/", path)
+    if request is not None:
+        return request.build_absolute_uri(path)
+    return path
+
+
+def feed_host(request=None):
+    """The host part of the feed's UIDs (``task-<id>@<host>``)."""
+    from urllib.parse import urlsplit
+
+    from django.http.request import split_domain_port
+
+    base = get_plugin_config("netbox_planning", "base_url")
+    if base:
+        return urlsplit(base).hostname or "localhost"
+    if request is not None:
+        return split_domain_port(request.get_host())[0] or "localhost"
+    return "localhost"
 
 
 # --- RFC 5545 -------------------------------------------------------------------------------------------------
@@ -270,138 +384,221 @@ class _Calendar:
         return CRLF.join(self.lines) + CRLF
 
 
+def feed_days(token):
+    """The token's days, clamped to the ``calendar_max_days`` plugin setting."""
+    limit = get_plugin_config("netbox_planning", "calendar_max_days") or FEED_DAYS_MAX
+    return max(1, min(token.days, int(limit)))
+
+
 def feed_window(user, token, now=None):
     """The feed's date range ``[start, end)`` in the owner's calendar time zone: today − 7 … today + days."""
     today = calendar.local_now(user, now).date()
-    return today - datetime.timedelta(days=7), today + datetime.timedelta(days=token.days + 1)
+    return today - datetime.timedelta(days=7), today + datetime.timedelta(days=feed_days(token) + 1)
 
 
-def feed_data(token, now=None):
+class FeedRecords:
+    def __init__(self, tz, tasks=(), milestones=(), windows=(), truncated=False):
+        self.timezone = tz
+        self.tasks, self.milestones, self.windows = list(tasks), list(milestones), list(windows)
+        self.truncated = truncated
+
+
+def scoped_boards(token):
     """
-    The records of ``token``'s feed: ``services.calendar.collect`` as the owner, limited to the token's kinds and
-    to the token's boards the owner can still view (a token whose boards are all hidden now shows no tasks or
-    milestones, never "every board"). Maintenance windows belong to no board and are not board-scoped.
+    None for an all-boards token; otherwise the IDs of the token's boards the owner can view now (possibly empty,
+    which means an empty feed).
+    """
+    if token.all_boards:
+        return None
+    return sorted(
+        Board.objects.restrict(token.user, "view").filter(pk__in=token.boards.values("pk")).values_list("pk", flat=True)
+    )
+
+
+def feed_records(token, now=None, board_ids=None):
+    """
+    The records of ``token``'s feed, each source restricted by the owner's current view permission and limited to
+    the token's kinds, scope and window; at most ``MAX_EVENTS`` in all.
     """
     user = token.user
+    tz = calendar.get_timezone(user)
+    if not token.all_boards and not board_ids:
+        return FeedRecords(tz)
     start, end = feed_window(user, token, now)
     include = set(token.include or ())
-    board_kinds = {calendar.KIND_TASK} if "tasks" in include else set()
-    if "milestones" in include:
-        board_kinds.add(calendar.KIND_MILESTONE)
-    board_ids = ()
-    token_boards = [board.pk for board in token.boards.all()]
-    if token_boards and board_kinds:
-        board_ids = tuple(
-            sorted(Board.objects.restrict(user, "view").filter(pk__in=token_boards).values_list("pk", flat=True))
+    budget = MAX_EVENTS
+    tasks, milestones, windows = [], [], []
+    if "tasks" in include:
+        queryset = Task.objects.restrict(user, "view").in_range(start, end)
+        if board_ids:
+            queryset = queryset.filter(board_id__in=board_ids)
+        tasks = list(queryset.order_by("_span_start", "pk")[: budget + 1])
+        budget -= len(tasks)
+    if "milestones" in include and budget > 0:
+        queryset = Milestone.objects.restrict(user, "view").filter(due_date__gte=start, due_date__lt=end)
+        if board_ids:
+            queryset = queryset.filter(board_id__in=board_ids)
+        milestones = list(queryset.order_by("due_date", "pk")[: budget + 1])
+        budget -= len(milestones)
+    if "maintenance" in include and budget > 0:
+        range_start = datetime.datetime.combine(start, datetime.time(), tzinfo=tz)
+        range_end = datetime.datetime.combine(end, datetime.time(), tzinfo=tz)
+        windows = list(
+            MaintenanceWindow.objects.restrict(user, "view")
+            .overlapping(range_start, range_end)
+            .order_by("starts_at", "pk")[: budget + 1]
         )
-        if not board_ids:
-            board_kinds = set()
-    data = calendar.collect(user, calendar.CalendarQuery(start, end, frozenset(board_kinds), board_ids=board_ids))
-    if "maintenance" in include:
-        windows = calendar.collect(user, calendar.CalendarQuery(start, end, frozenset({calendar.KIND_MAINTENANCE})))
-        data.windows, data.window_conflicts = windows.windows, windows.window_conflicts
-    else:
-        data.windows, data.window_conflicts = [], {}
-    return data
+        budget -= len(windows)
+    truncated = budget < 0
+    if truncated:
+        # One record too many was read to detect the cap; drop it from the last source that was read.
+        for records in (windows, milestones, tasks):
+            if records:
+                records.pop()
+                break
+    return FeedRecords(tz, tasks, milestones, windows, truncated)
 
 
-def _visible_names(model, user, pks):
+def _visible(model, user, pks, field="name"):
     pks = {pk for pk in pks if pk}
     if not pks:
         return {}
-    return dict(model.objects.restrict(user, "view").filter(pk__in=pks).values_list("pk", "name"))
+    return dict(model.objects.restrict(user, "view").filter(pk__in=pks).values_list("pk", field))
 
 
-def render_ics(token, *, host, absolute_url, now=None):
+def _cache_key(token, board_ids, language, host, base, today):
+    parts = (
+        RENDER_VERSION,
+        token.name,
+        sorted(token.include or ()),
+        feed_days(token),
+        token.all_boards,
+        board_ids,
+        token.expires.isoformat() if token.expires else "",
+        language,
+        host,
+        base,
+        today.isoformat(),
+    )
+    digest = hashlib.sha256(repr(parts).encode()).hexdigest()[:32]
+    return f"netbox_planning:ics:{token.pk}:{digest}"
+
+
+def render_ics(token, *, host, absolute_url, now=None, use_cache=True):
     """
     The iCalendar document (str) for ``token`` (API_SPECIFICATION 7). ``host`` builds the UIDs
-    (``task-<id>@<host>``), ``absolute_url(path)`` the URL properties. Rendered in the owner's language.
+    (``task-<id>@<host>``), ``absolute_url(path)`` the URL properties. Rendered in the owner's language and cached
+    for ``CACHE_SECONDS`` per token and settings.
     """
-    from circuits.models import Provider
-
     user = token.user
     now = now or timezone.now()
-    language = user.config.get("locale.language") or translation.get_language()
+    language = user.config.get("locale.language") or translation.get_language() or "en"
+    board_ids = scoped_boards(token)
+    key = None
+    if use_cache and CACHE_SECONDS:
+        today = calendar.local_now(user, now).date()
+        key = _cache_key(token, board_ids, language, host, absolute_url("/"), today)
+        try:
+            cached = cache.get(key)
+        except Exception:  # a cache outage must not break the feed
+            cached = None
+        if cached is not None:
+            return cached
     with translation.override(language):
-        data = feed_data(token, now)
-        tz = data.timezone
-        boards = _visible_names(Board, user, [t.board_id for t in data.tasks] + [m.board_id for m in data.milestones])
-        statuses = _visible_names(TaskStatus, user, [t.status_id for t in data.tasks])
-        providers = _visible_names(Provider, user, [w.provider_id for w in data.windows])
-        stamp = _utc(now)
+        body = _render(token, board_ids, host=host, absolute_url=absolute_url, now=now)
+    if key is not None:
+        try:
+            cache.set(key, body, CACHE_SECONDS)
+        except Exception:  # a cache outage must not break the feed
+            logger.debug("calendar feed cache unavailable: token=%s", token.pk)
+    return body
 
-        cal = _Calendar()
-        cal.prop("BEGIN", "VCALENDAR")
-        cal.prop("VERSION", "2.0")
-        cal.text("PRODID", PRODID)
-        cal.prop("CALSCALE", "GREGORIAN")
-        cal.prop("METHOD", "PUBLISH")
-        cal.text("X-WR-CALNAME", _("Planning: {name}").format(name=token.name))
-        cal.text("X-WR-TIMEZONE", str(tz))
-        cal.prop("REFRESH-INTERVAL;VALUE=DURATION", "PT1H")
-        cal.prop("X-PUBLISHED-TTL", "PT1H")
 
-        def begin(kind, obj):
-            cal.prop("BEGIN", "VEVENT")
-            cal.text("UID", f"{kind}-{obj.pk}@{host}")
-            cal.prop("DTSTAMP", stamp)
-            if getattr(obj, "last_updated", None):
-                cal.prop("LAST-MODIFIED", _utc(obj.last_updated))
+def _render(token, board_ids, *, host, absolute_url, now):
+    user = token.user
+    data = feed_records(token, now, board_ids)
+    tz = data.timezone
+    tasks, milestones, windows = data.tasks, data.milestones, data.windows
+    boards = _visible(Board, user, [t.board_id for t in tasks] + [m.board_id for m in milestones])
+    statuses = _visible(TaskStatus, user, [t.status_id for t in tasks])
+    task_milestones = _visible(Milestone, user, [t.milestone_id for t in tasks])
+    teams = _visible(Group, user, [t.team_id for t in tasks])
+    providers = _visible(Provider, user, [w.provider_id for w in windows])
+    stamp = _utc(now)
 
-        def end(obj, details, categories):
-            cal.text("DESCRIPTION", "\n".join(line for line in details if line is not None).strip())
-            cal.prop("URL", escape_uri(absolute_url(obj.get_absolute_url())))
-            cal.categories(categories)
-            cal.prop("END", "VEVENT")
+    cal = _Calendar()
+    cal.prop("BEGIN", "VCALENDAR")
+    cal.prop("VERSION", "2.0")
+    cal.text("PRODID", PRODID)
+    cal.prop("CALSCALE", "GREGORIAN")
+    cal.prop("METHOD", "PUBLISH")
+    cal.text("X-WR-CALNAME", _("Planning: {name}").format(name=token.name))
+    cal.text("X-WR-TIMEZONE", str(tz))
+    cal.prop("REFRESH-INTERVAL;VALUE=DURATION", "PT1H")
+    cal.prop("X-PUBLISHED-TTL", "PT1H")
 
-        for task in data.tasks:
-            begin("task", task)
-            span = calendar.task_span(task)
-            if span["allDay"]:
-                cal.prop("DTSTART;VALUE=DATE", _date(datetime.date.fromisoformat(span["start"])))
-                cal.prop("DTEND;VALUE=DATE", _date(datetime.date.fromisoformat(span["end"])))
-            else:
-                # Task times are wall-clock values in the owner's calendar time zone.
-                start = datetime.datetime.fromisoformat(span["start"]).replace(tzinfo=tz)
-                cal.prop("DTSTART", _utc(start))
-                if span["end"]:
-                    cal.prop("DTEND", _utc(datetime.datetime.fromisoformat(span["end"]).replace(tzinfo=tz)))
-            cal.text("SUMMARY", task.title)
-            board = boards.get(task.board_id)
-            status = statuses.get(task.status_id)
-            details = [
-                _("Board: {board}").format(board=board) if board else None,
-                _("Status: {status}").format(status=status) if status else None,
-                _("Priority: {priority}").format(priority=task.get_priority_display()),
-            ]
-            if task.description:
-                details += ["", task.description]
-            end(task, details, [_("Task"), board])
+    def begin(kind, obj):
+        cal.prop("BEGIN", "VEVENT")
+        cal.text("UID", f"{kind}-{obj.pk}@{host}")
+        cal.prop("DTSTAMP", stamp)
+        if getattr(obj, "last_updated", None):
+            cal.prop("LAST-MODIFIED", _utc(obj.last_updated))
 
-        for milestone in data.milestones:
-            begin("milestone", milestone)
-            cal.prop("DTSTART;VALUE=DATE", _date(milestone.due_date))
-            cal.prop("DTEND;VALUE=DATE", _date(milestone.due_date + datetime.timedelta(days=1)))
-            cal.text("SUMMARY", milestone.name)
-            board = boards.get(milestone.board_id)
-            details = [_("Board: {board}").format(board=board) if board else None, milestone.description or None]
-            end(milestone, details, [_("Milestone"), board])
+    def end(obj, details, categories):
+        cal.text("DESCRIPTION", "\n".join(line for line in details if line is not None).strip())
+        cal.prop("URL", escape_uri(absolute_url(obj.get_absolute_url())))
+        cal.categories(categories)
+        cal.prop("END", "VEVENT")
 
-        for window in data.windows:
-            begin("maintenance", window)
-            cal.prop("DTSTART", _utc(window.starts_at))
-            cal.prop("DTEND", _utc(window.effective_end))
-            cal.text("SUMMARY", window.name)
-            cal.prop("STATUS", WINDOW_STATUS.get(window.status, "CONFIRMED"))
-            provider = providers.get(window.provider_id)
-            details = [
-                f"{window.get_kind_display()} · {window.get_status_display()}",
-                _("Provider: {provider}").format(provider=provider) if provider else None,
-            ]
-            end(window, details, [str(window.get_kind_display())])
+    def labelled(label, value):
+        return label.format(value=value) if value else None
 
-        cal.prop("END", "VCALENDAR")
-        return cal.render()
+    for task in tasks:
+        begin("task", task)
+        span = calendar.task_span(task)
+        if span["allDay"]:
+            cal.prop("DTSTART;VALUE=DATE", _date(datetime.date.fromisoformat(span["start"])))
+            cal.prop("DTEND;VALUE=DATE", _date(datetime.date.fromisoformat(span["end"])))
+        else:
+            # Task times are wall-clock values in the owner's calendar time zone.
+            cal.prop("DTSTART", _utc(datetime.datetime.fromisoformat(span["start"]).replace(tzinfo=tz)))
+            if span["end"]:
+                cal.prop("DTEND", _utc(datetime.datetime.fromisoformat(span["end"]).replace(tzinfo=tz)))
+        cal.text("SUMMARY", task.title)
+        board = boards.get(task.board_id)
+        details = [
+            labelled(_("Board: {value}"), board),
+            labelled(_("Status: {value}"), statuses.get(task.status_id)),
+            labelled(_("Priority: {value}"), task.get_priority_display()),
+            labelled(_("Milestone: {value}"), task_milestones.get(task.milestone_id)),
+            labelled(_("Team: {value}"), teams.get(task.team_id)),
+        ]
+        if task.description:
+            details += ["", task.description]
+        end(task, details, [_("Task"), board])
+
+    for milestone in milestones:
+        begin("milestone", milestone)
+        cal.prop("DTSTART;VALUE=DATE", _date(milestone.due_date))
+        cal.prop("DTEND;VALUE=DATE", _date(milestone.due_date + datetime.timedelta(days=1)))
+        cal.text("SUMMARY", milestone.name)
+        board = boards.get(milestone.board_id)
+        end(milestone, [labelled(_("Board: {value}"), board), milestone.description or None], [_("Milestone"), board])
+
+    for window in windows:
+        begin("maintenance", window)
+        cal.prop("DTSTART", _utc(window.starts_at))
+        cal.prop("DTEND", _utc(window.effective_end))
+        cal.text("SUMMARY", window.name)
+        cal.prop("STATUS", WINDOW_STATUS.get(window.status, "CONFIRMED"))
+        details = [
+            f"{window.get_kind_display()} · {window.get_status_display()}",
+            labelled(_("Provider: {value}"), providers.get(window.provider_id)),
+        ]
+        end(window, details, [str(window.get_kind_display())])
+
+    cal.prop("END", "VCALENDAR")
+    return cal.render()
 
 
 def escape_uri(value):

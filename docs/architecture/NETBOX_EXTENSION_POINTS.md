@@ -840,13 +840,53 @@ board for the viewer, which cannot be done without revealing or guessing board n
 | `TokenWritePermission` | `netbox/api/authentication.py:176-187` | Raises for session authentication, so the feed-token viewset uses its own permission: a NetBox API token needs `write_enabled` for unsafe methods; sessions rely on CSRF. |
 | drf-spectacular on a non-NetBox `GenericViewSet` | `core.api.schema.NetBoxAutoSchema` (`DEFAULT_SCHEMA_CLASS`) | A plain `ModelSerializer` with a `HyperlinkedIdentityField` (`plugins-api:netbox_planning-api:feedtoken-detail`) and `extend_schema_view(create=...)` for the create response (`FeedTokenCreated`, with `secret` and `feed_url`) validates with `manage.py spectacular --validate --fail-on-warn`. |
 
-Findings:
-- The feed is not cached on the server: `Cache-Control: private, max-age=300` lets calendar clients cache it, while permission
-  changes, revocation, disabling and expiry take effect on the next request (SECURITY T12 says "cached 5 min per token"; a
-  server-side cache would keep serving revoked tokens or withdrawn permissions for up to five minutes).
-- `CalendarFeedToken.last_used` is written by one conditional `UPDATE` (`last_used IS NULL OR last_used <= now − 1 min`), so
-  concurrent feed requests never race and a polling client causes at most one write per minute.
-- The ICS is built from `services.calendar.collect` as the owner (one call for tasks/milestones with the token's boards that the
-  owner can still view — none left means no tasks or milestones, never "all boards" — and one for maintenance, which belongs to no
-  board). Board, status and provider names appear only when the owner may view them. The number of queries does not grow with
-  the number of records (tested).
+Findings and decisions (after security review pass 1):
+- **Board scope.** `CalendarFeedToken.all_boards` (migration 0005): set when a token is created or patched without
+  boards. Only then does the feed cover every board the owner can view; a scoped token uses its boards ∩ the boards
+  the owner can view *now*, and an empty intersection (boards deleted or hidden) gives an empty `VCALENDAR`. It never
+  widens.
+- **Visibility.** The ICS does not reuse `services.calendar`'s JSON records: `services.feeds` restricts tasks,
+  milestones and windows by the owner's `view` permission and names a related board, status, milestone, team (Group)
+  or provider only when the owner may view it. People (assignees, creators) are never named in a feed.
+- **Server-side cache (T12).** The rendered feed is cached for 5 minutes (`feeds.CACHE_SECONDS`) in NetBox's cache,
+  keyed by `netbox_planning:ics:<token pk>:<digest of the token's settings, scope, language, host and date>`, never by
+  the secret. Revoking, disabling or expiring a token, or deactivating its owner, takes effect immediately (the token
+  is checked before the cache); a PATCH changes the key; permission changes show within 5 minutes. A cache outage falls
+  back to rendering. Clients get `Cache-Control: private, max-age=300`.
+- **Limits.** At most `feeds.MAX_EVENTS = 1000` events per feed (tasks first, then milestones, then windows); the range
+  is today − 7 days … today + min(`days`, `calendar_max_days`). The number of queries does not grow with the number of
+  records (tested).
+- **`last_used`** is written by one conditional `UPDATE` (`last_used IS NULL OR last_used < now − 60 s`); the feed path
+  never saves a token.
+- **Absolute URLs** (ICS `URL`, UID host, the REST `feed_url`) come from the plugin setting `base_url` when it is set,
+  else from `request.get_host()`, which Django validates against `ALLOWED_HOSTS`. With `ALLOWED_HOSTS = ['*']` the Host
+  header is attacker-controlled: set `base_url` in that case.
+- **Token hygiene in the feed view.** A plain Django `View` (no login mixin, so no `?next=` redirect carrying the
+  secret; no session use). Every unusable token gets the same 401 body, which never echoes the token. Errors are caught
+  in the view and answered with a generic 500; the log line carries only the token pk and prefix and a traceback
+  without the request (Django's error mails and Sentry would otherwise record the query string). `SuspiciousOperation`
+  raised in the view (e.g. `DisallowedHost`) is answered with a plain 400. Note: Django's `CommonMiddleware` already
+  calls `get_host()`, so a disallowed host is usually rejected before the view, by Django, which logs it on
+  `django.security.DisallowedHost` with the request; mask the query string there as below. Responses carry
+  `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow` and `X-Content-Type-Options: nosniff`.
+- **Access logs.** Django logs only `request.path` for 4xx/5xx responses, but web servers log full request lines.
+  Mask the token in access logs, for example:
+  - nginx: `map $request_uri $nbp_masked_uri { ~^(?<p>[^?]*\?(?:.*&)?token=)[^&]* "${p}***"; default $request_uri; }`
+    and a `log_format` that uses `$nbp_masked_uri` instead of `$request` / `$request_uri` (or
+    `location = /plugins/planning/calendar.ics { access_log off; proxy_pass ...; }`).
+  - gunicorn: an `access_log_format` without `%(r)s`, `%(U)s`/`%(q)s` (e.g. `'%(h)s %(t)s "%(m)s %(U)s" %(s)s %(b)s'`
+    logs the path only), or `--access-logfile` disabled when nginx logs requests.
+  - Calendar services that subscribe to the URL keep it; tokens are read-only, revocable and can expire (T7).
+- **Audit.** Creation, change (field names only), enabling/disabling and revocation are logged on
+  `netbox_planning.security` with the user pk, token pk and prefix; unusable tokens are logged at DEBUG without the
+  secret. SECURITY_AND_PERMISSIONS 3 asks for "a journal-style entry in the user's token list": the *Created* and *Last
+  used* columns of the token list page (frontend) serve that purpose; no separate journal is kept.
+- **Event rules on planning events.** The plugin's own bell notifications and e-mails check each recipient's view
+  permission at send time. Event rules that act on the planning event types (notification groups, webhooks, scripts;
+  `extras/events.py: process_event_rules`, `NotificationGroup.notify` in `extras/models/notifications.py:178-188`) are
+  configured by administrators and do **not** apply those per-recipient checks: every member of a notification group
+  is notified and a webhook receives the serialized object. Administrators must target them accordingly.
+- **Notification text is stored.** NetBox stores `Notification.object_repr` (the task title, `str(task)`) when the
+  notification is saved (`extras/models/notifications.py:62-65,105-107`); a later rename or a permission change does not
+  alter existing notifications, and the title stays readable in the recipient's notification list even if the recipient
+  loses view permission afterwards.

@@ -3,9 +3,11 @@ REST: the caller's own calendar feed tokens (M5, API_SPECIFICATION 3; SECURITY_A
 
 ``/api/plugins/planning/feed-tokens/``. Owner-only: everyone, superusers included, lists and manages only their own
 tokens; another user's token answers 404. The secret is returned once, in the create response, together with the
-feed URL; list and retrieve show the 8-character prefix only. DELETE revokes the token. Validation and logging go
-through services.feeds. A NetBox API token needs ``write_enabled`` for unsafe methods. A feed token never
-authenticates this API (NetBox's TokenAuthentication reads only NetBox API tokens from the Authorization header).
+feed URL (from the ``base_url`` plugin setting when set); list and retrieve show the 8-character prefix only and
+never the hash. ``boards`` empty on create or PATCH = every board the caller can view (``all_boards``). DELETE revokes
+the token. Validation and logging go through services.feeds. A NetBox API token needs ``write_enabled`` for unsafe
+methods (NetBox's TokenWritePermission is not used: it rejects session requests). A feed token never authenticates
+this API (NetBox's TokenAuthentication reads only NetBox API tokens from the Authorization header).
 """
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -59,6 +61,7 @@ class FeedTokenSerializer(serializers.ModelSerializer):
             "url",
             "name",
             "key_prefix",
+            "all_boards",
             "boards",
             "include",
             "days",
@@ -67,11 +70,12 @@ class FeedTokenSerializer(serializers.ModelSerializer):
             "created",
             "last_used",
         )
-        read_only_fields = ("key_prefix", "created", "last_used")
+        read_only_fields = ("key_prefix", "all_boards", "created", "last_used")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        # A board the owner can no longer view is not shown (its feed omits it as well).
+        # A board the owner can no longer view is not shown (its feed omits it as well). ``all_boards`` tells an
+        # all-boards token from a scoped one whose boards are all gone (an empty feed).
         request = self.context.get("request")
         visible = (
             set(Board.objects.restrict(request.user, "view").filter(pk__in=data["boards"]).values_list("pk", flat=True))
@@ -138,7 +142,7 @@ class FeedTokenViewSet(
             feeds.update_token(request.user, token, enabled=False)
         token.secret = secret
         token.feed_url = (
-            request.build_absolute_uri(reverse("plugins:netbox_planning:calendar_ics")) + "?token=" + secret
+            feeds.absolute_url(reverse("plugins:netbox_planning:calendar_ics"), request) + "?token=" + secret
         )
         data = FeedTokenCreatedSerializer(token, context=self.get_serializer_context()).data
         response = Response(data, status=status.HTTP_201_CREATED)
