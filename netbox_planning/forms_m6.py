@@ -14,6 +14,7 @@ from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Model
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from netbox.forms import NetBoxModelFilterSetForm
 from utilities.forms.fields import DynamicModelChoiceField
 from utilities.forms.rendering import FieldSet
@@ -122,7 +123,9 @@ class PlannedChangeFilterForm(NetBoxModelFilterSetForm):
         FieldSet("q", "filter_id", "tag"),
         FieldSet("state", "open", "kind", "object_type_id", "board_id", "task_id", name=_("Planned change")),
     )
-    state = forms.MultipleChoiceField(choices=PlannedChangeStateChoices, required=False, label=_("State"))
+    state = forms.MultipleChoiceField(
+        choices=PlannedChangeStateChoices, required=False, label=pgettext_lazy("planned change", "State")
+    )
     open = forms.NullBooleanField(
         required=False,
         label=_("Open"),

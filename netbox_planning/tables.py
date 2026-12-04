@@ -412,7 +412,8 @@ class PlannedChangeTable(NetBoxTable):
     fields = tables.Column(verbose_name=_("Fields"), accessor="display", orderable=False)
     planned_for = tables.DateColumn(verbose_name=_("Planned for"))
     effective_date = tables.DateColumn(verbose_name=_("Effective date"), orderable=False)
-    state = columns.ChoiceFieldColumn(verbose_name=_("State"))
+    # A context: NetBox core translates "State" as a geographic state.
+    state = columns.ChoiceFieldColumn(verbose_name=pgettext_lazy("planned change", "State"))
     created_by = tables.Column(verbose_name=_("Planned by"), orderable=False)
     approved_by = tables.Column(verbose_name=_("Approved by"), orderable=False)
     applied_by = tables.Column(verbose_name=_("Applied by"), orderable=False)

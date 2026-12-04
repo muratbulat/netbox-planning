@@ -707,7 +707,8 @@ def apply(user, change, *, confirm=False, overwrite=False):
         _journal(
             change.task,
             user,
-            _("Planned change #{pk} applied to {object}.").format(pk=change.pk, object=obj),
+            # The task journal is read by everyone who may view the task, so it does not name the target (M7).
+            _("Planned change #{pk} applied.").format(pk=change.pk),
         )
         applied = change
 

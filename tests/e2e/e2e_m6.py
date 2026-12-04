@@ -107,7 +107,7 @@ def timeline(page):
 
 def state_badge(page):
     return (
-        page.locator("table.attr-table tr", has_text=re.compile("^(State|Durum|Eyalet)"))
+        page.locator("table.attr-table tr", has_text=re.compile("^(State|Durum)"))
         .first.locator("td")
         .inner_text()
         .strip()
