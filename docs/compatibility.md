@@ -1,0 +1,28 @@
+# Compatibility
+
+| netbox-planning | NetBox | Python | PostgreSQL | Redis |
+|---|---|---|---|---|
+| 0.1.0rc1 | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); tested on 4.7.6 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
+
+NetBox 4.6 and older, and NetBox 4.8 and newer, are not supported: NetBox
+refuses to load the plugin outside the version range. A new NetBox minor is
+supported after the plugin passes its tests against it; the version range is
+raised in a release that says so.
+
+## Browsers
+
+Current releases of Chromium-based browsers, Firefox and Safari. The browser
+test suites run in Chromium (Playwright). The interface follows NetBox's light
+and dark themes.
+
+## Other plugins
+
+No other plugin is required.
+
+- **netbox-branching** 1.2.x: planning data lives in the main schema;
+  applying a planned change is refused while a branch is active.
+- Other plugins can create and link tasks through the
+  [integration API](integration.md).
+
+The full matrix and its reasoning are in
+[COMPATIBILITY_MATRIX](architecture/COMPATIBILITY_MATRIX.md).
