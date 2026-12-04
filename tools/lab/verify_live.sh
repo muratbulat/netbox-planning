@@ -17,8 +17,16 @@ for s in js/board.js js/drawer.js js/calendar.js js/my_work.js css/board.css css
   curl -s -o /dev/null -w "%{http_code} /static/netbox_planning/$s\n" "$LIVE_URL/static/netbox_planning/$s"
 done
 echo "== authenticated rendering (in-process, rolled back)"
-"${LIVE_MANAGE[@]}" shell < "$LAB_REPO/tools/lab/verify_live_pages.py" 2>&1 | grep -E '^VERIFY|Error|Traceback' \
-  | sort | uniq -c | sort -k2 | sed 's/^ *//'
+pages=$(mktemp)
+"${LIVE_MANAGE[@]}" shell < "$LAB_REPO/tools/lab/verify_live_pages.py" > "$pages" 2>&1 || true
+grep -E '^VERIFY|Error|Traceback' "$pages" | sort | uniq -c | sort -k2 | sed 's/^ *//'
+# A server error, a traceback, a missing marker (NO-/NOT-), a leak or a failed M6/Kanban marker fails the check.
+bad=$(grep -E '^VERIFY 5[0-9][0-9] |Traceback|NO-[A-Z]|NOT-[A-Z]|leak:True|(pc-[a-z-]+|kanban-index):False' "$pages" || true)
+rm -f "$pages"
+if [ -n "$bad" ]; then
+  echo "FAIL: live page verification:"; echo "$bad"
+  failed=1
+fi
 echo "== counts vs backup"
 after=$(mktemp)
 "${LIVE_MANAGE[@]}" shell < "$LAB_REPO/tools/lab/live_counts.py" 2>/dev/null | sed -n 's/^COUNTS //p' > "$after"
@@ -33,3 +41,5 @@ P
 rm -f "$after"
 echo "== errors logged in the last 10 minutes"
 journalctl -u netbox -u netbox-rq --since "-10 min" --no-pager -p err 2>/dev/null | tail -5 || true
+[ -z "${failed:-}" ] || exit 1
+echo "verify_live: OK"
