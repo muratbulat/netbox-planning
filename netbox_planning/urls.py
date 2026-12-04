@@ -20,6 +20,7 @@ urlpatterns = [
     path("tasks/<int:pk>/drawer/", kanban_views.TaskDrawerView.as_view(), name="task_drawer"),
     path("tasks/<int:pk>/field/<str:group>/", kanban_views.TaskFieldView.as_view(), name="task_field"),
     # M5: my work, overdue alerts, calendar feed tokens and the iCalendar feed
+    path("kanban/", kanban_views.KanbanIndexView.as_view(), name="kanban"),
     path("my-work/", my_work_views.MyWorkView.as_view(), name="my_work"),
     path("tasks/<int:pk>/dismiss-overdue/", alert_views.TaskDismissOverdueView.as_view(), name="task_dismiss_overdue"),
     path("feed-tokens/", feed_token_views.FeedTokenListView.as_view(), name="feedtoken_list"),

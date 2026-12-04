@@ -6,6 +6,7 @@ every path; hidden tasks are never shown, counted or used as neighbours.
 
 import datetime
 import json
+import re
 import uuid
 from unittest import mock
 
@@ -440,12 +441,14 @@ class KanbanViewTest(PermissionMixin, BoardFixture, TestCase):
         page = self.client.get(url + "?offset=3")
         self.assertEqual(page["X-NBP-Has-More"], "1")
         self.assertEqual(page["X-NBP-Next-Offset"], "6")
-        self.assertIn("T03", page.content.decode())
-        self.assertNotIn("T02", page.content.decode())
+        # Match card titles exactly: a bare "T02" also matches the ETag timestamps ("2026-12-04T02:01:11").
+        self.assertEqual(re.findall(r'data-title="([^"]*)"', page.content.decode()), ["T03", "T04", "T05"])
         last = self.client.get(url + "?offset=6")
         self.assertEqual(last["X-NBP-Has-More"], "0")
+        self.assertEqual(re.findall(r'data-title="([^"]*)"', last.content.decode()), ["T06", "T07"])
         # Filters apply to the pages too.
-        self.assertNotIn("T07", self.client.get(url + "?offset=0&q=T0&priority=high").content.decode())
+        filtered = self.client.get(url + "?offset=0&q=T0&priority=high").content.decode()
+        self.assertNotIn('data-title="T07"', filtered)
 
     def test_calendar_link_keeps_board_and_filters(self):
         self.board_user()

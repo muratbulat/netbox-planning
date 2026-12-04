@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [0.0.1] - Unreleased
 
 ### Added
+- *Planning > Kanban*: the way into the kanban boards. Reopens the board last
+  used in the kanban view while it stays visible, opens the only visible board
+  directly, or lists the visible boards; *Switch board* on the kanban view
+  returns to the list (`docs/kanban.md`).
 - Research on Danbyte Planning & Calendar (v0.20.0) and competing NetBox plugins.
 - Architecture and implementation specification under `docs/architecture/`.
 - Development scaffold: packaging, plugin configuration without models, test runner,

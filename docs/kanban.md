@@ -1,7 +1,16 @@
 # Using the Kanban board
 
-Open a board and choose the **Kanban** tab (or the **Kanban** button on the
-board page). The board shows one column per status of that board, in the
+Choose **Planning > Kanban** in the menu, or open a board and choose its
+**Kanban** tab (or the **Kanban** button on the board page).
+
+*Planning > Kanban* opens the board you last used in the kanban view, as long
+as you may still view it; with a single visible board it opens that one;
+otherwise it lists the boards you may view to choose from. **Switch board**
+on the kanban view returns to that list. Only boards you may view are listed;
+without permission to view boards and tasks, the page says so. The menu entry
+needs the *view* permission on boards and tasks.
+
+The board shows one column per status of that board, in the
 board's order, with the colours and names of its statuses. You see only the
 tasks you are allowed to view; every count is a count of those tasks.
 

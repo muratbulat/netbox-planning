@@ -1115,6 +1115,55 @@ with sync_playwright() as pw:
     )
     ctx.close()
 
+    # ================================================================ Planning > Kanban (the way into the boards)
+    ctx, page = new_context(browser, SESSION, "admin", viewport=VIEWPORT)
+    go(page, "/")
+    planning = page.locator("button.nav-link.dropdown-toggle", has_text="Planning").first
+    planning.click()
+    kanban_item = planning.locator("xpath=..").locator("a.flex-fill", has_text="Kanban")
+    kanban_item.first.wait_for(state="visible")
+    check("kanban nav: Planning > Kanban is in the menu", lambda: (kanban_item.count() == 1, kanban_item.count()))
+    go(page, "/plugins/planning/kanban/?choose=1", wait="[data-testid=kanban-index]")
+    shot(page, "en-light-kanban-index")
+    board_links = page.locator("[data-testid=kanban-index-board] a")
+    names = board_links.all_inner_texts()
+    check("kanban nav: the chooser lists the boards", lambda: ("Kanban" in names and len(names) >= 3, names))
+    link = page.locator("[data-testid=kanban-index-board] a", has_text="Kanban").filter(has_text=re.compile("^Kanban$"))
+    link.first.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector("[data-testid=kanban]")
+    check("kanban nav: a board opens its kanban view from the keyboard", lambda: (BOARD in page.url, page.url))
+    go(page, "/plugins/planning/kanban/", wait="[data-testid=kanban]")
+    check("kanban nav: the last board reopens", lambda: (BOARD in page.url, page.url))
+    page.locator("[data-testid=kanban-switch-board]").click()
+    page.wait_for_selector("[data-testid=kanban-index]")
+    check("kanban nav: Switch board returns to the chooser", lambda: ("choose=1" in page.url, page.url))
+    ctx.close()
+    ctx, page = new_context(browser, SESSION, "admin", "tr", "dark", viewport=(390, 844))
+    go(page, "/plugins/planning/kanban/?choose=1", wait="[data-testid=kanban-index]")
+    shot(page, "tr-dark-mobile-kanban-index")
+    intro = page.locator("[data-testid=kanban-index] p").first.inner_text().strip()
+    check(
+        "kanban nav: [tr/dark/mobile] chooser translated, themed, no horizontal scroll",
+        lambda: (
+            intro == "Kanban görünümünü açmak için bir pano seçin."
+            and page.evaluate("document.documentElement.getAttribute('data-bs-theme')") == "dark"
+            and page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2"),
+            intro,
+        ),
+    )
+    ctx.close()
+    ctx, page = new_context(browser, SESSION, "constrained", viewport=VIEWPORT)
+    go(page, "/plugins/planning/kanban/", wait="[data-testid=kanban]")
+    check("kanban nav: [constrained] the only visible board opens directly", lambda: (BOARD in page.url, page.url))
+    go(page, "/plugins/planning/kanban/?choose=1", wait="[data-testid=kanban-index]")
+    names = page.locator("[data-testid=kanban-index-board] a").all_inner_texts()
+    check(
+        "kanban nav: [constrained] the chooser names only the visible board",
+        lambda: (names == ["Kanban"] and "Kanban Other" not in page.content(), names),
+    )
+    ctx.close()
+
     # ================================================================ languages and themes
     for language in ("en", "tr"):
         for theme in ("light", "dark"):
