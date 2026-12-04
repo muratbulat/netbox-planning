@@ -207,6 +207,22 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
   is already restricted by `view`; `tasks/overdue/` answers an empty list
   for a malformed, unknown or hidden object (no oracle).
 
+## 2d. M7 hardening
+
+Changes from the M6 security review and the M7 backlog (commits `5bc7128`,
+`d2e3bf1`):
+
+| Area | Behaviour |
+|---|---|
+| Planned-change actions | `approve`, `revoke`, `apply`, `cancel` look the change up with `restrict(user, "view")`: a change the user may not view is 404, not 403. |
+| Planned-change payloads | Related objects must be numeric IDs (attribute lookups answered differently for hidden and missing objects). A generic foreign key set by a payload must point at a visible object; hidden and missing get NetBox's own message. Secret-named custom fields are stripped like other secret fields. |
+| Planned-change diffs | Related objects are named per viewer (detail, apply page, REST `display_diff` and `preview`, GraphQL, target journal): "Restricted object" if the viewer may not view them. |
+| Task representation | Task page, list, export and REST name board, status (and group), milestone, maintenance window, team, creator and assignees only if the viewer may view them (hidden: `null` or left out; superusers see all). Calendar JSON sends no `status_group` for a hidden status. |
+| Task filters | `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (own user and own teams always): a behaviour change for integrations; `assignee=me` and `overdue=true` only narrow (M5). |
+| Maintenance ingest | A provider reference taken by a window the caller may not view or change gets 400 `{"external_ref": ["This provider already has a window with this reference."]}`, like the unique constraint on create (was 403). Residual: the constraint still reveals that a reference is taken. |
+| Feed tokens | A feed limited to boards leaves out maintenance windows (they belong to no board). Creating a token is post/redirect/get: the secret waits in the server-side session for one GET and is removed when shown; a reload says it is no longer displayed. The feed URL follows `base_url`. Tokens travel in the query string, so access logs should scrub `token=` (docs/calendar-feeds.md). |
+| Notifications | A due bell and its receipt commit together; no transaction stays open during SMTP (the receipt is committed first and removed if the send fails); a task created already closed sends `task_closed`. |
+
 ## 3. Audit logging
 
 | Event | Where it is recorded |
