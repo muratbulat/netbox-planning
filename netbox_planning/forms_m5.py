@@ -13,7 +13,7 @@ from utilities.forms.widgets import DateTimePicker
 from .models import Board
 from .models.personal import FEED_DAYS_DEFAULT, FEED_DAYS_MAX, FEED_DAYS_MIN, FEED_KINDS
 
-__all__ = ("FEED_KIND_LABELS", "FeedTokenForm")
+__all__ = ("FEED_KIND_LABELS", "SCOPE_ALL", "SCOPE_CHOSEN", "FeedTokenForm")
 
 FEED_KIND_LABELS = {
     "tasks": _("Tasks"),
@@ -22,17 +22,26 @@ FEED_KIND_LABELS = {
 }
 
 
+SCOPE_ALL, SCOPE_CHOSEN = "all", "chosen"
+
+
 class FeedTokenForm(forms.Form):
     name = forms.CharField(
         label=_("Name"),
         max_length=100,
         help_text=_("Where you use this feed, for example “Phone calendar”."),
     )
-    boards = DynamicModelMultipleChoiceField(
+    scope = forms.ChoiceField(
         label=_("Boards"),
+        choices=((SCOPE_ALL, _("All boards I can see")), (SCOPE_CHOSEN, _("Only these boards"))),
+        initial=SCOPE_ALL,
+        widget=forms.RadioSelect,
+    )
+    boards = DynamicModelMultipleChoiceField(
+        label=_("Chosen boards"),
         queryset=Board.objects.none(),
         required=False,
-        help_text=_("Leave empty for every board you can see."),
+        help_text=_("Used with “Only these boards”. Boards added later are not included."),
     )
     include = forms.MultipleChoiceField(
         label=_("Include"),
@@ -57,3 +66,12 @@ class FeedTokenForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["boards"].queryset = Board.objects.restrict(user, "view")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("scope") == SCOPE_CHOSEN:
+            if not data.get("boards"):
+                self.add_error("boards", _("Choose at least one board, or choose “All boards I can see”."))
+        else:
+            data["boards"] = []  # all boards: chosen boards are ignored
+        return data
