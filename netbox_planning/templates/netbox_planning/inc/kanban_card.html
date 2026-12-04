@@ -7,7 +7,7 @@
   <div class="card-body p-2">
     <div class="d-flex flex-wrap align-items-center gap-1 mb-1 nbp-card-top">
       {% if card.priority_icon %}
-        <span class="badge text-bg-{{ task.get_priority_color }} nbp-priority" data-priority="{{ task.priority }}">
+        <span class="badge {% if task.priority == 'high' %}bg-orange text-black{% else %}text-bg-{{ task.get_priority_color }}{% endif %} nbp-priority" data-priority="{{ task.priority }}">
           <i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}
         </span>
       {% endif %}

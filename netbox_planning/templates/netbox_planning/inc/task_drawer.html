@@ -58,7 +58,7 @@
                 {% for error in rows.priority.priority.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
               </form>
             {% else %}
-              {% if card.priority_icon %}<span class="badge text-bg-{{ task.get_priority_color }}"><i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}</span>{% else %}{{ task.get_priority_display }}{% endif %}
+              {% if card.priority_icon %}<span class="badge {% if task.priority == 'high' %}bg-orange text-black{% else %}text-bg-{{ task.get_priority_color }}{% endif %}"><i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}</span>{% else %}{{ task.get_priority_display }}{% endif %}
             {% endif %}
           </td>
         </tr>
