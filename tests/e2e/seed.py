@@ -406,6 +406,12 @@ if os.environ.get("NBP_E2E_SEED_DIR") and os.path.isfile(_m5_seed):
     with open(_m5_seed, encoding="utf-8") as _fh:
         exec(compile(_fh.read(), _m5_seed, "exec"))  # noqa: S102 (the suite's own fixture file)
 
+# ------------------------------------------------------------------ M6 fixtures (tests/e2e/seed_m6.py), same contract
+_m6_seed = os.path.join(os.environ.get("NBP_E2E_SEED_DIR", ""), "seed_m6.py")
+if os.environ.get("NBP_E2E_SEED_DIR") and os.path.isfile(_m6_seed):
+    with open(_m6_seed, encoding="utf-8") as _fh:
+        exec(compile(_fh.read(), _m6_seed, "exec"))  # noqa: S102 (the suite's own fixture file)
+
 
 # ------------------------------------------------------------------ browser sessions (isolated users only)
 def session_for(user):
