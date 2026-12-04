@@ -171,6 +171,37 @@ midpoint; when no gap remains the column is renumbered in one transaction.
    `applied` with `request_id`; a journal entry is written on the target
    and on the task.
 
+**As implemented (M6).** Details of §4.2 as built:
+
+- The plan page is `planned-changes/plan/?object_type=&object_id=` (the *Plan
+  change* button on the models of `object_tab_models` links to it, with the
+  object page as return URL). It renders the target model's registered NetBox
+  edit form (`register_model_view(model, "edit").form`) as the *target
+  widgets* next to a field picker; only ticked fields become the payload.
+  Password fields and names matching the secret pattern are not offered. The
+  form is validated, never saved, and the payload is validated again by the
+  target's REST serializer, which is the authority. There is no *Create a
+  new task* option in the plan form yet: the task must exist.
+- `plan()` also requires `view` on the task; an unknown, hidden or
+  non-numeric target gives the same "You can't plan a change on an object you
+  can't view." Related objects named in the payload must be visible to the
+  planner (NetBox's own "Related object not found" message otherwise).
+  Nothing is validated by writing: the serializer runs on a copy.
+- Lifecycle writes (`approve`, `revoke`, `cancel`, `update`, `delete`,
+  `apply`) lock the change row and re-check the permission on it, constraints
+  included, then act. `approve`, `revoke` and the buttons shown come from
+  `allowed_actions()`; the buttons are a convenience, the services check
+  again on POST.
+- `apply()` additionally refuses inside a netbox-branching branch, treats a
+  *failed* approved change as retryable, runs the target write in its own
+  atomic block under the applier's change-logging context (one ObjectChange
+  on the target), stores `request_id`, writes the journal entries and sends
+  `planned_change_applied` on commit. A target that rejects the payload or a
+  related object that became invisible marks the change `failed` (`failure`)
+  instead of raising.
+- `object_summary()` feeds the object-page alert and the tab badge;
+  `target_map()` feeds REST `map/`.
+
 ### 4.3 Calendar
 
 `services.calendar.parse_query(params)` validates the request and
@@ -181,9 +212,10 @@ endpoint renders it as the documented JSON or as FullCalendar events; the
 calendar page only loads the endpoint. The ICS feed (M5) will reuse it.
 
 Implemented in M4: dated tasks, milestones, and maintenance windows and
-outages (`kind=maintenance`). Planned changes (M6) have no model yet: the
-`change` kind is accepted, always empty, and listed in the response's
-`unavailable_kinds`.
+outages (`kind=maintenance`). M6 adds planned changes (`kind=change`): the
+visible changes (task and target viewable) in `planned`, `approved`, `failed`
+or `applied` state, by effective date, at most 1000 per request;
+`unavailable_kinds` is `[]`.
 
 Maintenance windows overlap the range by `[starts_at, effective_end)`
 (`MaintenanceWindowQuerySet.overlapping`, effective end `ends_at`, else
@@ -304,10 +336,22 @@ part of the schedule checks, used by the calendar feed and the window page
 Only windows and impacts the user may view are compared, so a warning never
 reveals a hidden window or object. Closed windows (§3 of the data model)
 never conflict; intervals are half-open, so back-to-back windows do not.
-Messages are translated when rendered. The planned-change checks
-(`planned_change_in_window`, `planned_change_in_freeze`,
-`planned_change_overlap`) need M6 and are listed as
-`conflicts.UNAVAILABLE_CHECKS`.
+Messages are translated when rendered.
+
+**As implemented (M6).** The planned-change checks live in
+`services/planned_changes.checks()` (not in `conflicts.py`;
+`conflicts.UNAVAILABLE_CHECKS` is now empty). For a set of changes it returns
+`{pk: {stale, stale_fields, conflicts}}`, with `conflicts` items typed
+`overlap`, `past`, `outside_window`, `window`, `freeze` or `gone` (they replace
+the planned codes `planned_change_overlap`, `planned_change_in_window` and
+`planned_change_in_freeze`). Queries are batched per call, and other
+changes, windows and impacts take part only if the viewer may view them.
+They are computed on the detail page, `preview/`, the apply confirmation and
+list requests with `?with_checks=true`; they are warnings and never block,
+except the stale check, which blocks apply until *overwrite* is confirmed.
+A *failed* change counts as open (shown, compared for stale values) but is
+not compared for overlaps. Planning runs no overlap check of its own (the
+warning appears on the change's page).
 
 ## 7. Configuration
 
