@@ -99,9 +99,14 @@ class MyWorkScaleTest(TestCase):
 
     def test_2000_tasks(self):
         self.add_tasks(2000)
-        started = time.perf_counter()
-        count, work = self.queries()
-        elapsed = time.perf_counter() - started
+        # Best of three: a single stall of a shared machine (parallel test runs) must not fail the test; a real
+        # slowdown is slow every time. The query count is bounded by the test above.
+        timings = []
+        for _attempt in range(3):
+            started = time.perf_counter()
+            count, work = self.queries()
+            timings.append(time.perf_counter() - started)
+        elapsed = min(timings)
         if REPORT:
             print(f"\nmy_work.collect with 2000 tasks: {elapsed:.3f} s, {count} queries")
         self.assertEqual(work.total, 2000)

@@ -173,13 +173,25 @@ def _object_task_ids(user, obj):
 
 
 def overdue_for(user, obj=None, *, now=None, limit=None):
+    """The shown tasks of overdue_page (see _overdue)."""
+    return overdue_page(user, obj, now=now, limit=limit)[0]
+
+
+def overdue_page(user, obj=None, *, now=None, limit=None):
+    """``(tasks, total)``: like overdue_for, plus the number of overdue tasks before ``limit``. Only the shown
+    tasks are loaded as objects (Phase 5: the alert does not fetch more than it shows)."""
+    if user is None or not user.is_authenticated:
+        return [], 0
+    tasks, total = _overdue(user, obj, now=now, limit=limit)
+    return tasks, total
+
+
+def _overdue(user, obj=None, *, now=None, limit=None):
     """
     The user's own overdue tasks (``for_user``), minus those dismissed for their current due moment; only tasks
     linked to ``obj`` (through a link the user may view) when ``obj`` is given. Ordered like My work, at most
     ``limit`` tasks. Each task carries ``board_visible`` and ``status_visible`` (services.visibility).
     """
-    if user is None or not user.is_authenticated:
-        return []
     local = calendar.local_now(user, now)
     queryset = scope_queryset(user, "mine").overdue(local.date(), local.time())
     if obj is not None:
@@ -193,11 +205,12 @@ def overdue_for(user, obj=None, *, now=None, limit=None):
     ids = [
         pk for pk, due_date, due_time in rows if dismissed.get(pk) != Task(due_date=due_date, due_time=due_time).due_key
     ]
+    total = len(ids)
     if limit is not None:
         ids = ids[:limit]
     position = {pk: index for index, pk in enumerate(ids)}
     tasks = sorted(Task.objects.filter(pk__in=ids).select_related("status", "board"), key=lambda t: position[t.pk])
-    return visibility.mark_board_status(user, tasks)
+    return visibility.mark_board_status(user, tasks), total
 
 
 def is_users_work(user, task):
