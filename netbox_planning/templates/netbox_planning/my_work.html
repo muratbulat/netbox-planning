@@ -14,27 +14,29 @@
 {% block controls %}
   <div class="btn-list nbp-my-work-links">
     {% if calendar_url %}
-      <a href="{{ calendar_url }}" class="btn btn-outline-secondary" data-testid="my-work-calendar-link">
+      <a href="{{ calendar_url }}" class="btn btn-outline-secondary" title="{% trans 'Calendar' %}" data-testid="my-work-calendar-link">
         <i class="mdi mdi-calendar-month" aria-hidden="true"></i> <span>{% trans "Calendar" %}</span>
       </a>
     {% endif %}
-    <a href="{{ feeds_url }}" class="btn btn-outline-secondary" data-testid="my-work-feeds-link">
+    <a href="{{ feeds_url }}" class="btn btn-outline-secondary" title="{% trans 'Calendar feeds' %}" data-testid="my-work-feeds-link">
       <i class="mdi mdi-calendar-sync" aria-hidden="true"></i> <span>{% trans "Calendar feeds" %}</span>
     </a>
-    <a href="{{ preferences_url }}" class="btn btn-outline-secondary" data-testid="my-work-preferences-link">
+    <a href="{{ preferences_url }}" class="btn btn-outline-secondary" title="{% trans 'Notification preferences' %}" data-testid="my-work-preferences-link">
       <i class="mdi mdi-bell-cog-outline" aria-hidden="true"></i> <span>{% trans "Notification preferences" %}</span>
     </a>
   </div>
 {% endblock controls %}
 
 {% block tabs %}
-  <ul class="nav nav-tabs" data-testid="my-work-scope" aria-label="{% trans 'Whose work' %}">
+  <nav aria-label="{% trans 'Whose work' %}">
+  <ul class="nav nav-tabs" data-testid="my-work-scope">
     {% for tab in tabs %}
       <li class="nav-item">
         <a class="nav-link{% if tab.active %} active{% endif %}" href="{{ tab.url }}" data-scope="{{ tab.scope }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
       </li>
     {% endfor %}
   </ul>
+  </nav>
 {% endblock tabs %}
 
 {% block content %}
