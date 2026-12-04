@@ -68,6 +68,9 @@ ignore = ["S101", "S308", "DJ001"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
 "tools/*" = ["S310"]
+"tools/lab/*" = ["S310", "S603", "S607"]
+# Fed to `manage.py shell` on the live install: a flat script, not a module.
+"tools/lab/verify_live_pages.py" = ["E402", "E501", "E741", "SIM105"]
 # Browser suites: check() runs its lambda at once; fixed local subprocess and URL.
 "tests/e2e/*" = ["S105", "S106", "B023", "S603", "S310", "S101"]
 
