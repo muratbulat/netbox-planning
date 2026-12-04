@@ -29,19 +29,55 @@ screenshots of the reference are in
 
 ## 2. Navigation
 
-`PluginMenu` *Planning* (icon `mdi-view-column-outline`):
+`PluginMenu` *Planning* (icon `mdi-calendar-check`), as implemented after
+M5 (`navigation.py`):
 
 | Group | Item | URL | Permission | Buttons |
 |---|---|---|---|---|
-| Planning | Boards | `/plugins/planning/boards/` | `view_board` | Add |
-| Planning | My tasks | `/plugins/planning/tasks/?assignee=me&open=true` | `view_task` | |
-| Planning | Tasks | `/plugins/planning/tasks/` | `view_task` | Add, Import |
-| Planning | Calendar | `/plugins/planning/calendar/` | `view_task` | |
-| Operations | Maintenance | `/plugins/planning/maintenance/` | `view_maintenancewindow` | Add, Import |
-| Operations | Planned changes | `/plugins/planning/planned-changes/` | `view_plannedchange` | |
-| Configuration | Statuses | `/plugins/planning/statuses/` | `view_taskstatus` | Add |
-| Configuration | Milestones | `/plugins/planning/milestones/` | `view_milestone` | Add |
+| Work | My work | `/plugins/planning/my-work/` | authenticated (personal page) | |
+| Work | Tasks | `/plugins/planning/tasks/` | `view_task` | Add, Import |
+| Work | Calendar | `/plugins/planning/calendar/` | `view_task` | |
+| Work | Boards | `/plugins/planning/boards/` | `view_board` | Add, Import |
+| Work | Milestones | `/plugins/planning/milestones/` | `view_milestone` | Add, Import |
+| Maintenance | Maintenance Windows | `/plugins/planning/maintenance-windows/` | `view_maintenancewindow` | Add, Import |
+| Maintenance | Impacts | `/plugins/planning/maintenance-impacts/` | `view_maintenanceimpact` | Add |
+| Configuration | Statuses | `/plugins/planning/statuses/` | `view_taskstatus` | Add, Import |
+| Configuration | Linked Objects | `/plugins/planning/task-objects/` | `view_taskobject` | Add |
+| Configuration | References | `/plugins/planning/task-references/` | `view_taskreference` | Add, Import |
 | Configuration | Calendar feeds | `/plugins/planning/feed-tokens/` | authenticated (own tokens) | Add |
+
+*My work* replaces the planned *My tasks* filtered-list entry. *Planned
+changes* (Maintenance/Operations group) comes with M6.
+
+### 2.1 My work (`/plugins/planning/my-work/`, M5)
+
+- Scope tabs `?scope=mine|assigned|team` (*My work* = assigned to me or
+  queued on my team with nobody assigned; *Assigned to me*; *My teams* =
+  every open task of my groups). Unknown scope → `mine`.
+- Five buckets in the viewer's calendar time zone: *Overdue*, *Due today*,
+  *Due soon* (next `reminder_lookahead_days` days), *Later*, *No due date*;
+  each with its total, the first 50 rows and *Show N more in the task list*
+  (the task list filtered by scope, `is_open=true` and the bucket's date
+  filters).
+- Row: title (opens the M3 task drawer; `?task=<pk>` deep link), board
+  (only if `board_visible`), status badge (only if `status_visible`),
+  priority, schedule label, team/assignees per the card rules (4.3).
+- Empty state "Nothing assigned to you. Enjoy it."; without `view_task` the
+  empty state without any task query.
+- Links: Calendar (with `view_task`), Calendar feeds, notification
+  preferences (`/user/preferences/`).
+
+### 2.2 Calendar feeds (`/plugins/planning/feed-tokens/`, M5)
+
+- List: name, key prefix, boards ("All visible boards", or the visible
+  boards plus "+N no longer visible"), include, days, expires, last used,
+  created, disabled marker, *Revoke* with a confirmation dialog.
+- *Add a feed* form: name, boards (empty = all visible), include, days
+  ahead (7–366), expires. At the limit (20) the form is replaced by a
+  message.
+- Result page (the POST response, `no-store`, `no-referrer`): the feed URL
+  in a read-only input with *Copy*, a "shown only once" warning and how to
+  subscribe. The calendar page has a *Subscribe* link to the list.
 
 ## 3. Board list
 
@@ -325,7 +361,7 @@ On models listed in `object_tab_models`:
 |---|---|---|
 | *Tasks* tab | `register_model_view` + `ViewTab(badge=open count, permission="netbox_planning.view_task")` | Open/All toggle, task table, *Add task* (pre-links the object) |
 | *Planned changes* tab | same | table of changes for the object, *Plan change* |
-| Overdue alert | `PluginTemplateExtension.alerts()` | the viewer's overdue tasks for this object, each with *Dismiss* |
+| Overdue alert (M5) | `PluginTemplateExtension.alerts()` (`template_content.OverdueAlert`), on `object_tab_models` pages | "You have N overdue tasks on this object.": the viewer's own overdue work linked through a visible link, minus tasks dismissed for their current due moment; each row links the task and has *Dismiss* (POST `tasks/<pk>/dismiss-overdue/` with CSRF and `return_url`; JSON for fetch, message + redirect otherwise). Nothing is queried without `view_task` |
 | Planned-change badge | `PluginTemplateExtension.alerts()` | "N planned changes · next 2026-12-03 · <task>" with samples |
 | Buttons | `PluginTemplateExtension.buttons()` | *Plan change*, *Add task* |
 | Maintenance panel | `PluginTemplateExtension.right_page()` | open windows impacting the object |
@@ -344,11 +380,17 @@ On models listed in `object_tab_models`:
 
 ## 10. Dashboard widget
 
-`MyTasksWidget` ("My tasks"): open tasks for the user's work rule, sorted by
-due date (undated last) then priority; columns Task, Board, Status,
-Priority, Due (schedule label). Config: max rows (default 10), include
-team-queued tasks (default yes). Empty: "Nothing assigned to you. Enjoy
-it."
+`MyTasksWidget` (`widgets.py`, registry name
+`netbox_planning.MyTasksWidget`; title "My tasks", a plain string because
+lazy translations are not JSON-serialisable in the dashboard, finding 9):
+open tasks for the user's work rule, ordered like My work (due date,
+undated last, due time, priority, title); columns Task (link to the task
+page), Board, Status (each "—" when not visible), Priority, Due (schedule
+label, overdue highlighted). Config: max rows (1–50, default 10), include
+team-queued tasks (default yes; off = assigned only). Footer: "N open
+tasks" when more exist, and *Open My work*. Empty: "Nothing assigned to
+you. Enjoy it." Bootstrap classes only (the dashboard does not load the
+plugin CSS).
 
 ## 11. Visual language
 

@@ -84,6 +84,19 @@ Redis pair; at most two runs execute at once; `netbox_planning_test` (`CONNECTIO
 every run goes through `db_budget.sh run` with `DB_BUDGET_DB` set to the slot's database. See
 [TEST_STRATEGY §6.1](architecture/TEST_STRATEGY.md).
 
+Exit status of `tools/lab_test.sh` and `tools/run_tests.py`: 0 only if at least one test ran and none failed or
+errored; 1 on failures or errors; **5 if the labels matched no tests** (a mistyped label is not a pass). In a
+browser suite, a run with zero checks fails too, and `tests/e2e/e2e.sh stop` fails while connections of the e2e
+role remain.
+
+Translations: `just messages` then `just compilemessages`. On a NetBox-Lab style setup run `makemessages` with
+the test configuration (`DJANGO_SETTINGS_MODULE=netbox.settings NETBOX_CONFIGURATION=planning_test_configuration
+PYTHONPATH=$HOME/netbox-planning-dev/conf:<checkout>:/opt/netbox/netbox`, plus `NBP_TEST_DB`/`NBP_TEST_REDIS` of
+your slot) and `python -P`. Put such commands in a script file: `wsl bash -c '…$VAR…'` from Windows loses the `$`
+variables. The Turkish catalogue must have no untranslated or fuzzy entries (`test_i18n`). A msgid used both as
+a plain string and with a plural (`{% blocktrans count %}`) is merged by xgettext into one plural entry and the
+plain lookup falls back to English: use a `context` for the counted form.
+
 What the suite covers beyond NetBox's generic view, API and GraphQL test cases: object permissions with
 constraints on every entry point (`test_permissions`, `test_m2_*`), the integration API including concurrent
 calls on separate connections (`test_m2_integration`, a `TransactionTestCase`), deletion cleanup on every delete
@@ -94,9 +107,17 @@ counts are measured on the test runner; they say nothing about production throug
 
 ### Browser tests
 
-`tests/e2e/` holds Playwright suites (core flows, calendar, maintenance, object integration) that run against a separate NetBox server
+`tests/e2e/` holds Playwright suites (core flows, calendar, maintenance, object integration, Kanban, configuration) that run against a separate NetBox server
 on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refuse any other database or server. Several instances can run side by side with `NBP_E2E_DB`, `NBP_E2E_PORT`, `NBP_E2E_STATE` and `NBP_E2E_REDIS_DB` (never port 8000); they share the role `netbox_planning_e2e` (limit 20) and one password file (`NBP_E2E_PWFILE`), and use `CONN_MAX_AGE = 0`. See
 [tests/e2e/README.md](../tests/e2e/README.md) for setup, safety rules and teardown; `just e2e` runs all of them.
+
+- **Fixtures for new suites**: `tests/e2e/seed.py` runs `tests/e2e/seed_m5.py` in its own namespace
+  (`e2e.sh seed` sets `NBP_E2E_SEED_DIR`). The hook may use the objects created before it, must add the
+  IDs it creates to `ids`, and may add users to `extra_sessions = {key: user}`; their browser sessions are written
+  to `sessions.json` with the others. Later milestones can follow the same pattern.
+- **Browser**: `NBP_E2E_CHROMIUM=<path to chrome>` makes the suites launch that Chromium executable instead of
+  Playwright's default download (useful when the default browser is not installed, e.g. running the suites
+  from Windows against a WSL server).
 
 ## 4. Frontend assets
 

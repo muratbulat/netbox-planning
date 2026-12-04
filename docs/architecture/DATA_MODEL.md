@@ -55,6 +55,8 @@ erDiagram
     MaintenanceWindow ||--o{ MaintenanceImpact : impacts
     Provider |o--o{ MaintenanceWindow : "SET_NULL"
     User ||--o{ CalendarFeedToken : owns
+    Board }o--o{ CalendarFeedToken : scope
+    User ||--o{ NotificationReceipt : receipts
     TaskObject }o--|| AnyNetBoxObject : "generic FK"
     MaintenanceImpact }o--|| AnyNetBoxObject : "generic FK"
     PlannedChange }o--o| AnyNetBoxObject : "generic FK"
@@ -73,6 +75,7 @@ erDiagram
 | `MaintenanceImpact` | `ChangeLoggedModel` | `monitoring.EventImpact` | yes |
 | `PlannedChange` | `NetBoxModel` | `planning.PlannedChange` | yes |
 | `CalendarFeedToken` | `models.Model` | — (replaces API token in URL) | no; creation and revocation are logged |
+| `NotificationReceipt` | `models.Model` | — (delivery idempotency) | no |
 
 Danbyte's `TaskLabel` has no counterpart: tasks use NetBox tags.
 
@@ -257,8 +260,15 @@ so "all tasks for CVE-2026-1234" is a single lookup.
 | `dismissed` | `DateTimeField(auto_now=True)` | |
 
 `UniqueConstraint(user, task)`. A dismissal whose `due_key` differs from
-the task's current key is ignored, so rescheduling re-arms the warning
-(Danbyte `planning/models.py:262-299`).
+the task's current key (`Task.due_key`) is ignored, so rescheduling re-arms
+the warning (Danbyte `planning/models.py:262-299`). Dismissing again
+updates the row (`update_or_create`).
+
+Implemented in M5 (migration `0004_m5_personal_state`;
+`models/personal.py`): `_netbox_private = True`, not change-logged.
+Written by `services.my_work.dismiss_overdue` (only for the user's own
+work, the "my work" rule; undated tasks refused), read by
+`services.my_work.overdue_for`.
 
 ### 4.8 MaintenanceWindow (`PrimaryModel`)
 
@@ -363,20 +373,43 @@ stateDiagram-v2
 
 ### 4.11 CalendarFeedToken (`models.Model`)
 
-Marked `_netbox_private = True` (no NetBox UI/API features).
+Marked `_netbox_private = True` (no NetBox UI/API features, not
+change-logged). Implemented in M5 (migrations `0004_m5_personal_state`,
+`0005_feed_token_all_boards` for `all_boards`; `models/personal.py`, `services/feeds.py`).
 
 | Field | Type | Notes |
 |---|---|---|
-| `user` | FK `users.User`, `CASCADE` | feed runs with this user's permissions |
+| `user` | FK `users.User`, `CASCADE` | feed runs with this user's current permissions |
 | `name` | `CharField(100)` | e.g. "Phone" |
-| `key_prefix` | `CharField(8)` | shown in UI to identify the token |
-| `key_hash` | `CharField(64)` | SHA-256 of the secret (secret shown once) |
-| `boards` | M2M `Board` | blank = all visible boards |
-| `include` | `JSONField` | kinds to include: tasks, milestones, changes, maintenance |
-| `days` | `PositiveSmallIntegerField` | 7–366, default 60 |
-| `expires` | `DateTimeField`, null | |
-| `enabled` | `BooleanField` | |
-| `created`, `last_used` | `DateTimeField` | |
+| `key_prefix` | `CharField(8)`, not editable | first 8 characters of the secret, shown to identify the token |
+| `key_hash` | `CharField(64)`, unique, not editable | SHA-256 of the secret (40 URL-safe characters, shown once) |
+| `all_boards` | `BooleanField`, default `True` | set when created or patched without boards: the feed covers every board the owner can view |
+| `boards` | M2M `Board`, blank | used only when `all_boards` is false: boards ∩ boards the owner can view now; empty intersection = empty feed (never widens) |
+| `include` | `JSONField`, default all | non-empty list of `tasks`, `milestones`, `maintenance` (planned changes come with M6) |
+| `days` | `PositiveSmallIntegerField` | 7–366, default 60; further capped by `calendar_max_days` |
+| `expires` | `DateTimeField`, null | must be in the future, time-zone aware |
+| `enabled` | `BooleanField`, default `True` | |
+| `created` | `DateTimeField(auto_now_add)` | |
+| `last_used` | `DateTimeField`, null | updated by the feed at most once per minute (one conditional `UPDATE`) |
+
+At most 20 tokens per user (checked under a row lock on the user). A
+token is usable while enabled, not expired and its owner is active.
+
+### 4.12 NotificationReceipt (`models.Model`)
+
+Idempotency record for notification delivery (M5, migration
+`0004_m5_personal_state`). `_netbox_private = True`, not change-logged.
+
+| Field | Type | Notes |
+|---|---|---|
+| `user` | FK `users.User`, `CASCADE` | the recipient |
+| `key` | `CharField(100)` | what was delivered, e.g. `assigned:<task>:<occurrence>`, `reminder:<YYYY-MM-DD>`, `due:<task>:<due_key>`, `mail:<key>` |
+| `created` | `DateTimeField(auto_now_add)`, indexed | |
+
+`UniqueConstraint(user, key)`. Every delivery first does
+`get_or_create(user, key)`; only a new receipt delivers, so a retried job
+or a repeated signal never notifies twice. Old receipts are pruned by the
+daily job *(to be confirmed: retention)*.
 
 ## 5. Generic-relation scope
 
@@ -395,6 +428,10 @@ and filters, so the three entry points agree.
 - Initial migration `0001_initial` creates every model above; status seeds
   happen at board creation, not in a data migration (so a fresh install has
   no rows).
+- M5 adds `0004_m5_personal_state` (`TaskOverdueDismissal`,
+  `CalendarFeedToken`, `NotificationReceipt`) and
+  `0005_feed_token_all_boards` (`CalendarFeedToken.all_boards`, default
+  `True`).
 - No data import from Danbyte is planned; ids differ (UUID vs integer) and
   object references would need mapping. A one-off import script can be
   considered later.

@@ -137,9 +137,61 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
   clamped to 1,000,000.
 - **CSRF** protects every POST (fetch requests send the token). **XSS**:
   server-rendered fragments are escaped by Django; Markdown is sanitised.
-- Known limitation: the M1 task detail page shows assignees to anyone who
-  can view the task; the stricter rule applies only to the M2 GraphQL API
-  and the M3 board and drawer.
+- ~~Known limitation: the M1 task detail page shows assignees to anyone who
+  can view the task.~~ **Fixed in M5**: the task page follows the same rule
+  as the board and drawer (assignees need `users.view_user`, the team
+  `users.view_group`; the viewer's own assignment is shown) *(backend; to
+  be confirmed at merge)*.
+
+## 2c. My work, notifications and calendar feeds (M5)
+
+- **My work, the My tasks widget and the overdue alert** start every query
+  from `Task.objects.restrict(user, "view")`; a row names the board and
+  status only when the viewer may view them, people and team per the card
+  rules (2b). Without `view_task` nothing is queried. The overdue alert
+  lists only the viewer's own work linked to the object through a link the
+  viewer may view; it is empty for everyone else.
+- **Dismissal** (`POST tasks/<pk>/dismiss-overdue/`, UI and REST): the task
+  is fetched through `restrict(user, "view")` (hidden → 404); only the
+  task's assignees (or members of the team it is queued on while
+  unassigned) may dismiss (403), undated tasks are refused (400). CSRF
+  protected; `return_url` must pass NetBox's `safe_for_redirect`. A
+  dismissal is per user and per due moment and changes nothing for others.
+- **Feed tokens (T7)**: 40-character random secret (240 bits), only its
+  SHA-256 stored, shown once (result page and the REST create response,
+  `Cache-Control: no-store`); at most 20 per user; owner-only management,
+  superusers included (another user's token → 404). A feed token never
+  authenticates the REST API or the UI, and NetBox API tokens are never
+  put in URLs. The page that shows the secret sends `Cache-Control:
+  no-store` and `Referrer-Policy: no-referrer`, the feed `no-referrer`; the list and the form, which
+  hold no secret but post forms, send `same-origin` (CSRF origin checks).
+- **Feed content (T6, T10)**: runs as the owner with current permissions;
+  every source restricted by `view`; related names only when visible;
+  people never named; scoped tokens never widen (`all_boards`, DATA_MODEL
+  4.11). RFC 5545 TEXT escaping and folding, control characters removed.
+- **Token hygiene**: the feed is a plain view (no login redirect carrying
+  `?next=`, no session); every unusable token gets the same 401 body;
+  errors are logged with token pk and prefix only, never the request or
+  query string. Web server access logs must be masked by the operator
+  ([calendar-feeds.md](../calendar-feeds.md#the-address-is-the-key),
+  NETBOX_EXTENSION_POINTS A25).
+- **Host header**: absolute URLs use `base_url` when set, else the
+  `ALLOWED_HOSTS`-validated request host; operators with
+  `ALLOWED_HOSTS = ['*']` must set `base_url`.
+- **Cache and limits (T12)**: rendered feeds cached 5 minutes keyed by token
+  pk and a digest of its settings, never the secret; revocation, disabling,
+  expiry and owner deactivation take effect immediately (checked before the
+  cache); permission changes within 5 minutes. At most 1000 events per
+  feed; query count independent of the data.
+- **Notifications (T6, T11)** *(backend; to be confirmed at merge)*:
+  recipients must be active, able to view the task at send time and not the
+  actor; `@mentions` resolve only to such users, unknown names are ignored
+  silently; e-mails name board and status only when the recipient may view
+  them, honour per-user opt-outs and are sent with `send_mail()`;
+  delivery is idempotent (`NotificationReceipt`). Event rules configured by
+  administrators on planning event types do not apply per-recipient checks
+  (NETBOX_EXTENSION_POINTS A25). NetBox stores the task title in the
+  notification, so it stays readable if the recipient later loses access.
 
 ## 3. Audit logging
 
@@ -149,7 +201,7 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | Link removed because its object was deleted | ObjectChange (delete) on the link, attributed to the deleting user; *info* journal entry on the task without the object's name |
 | Approve, revoke, apply, cancel, fail | ObjectChange on the PlannedChange (state fields) + journal entry on the task |
 | Apply writing to a target object | ObjectChange on the **target** by the applying user, same `request_id` stored on the PlannedChange; journal entry on the target "Applied planned change from task «T»: Field: from → to" (Danbyte wording) |
-| Feed token create/revoke | ObjectChange is not used (token model is not change-logged); a log line on the `netbox_planning.security` logger and a journal-style entry in the user's token list |
+| Feed token create/change/enable/disable/revoke | ObjectChange is not used (token model is not change-logged); a log line on the `netbox_planning.security` logger with user pk, token pk and prefix (changes: field names only), never the secret; unusable tokens at DEBUG. The *Created* and *Last used* columns of the user's token list serve as the journal-style record |
 | Background jobs | NetBox `core.Job` records with logs |
 
 ## 4. Data protection
@@ -159,7 +211,9 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 - E-mail notifications contain task title, board, status, due date and a
   link; they honour per-user opt-outs.
 - Deleting a user: `SET_NULL` on `created_by`/`approved_by`/`applied_by`,
-  removal from assignees, cascade of their dismissals and feed tokens.
+  removal from assignees, cascade of their dismissals, feed tokens and
+  notification receipts.
+- Feeds never contain people (assignees, creators) or comments.
 
 ## 5. Secure development rules
 
