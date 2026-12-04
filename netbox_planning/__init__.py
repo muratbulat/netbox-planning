@@ -38,6 +38,8 @@ class NetBoxPlanningConfig(PluginConfig):
         "calendar_max_days": 800,
         "email_notifications": True,
         "reminder_lookahead_days": 7,
+        # Absolute base URL for links in notification e-mails sent outside a request (e.g. "https://netbox.example.com").
+        "base_url": None,
     }
 
     def ready(self):
