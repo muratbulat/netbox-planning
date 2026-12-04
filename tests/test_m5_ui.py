@@ -349,7 +349,8 @@ class FeedTokenPagesTest(TestCase):
         self.user.save()
         response = self.client.get(reverse(TOKENS))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Referrer-Policy"], "no-referrer")
+        # same-origin, not no-referrer: the revoke forms post, and browsers send "Origin: null" under no-referrer.
+        self.assertEqual(response["Referrer-Policy"], "same-origin")
         content = response.content.decode()
         self.assertEqual(rows(content, "feed-token-row"), [mine.pk])
         self.assertIn("My phone", content)
@@ -372,7 +373,7 @@ class FeedTokenPagesTest(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertIn('data-testid="feed-token-form"', content)
-        self.assertEqual(response["Referrer-Policy"], "no-referrer")
+        self.assertEqual(response["Referrer-Policy"], "same-origin")
         # The selector loads its choices from the boards API (restricted); the field validates against this.
         form = FeedTokenForm(user=self.user)
         self.assertEqual(list(form.fields["boards"].queryset.values_list("pk", flat=True)), [self.board.pk])

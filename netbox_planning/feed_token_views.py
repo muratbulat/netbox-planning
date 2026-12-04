@@ -4,8 +4,11 @@ Calendar feed token pages (M5; SECURITY_AND_PERMISSIONS T7, AD-9). Owner: fronte
 Every user manages only their own tokens, superusers included (``services.feeds.user_tokens`` /
 ``revoke_token``); another user's token answers 404. The secret exists only in the response to the POST that
 created it: it is not stored (only its hash), not logged, not put in a URL or a redirect, not kept in the session or
-in a message, and never shown again. That response carries ``Cache-Control: no-store`` and every token page
-``Referrer-Policy: no-referrer``, so neither the browser cache nor a Referer header keeps the feed URL.
+in a message, and never shown again. That response carries ``Cache-Control: no-store`` and
+``Referrer-Policy: no-referrer``, so neither the browser cache nor a Referer header keeps the feed URL. The list and
+the form, which hold no secret but post forms, use ``Referrer-Policy: same-origin``: with ``no-referrer`` browsers
+send ``Origin: null`` on the form's POST and Django's CSRF check refuses it; ``same-origin`` still sends nothing to
+other sites.
 """
 
 from django.contrib import messages
@@ -29,9 +32,10 @@ def feed_url(request, secret):
     return request.build_absolute_uri(reverse("plugins:netbox_planning:calendar_ics")) + "?token=" + secret
 
 
-def _private(response, *, no_store=False):
-    response["Referrer-Policy"] = "no-referrer"
-    if no_store:
+def _private(response, *, secret=False):
+    """No Referer to other sites; for the page that shows a secret, no Referer at all and no caching."""
+    response["Referrer-Policy"] = "no-referrer" if secret else "same-origin"
+    if secret:
         add_never_cache_headers(response)  # Cache-Control: max-age=0, no-cache, no-store, must-revalidate, private
     return response
 
@@ -88,7 +92,7 @@ class FeedTokenAddView(LoginRequiredMixin, View):
                 # Rendered here, not redirected to: the secret must not travel in a URL or be stored anywhere.
                 return _private(
                     render(request, self.result_template_name, {"token": token, "feed_url": feed_url(request, secret)}),
-                    no_store=True,
+                    secret=True,
                 )
         return _private(render(request, self.template_name, {"form": form}))
 

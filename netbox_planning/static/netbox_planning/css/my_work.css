@@ -42,8 +42,17 @@
   .nbp-my-work-links {
     flex-wrap: wrap;
   }
+  /* Icon-only buttons on phones; the label stays for screen readers (visually hidden, not display: none). */
   .nbp-my-work-links .btn span {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
   .nbp-my-work-meta {
     width: 100%;
