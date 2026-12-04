@@ -346,7 +346,11 @@ with sync_playwright() as pw:
     form = page.locator("[data-testid=feed-token-form]").first
     form.wait_for(timeout=8000)
     form.locator("input[name=name]").fill("E2E phone")
-    with page.expect_response(lambda r: r.request.method == "POST" and "/feed-tokens/add/" in r.url) as created:
+    # Post/redirect/get (M7): the POST answers 302, the secret is shown once by the GET of the result page.
+    with (
+        page.expect_response(lambda r: r.request.method == "POST" and "/feed-tokens/add/" in r.url) as posted,
+        page.expect_response(lambda r: r.request.method == "GET" and "/created/" in r.url) as created,
+    ):
         form.locator("button[type=submit]").last.click()
     page.wait_for_load_state("networkidle")
     url_input = page.locator("[data-testid=feed-token-url]").first
@@ -370,10 +374,21 @@ with sync_playwright() as pw:
     check(
         "feeds: the result page is not cached and sends no Referer",
         lambda: (
-            created.value.status == 200
+            posted.value.status == 302
+            and created.value.status == 200
             and headers.get("referrer-policy") == "no-referrer"
             and "no-store" in headers.get("cache-control", ""),
-            [created.value.status, headers.get("referrer-policy"), headers.get("cache-control")],
+            [posted.value.status, created.value.status, headers.get("referrer-policy"), headers.get("cache-control")],
+        ),
+    )
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    check(
+        "feeds: reloading the result page shows the secret no more and creates no token",
+        lambda: (
+            page.locator("[data-testid=feed-token-shown]").count() == 1
+            and page.locator("[data-testid=feed-token-url]").count() == 0,
+            page.url,
         ),
     )
     anonymous = pw.request.new_context()  # no session: the token alone authenticates
