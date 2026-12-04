@@ -116,6 +116,34 @@ for name in (
     get_template("netbox_planning/" + name)
 print("VERIFY M5 templates compile")
 
+# Kanban menu entry (chooser or last board) and M6 planned changes: list, REST, map, object tab, plan page.
+paths.append(("kanbanindex", "/plugins/planning/kanban/"))
+paths.append(("pclist", "/plugins/planning/planned-changes/"))
+paths.append(("page", "/api/plugins/planning/planned-changes/?with_checks=1"))
+paths.append(("page", "/api/plugins/planning/planned-changes/map/"))
+paths.append(("page", "/plugins/planning/calendar/"))
+_site_model = apps.get_model("dcim.site")
+_site = _site_model.objects.order_by("pk").first()
+if _site is not None:
+    from netbox_planning.change_views import plan_change_url
+
+    paths.append(("pctab", _site.get_absolute_url() + "planned-changes/"))
+    paths.append(("pcplan", plan_change_url(_site)))
+else:
+    print("VERIFY no dcim.site object to render (planned-change tab not exercised)")
+for name in (
+    "kanban_index.html",
+    "plannedchange.html",
+    "plannedchange_edit.html",
+    "plannedchange_confirm.html",
+    "plannedchange_plan.html",
+    "object_planned_changes.html",
+    "inc/plan_change_button.html",
+    "inc/planned_changes_alert.html",
+):
+    get_template("netbox_planning/" + name)
+print("VERIFY M6 templates compile")
+
 with transaction.atomic():
     with override_settings(SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies"):
         client = Client(HTTP_HOST="127.0.0.1")
@@ -192,6 +220,14 @@ with transaction.atomic():
                         + " drawer:"
                         + str('id="nbp-drawer"' in body)
                     )
+                if kind == "kanbanindex":
+                    marker = "kanban-index:" + str(r.status_code in (200, 302))
+                if kind == "pclist":
+                    marker = "pc-list:" + str("<table" in body and "Planned changes" in body)
+                if kind == "pctab":
+                    marker = "pc-tab-plan-button:" + str('data-testid="pc-tab-plan"' in body)
+                if kind == "pcplan":
+                    marker = "pc-plan-form:" + str('data-testid="pc-plan-form"' in body)
                 if kind == "mywork":
                     marker = "my-work:" + str('data-testid="my-work"' in body)
                     marker += f" buckets:{body.count('data-testid=' + chr(34) + 'my-work-bucket' + chr(34))}"
