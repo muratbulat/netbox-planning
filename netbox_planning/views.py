@@ -88,13 +88,16 @@ class VisiblePeopleMixin:
 
 
 class TaskPanel(VisiblePeopleMixin, panels.ObjectAttributesPanel):
-    board = attrs.RelatedObjectAttr("board", linkify=True)
-    status = attrs.RelatedObjectAttr("status", linkify=True, colored=True)
+    # Related objects the viewer may not view are left out (M7; services.visibility.annotate_task).
+    board = attrs.RelatedObjectAttr("visible_board", linkify=True, label=_("Board"))
+    status = attrs.RelatedObjectAttr("visible_status", linkify=True, colored=True, label=_("Status"))
     priority = attrs.ChoiceAttr("priority")
-    milestone = attrs.RelatedObjectAttr("milestone", linkify=True, colored=True)
+    milestone = attrs.RelatedObjectAttr("visible_milestone", linkify=True, colored=True, label=_("Milestone"))
     assignees = attrs.RelatedObjectListAttr("visible_assignees", label=_("Assignees"))
     team = attrs.RelatedObjectAttr("visible_team", label=_("Team"))
-    maintenance_window = attrs.RelatedObjectAttr("maintenance_window", linkify=True, label=_("Maintenance window"))
+    maintenance_window = attrs.RelatedObjectAttr(
+        "visible_maintenance_window", linkify=True, label=_("Maintenance window")
+    )
 
 
 class TaskSchedulePanel(VisiblePeopleMixin, panels.ObjectAttributesPanel):

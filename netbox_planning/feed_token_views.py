@@ -2,10 +2,13 @@
 Calendar feed token pages (M5; SECURITY_AND_PERMISSIONS T7, AD-9). Owner: frontend.
 
 Every user manages only their own tokens, superusers included (``services.feeds.user_tokens`` /
-``revoke_token``); another user's token answers 404. The secret exists only in the response to the POST that
-created it: it is not stored (only its hash), not logged, not put in a URL or a redirect, not kept in the session or
-in a message, and never shown again. That response carries ``Cache-Control: no-store`` and
-``Referrer-Policy: no-referrer``, so neither the browser cache nor a Referer header keeps the feed URL. The list and
+``revoke_token``); another user's token answers 404. The secret is stored only as its hash. The POST that creates a
+token redirects (post/redirect/get, M7) to the token's result page; the secret waits for that one GET in the
+server-side session and is removed from it when the page is shown, so a reload shows "no longer displayed" instead
+of re-posting the form and creating another token. It is never logged, put in a URL or a message, or shown twice.
+The result page carries ``Cache-Control: no-store`` and ``Referrer-Policy: no-referrer``, so neither the browser
+cache nor a Referer header keeps the feed URL. The feed URL is built from ``base_url`` when set
+(``services.feeds.absolute_url``), as in the REST API. The list and
 the form, which hold no secret but post forms, use ``Referrer-Policy: same-origin``: with ``no-referrer`` browsers
 send ``Origin: null`` on the form's POST and Django's CSRF check refuses it; ``same-origin`` still sends nothing to
 other sites.
@@ -25,11 +28,15 @@ from .forms_m5 import FEED_KIND_LABELS, FeedTokenForm
 from .models import Board
 from .services import feeds
 
-__all__ = ("FeedTokenAddView", "FeedTokenListView", "FeedTokenRevokeView", "feed_url")
+__all__ = ("FeedTokenAddView", "FeedTokenCreatedView", "FeedTokenListView", "FeedTokenRevokeView", "feed_url")
 
 
 def feed_url(request, secret):
-    return request.build_absolute_uri(reverse("plugins:netbox_planning:calendar_ics")) + "?token=" + secret
+    return feeds.absolute_url(reverse("plugins:netbox_planning:calendar_ics"), request) + "?token=" + secret
+
+
+def _secret_key(pk):
+    return f"netbox_planning.feed_secret.{pk}"
 
 
 def _private(response, *, secret=False):
@@ -94,12 +101,24 @@ class FeedTokenAddView(LoginRequiredMixin, View):
                 else:
                     form.add_error(None, error)
             else:
-                # Rendered here, not redirected to: the secret must not travel in a URL or be stored anywhere.
-                return _private(
-                    render(request, self.result_template_name, {"token": token, "feed_url": feed_url(request, secret)}),
-                    secret=True,
-                )
+                # Post/redirect/get: the secret waits in the server-side session for the result page's one GET.
+                request.session[_secret_key(token.pk)] = secret
+                return _private(redirect("plugins:netbox_planning:feedtoken_created", pk=token.pk))
         return _private(render(request, self.template_name, self.context(request, form)))
+
+
+class FeedTokenCreatedView(LoginRequiredMixin, View):
+    """The new feed's address, shown once: the session's copy of the secret is removed when it is displayed."""
+
+    template_name = "netbox_planning/feed_token_created.html"
+
+    def get(self, request, pk):
+        token = feeds.user_tokens(request.user).filter(pk=pk).first()
+        if token is None:
+            raise Http404
+        secret = request.session.pop(_secret_key(token.pk), None)
+        context = {"token": token, "feed_url": feed_url(request, secret) if secret else None}
+        return _private(render(request, self.template_name, context), secret=True)
 
 
 class FeedTokenRevokeView(LoginRequiredMixin, View):

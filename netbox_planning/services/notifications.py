@@ -415,10 +415,18 @@ def _send_email(item):
     if message is None:
         return 0
     subject, body = message
+    # M7: no database transaction stays open during the SMTP exchange. The receipt is committed first (concurrent
+    # senders see it and skip the mail); a failed send removes it so a later attempt retries. A crash between the
+    # two loses that one mail rather than sending it twice.
+    key = f"mail:{item['key']}"
     with transaction.atomic():
-        if not claim(user, f"mail:{item['key']}"):
+        if not claim(user, key):
             return 0
+    try:
         send_mail(subject, body, getattr(settings, "SERVER_EMAIL", None) or None, [user.email])
+    except Exception:
+        NotificationReceipt.objects.filter(user=user, key=key[:100]).delete()
+        raise
     return 1
 
 
@@ -572,10 +580,18 @@ def send_reminders(now=None):
         local = calendar.local_now(user, now)
         overdue = list(my_work.scope_queryset(user, "mine").overdue(local.date(), local.time()).order_by("pk"))
         for task in overdue:
-            if claim(user, f"due:{task.pk}:{task.due_key}"):
-                bell(user, task, events.TASK_DUE)
-                push_event(events.TASK_DUE, task)
-                stats["bells"] += 1
+            # The receipt and the bell commit together (M7): a failing bell leaves no receipt, so the next pass
+            # retries it; one failing bell does not stop the others.
+            try:
+                with transaction.atomic():
+                    if not claim(user, f"due:{task.pk}:{task.due_key}"):
+                        continue
+                    bell(user, task, events.TASK_DUE)
+                    push_event(events.TASK_DUE, task)
+            except Exception:  # noqa: BLE001
+                logger.exception("Due bell for task %s and user %s failed", task.pk, user.pk)
+                continue
+            stats["bells"] += 1
         if local.hour < REMINDER_LOCAL_HOUR:
             continue
         has_work = (

@@ -339,7 +339,7 @@ class FeedDisclosureTest(FeedBase):
         titles = summaries(self.body(secret))
         self.assertIn("All day", titles)
         self.assertNotIn("Ops task", titles)
-        self.assertIn("Visible window", titles)  # windows belong to no board
+        self.assertNotIn("Visible window", titles)  # M7: windows belong to no board, so a board-scoped feed omits them
         all_token, all_secret = self.token(name="All")
         self.assertTrue(all_token.all_boards)
         self.assertTrue({"All day", "Ops task"} <= summaries(self.body(all_secret)))

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:33+0000\n"
+"POT-Creation-Date: 2026-12-04 02:46+0000\n"
 "PO-Revision-Date: 2026-12-04 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -90,9 +90,6 @@ msgstr "Bir sağlayıcı bildiriminin referansı olmalıdır."
 
 msgid "This provider already has a window with this reference."
 msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
-
-msgid "You can't change the window for this reference."
-msgstr "Bu referansa ait pencereyi değiştiremezsiniz."
 
 msgid "A provider notice needs its provider."
 msgstr "Bir sağlayıcı bildiriminin sağlayıcısı olmalıdır."
@@ -582,9 +579,12 @@ msgstr "Yalnızca bu panolar"
 msgid "Chosen boards"
 msgstr "Seçilen panolar"
 
-msgid "Used with “Only these boards”. Boards added later are not included."
+msgid ""
+"Used with “Only these boards”. Boards added later are not included. "
+"Maintenance windows and outages belong to no board, so a feed limited to "
+"boards leaves them out."
 msgstr ""
-"“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil edilmez."
+"“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil edilmez. Bakım pencereleri ve kesintiler hiçbir panoya ait değildir; bu yüzden panolarla sınırlı bir akış bunları içermez."
 
 msgid "Include"
 msgstr "İçerik"
@@ -1797,6 +1797,12 @@ msgid "Calendar feed created"
 msgstr "Takvim akışı oluşturuldu"
 
 msgid ""
+"This feed's address was shown once and is no longer displayed. If you did "
+"not copy it, revoke this feed and create a new one."
+msgstr ""
+"Bu akışın adresi bir kez gösterildi ve artık görüntülenmiyor. Kopyalamadıysanız bu akışı iptal edip yenisini oluşturun."
+
+msgid ""
 "Copy this address now. It is shown only once and cannot be displayed again. "
 "Anyone who has it can read your planning calendar; keep it private."
 msgstr ""
@@ -2376,6 +2382,14 @@ msgstr "Ekip kuyruğundaki görevleri dahil et"
 
 msgid "Unassigned tasks queued on one of your teams."
 msgstr "Ekiplerinizden birinin kuyruğundaki atanmamış görevler."
+
+#~ msgid "You can't change the window for this reference."
+#~ msgstr "Bu referansa ait pencereyi değiştiremezsiniz."
+
+#~ msgid "Used with “Only these boards”. Boards added later are not included."
+#~ msgstr ""
+#~ "“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil "
+#~ "edilmez."
 
 #, fuzzy, python-brace-format
 #~| msgid "You don't have permission to do this."

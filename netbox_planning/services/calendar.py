@@ -344,7 +344,7 @@ def _task_record(task, editable, data):
         "title": task.title,
         "status_name": task.status.name if status_visible else None,
         "status_color": task.status.color if status_visible else None,
-        "status_group": task.status.group,
+        "status_group": task.status.group if status_visible else None,  # M7: no group for a hidden status
         "priority": task.priority,
         "start_date": _date_str(task.start_date),
         "start_time": _time(task.start_time),

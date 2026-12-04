@@ -117,6 +117,8 @@ def task_saved(sender, instance, created=False, raw=False, **kwargs):
     instance._nbp_before = None
     if created or before is None:
         _send_after_commit(task_created, task=instance, user=actor or instance.created_by)
+        if instance.closed_at is not None:  # M7: a task created already closed is reported as closed too
+            _send_after_commit(task_closed, task=instance, user=actor or instance.created_by)
         if instance.team_id:
             notifications.schedule(notifications.events.TASK_QUEUED, instance, actor=actor, team_id=instance.team_id)
         return

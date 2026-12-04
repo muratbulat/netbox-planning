@@ -26,6 +26,7 @@ urlpatterns = [
     path("feed-tokens/", feed_token_views.FeedTokenListView.as_view(), name="feedtoken_list"),
     path("feed-tokens/add/", feed_token_views.FeedTokenAddView.as_view(), name="feedtoken_add"),
     path("feed-tokens/<int:pk>/revoke/", feed_token_views.FeedTokenRevokeView.as_view(), name="feedtoken_revoke"),
+    path("feed-tokens/<int:pk>/created/", feed_token_views.FeedTokenCreatedView.as_view(), name="feedtoken_created"),
     path("calendar.ics", feed_views.CalendarFeedView.as_view(), name="calendar_ics"),
     # M6: planned changes (list and detail are registered model views, below)
     path("planned-changes/plan/", change_views.PlanChangeView.as_view(), name="plannedchange_plan"),

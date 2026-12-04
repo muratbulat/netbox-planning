@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from netbox.filtersets import ChangeLoggedModelFilterSet, NetBoxModelFilterSet, PrimaryModelFilterSet
 from tenancy.models import Tenant
-from users.models import Group, User
+from users.models import User
 from utilities.filters import ContentTypeFilter, MultiValueCharFilter, MultiValueNumberFilter
 from utilities.filtersets import register_filterset
 
@@ -114,9 +114,9 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
     maintenance_window_id = django_filters.ModelMultipleChoiceFilter(
         queryset=MaintenanceWindow.objects.all(), label=_("Maintenance window (ID)")
     )
-    assignee_id = django_filters.ModelMultipleChoiceFilter(
-        field_name="assignees", queryset=User.objects.all(), label=_("Assignee (ID)")
-    )
+    # Assignee and team filters match only users and groups the requester may view (the requester always): filtering
+    # by a hidden user's ID or username must not tell whether that user is assigned to tasks you can see (M7).
+    assignee_id = MultiValueNumberFilter(method="filter_assignee_id", label=_("Assignee (ID)"))
     # "me" is the requester's work (TaskQuerySet.for_user: assigned to them, or queued on one of their teams with
     # nobody assigned); other values are usernames of assignees. Several values match any of them.
     assignee = MultiValueCharFilter(method="filter_assignee", label=_("Assignee (username, or “me” for my work)"))
@@ -124,7 +124,7 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
     # time has passed).
     overdue = django_filters.BooleanFilter(method="filter_overdue", label=_("Overdue"))
     unassigned = django_filters.BooleanFilter(field_name="assignees", lookup_expr="isnull", label=_("Unassigned"))
-    team_id = django_filters.ModelMultipleChoiceFilter(queryset=Group.objects.all(), label=_("Team (ID)"))
+    team_id = MultiValueNumberFilter(method="filter_team_id", label=_("Team (ID)"))
     tenant_id = django_filters.ModelMultipleChoiceFilter(
         field_name="board__tenant", queryset=Tenant.objects.all(), label=_("Tenant (ID)")
     )
@@ -173,11 +173,45 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
     def _user(self):
         return getattr(self.request, "user", None)
 
+    def _visible_users(self):
+        from .services.visibility import visible_user_ids
+
+        user = self._user()
+        return user, (lambda ids: visible_user_ids(user, ids))
+
+    def filter_assignee_id(self, queryset, name, value):
+        ids = {int(v) for v in value or () if str(v).isdigit()}
+        if not ids:
+            return queryset
+        _user, visible = self._visible_users()
+        return queryset.filter(assignees__in=visible(ids)).distinct()
+
+    def filter_team_id(self, queryset, name, value):
+        from .services.visibility import visible_group_ids
+
+        ids = {int(v) for v in value or () if str(v).isdigit()}
+        if not ids:
+            return queryset
+        user = self._user()
+        visible = visible_group_ids(user, ids)
+        if user is not None and user.is_authenticated:  # your own teams always count
+            visible |= ids & set(user.groups.values_list("pk", flat=True))
+        return queryset.filter(team_id__in=visible)
+
     def filter_assignee(self, queryset, name, value):
         values = {item.strip() for item in value or () if item and item.strip()}
         if not values:
             return queryset
-        query = Q(pk__in=Task.objects.filter(assignees__username__in=values - {"me"}).values("pk"))
+        user = self._user()
+        usernames = values - {"me"}
+        visible_names = set()
+        if usernames and user is not None and user.is_authenticated:
+            visible_names = set(
+                User.objects.restrict(user, "view").filter(username__in=usernames).values_list("username", flat=True)
+            )
+            if user.username in usernames:
+                visible_names.add(user.username)
+        query = Q(pk__in=Task.objects.filter(assignees__username__in=visible_names).values("pk"))
         if "me" in values:
             user = self._user()
             if user is not None and user.is_authenticated:

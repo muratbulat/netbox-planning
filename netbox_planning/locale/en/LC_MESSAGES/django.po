@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:33+0000\n"
+"POT-Creation-Date: 2026-12-04 02:46+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -84,9 +84,6 @@ msgid "A provider notice needs its reference."
 msgstr ""
 
 msgid "This provider already has a window with this reference."
-msgstr ""
-
-msgid "You can't change the window for this reference."
 msgstr ""
 
 msgid "A provider notice needs its provider."
@@ -572,7 +569,10 @@ msgstr ""
 msgid "Chosen boards"
 msgstr ""
 
-msgid "Used with “Only these boards”. Boards added later are not included."
+msgid ""
+"Used with “Only these boards”. Boards added later are not included. "
+"Maintenance windows and outages belong to no board, so a feed limited to "
+"boards leaves them out."
 msgstr ""
 
 msgid "Include"
@@ -1745,6 +1745,11 @@ msgid "Create feed"
 msgstr ""
 
 msgid "Calendar feed created"
+msgstr ""
+
+msgid ""
+"This feed's address was shown once and is no longer displayed. If you did "
+"not copy it, revoke this feed and create a new one."
 msgstr ""
 
 msgid ""

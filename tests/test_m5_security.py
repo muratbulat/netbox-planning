@@ -31,6 +31,7 @@ from extras.choices import JournalEntryKindChoices
 from extras.models import JournalEntry, Notification
 from tenancy.models import Tenant
 from users.models import ObjectPermission, User
+from utilities.testing import TestCase as NetBoxTestCase
 
 from netbox_planning.models import (
     Board,
@@ -264,10 +265,13 @@ class TokenExposureTest(TestCase):
 
     def create_through_page(self):
         url = reverse("plugins:netbox_planning:feedtoken_add")
-        response = self.client.post(
+        posted = self.client.post(
             url, {"name": "Phone", "scope": "all", "include": ["tasks", "milestones"], "days": 60}
         )
-        self.assertNotIn(response.status_code, (301, 302, 303, 307, 308), "the result page must not be a redirect")
+        # M7: post/redirect/get. The redirect carries no secret; the result page shows it once.
+        self.assertEqual(posted.status_code, 302)
+        self.assertFalse(SECRET_RE.findall(posted["Location"]))
+        response = self.client.get(posted["Location"])
         self.assertEqual(response.status_code, 200)
         found = SECRET_RE.findall(response.content.decode())
         self.assertTrue(found, "the result page shows the feed URL")
@@ -288,6 +292,10 @@ class TokenExposureTest(TestCase):
         again = self.client.get(reverse("plugins:netbox_planning:feedtoken_add"))
         self.assertNotContains(again, secret)
         self.assertNotIn(secret, str(self.client.session.items()))
+        reload = self.client.get(reverse("plugins:netbox_planning:feedtoken_created", args=[token.pk]))
+        self.assertNotContains(reload, secret)
+        self.assertContains(reload, 'data-testid="feed-token-shown"')
+        self.assertEqual(CalendarFeedToken.objects.filter(user=self.alice).count(), 1)  # a reload creates nothing
 
     def test_secret_only_in_the_rest_create_response(self):
         response = self.client.post(
@@ -600,3 +608,22 @@ class DuplicatePreventionTest(InlineMail, TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             NotificationReceipt.objects.create(user=self.viewer, key="due:1:2026-01-01")
         NotificationReceipt.objects.create(user=self.actor, key="due:1:2026-01-01")
+
+
+class FeedTokenResultPageTest(NetBoxTestCase):
+    """M7: the one-time result page belongs to the token's owner; the URL follows base_url."""
+
+    user_permissions = ()
+
+    def test_other_users_result_page_is_404_and_base_url_wins(self):
+        other = User.objects.create_user(username="m7-other")
+        token, _secret = feeds.create_token(other, name="Theirs")
+        url = reverse("plugins:netbox_planning:feedtoken_created", args=[token.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        with override_settings(PLUGINS_CONFIG={"netbox_planning": {"base_url": "https://planning.example/"}}):
+            posted = self.client.post(
+                reverse("plugins:netbox_planning:feedtoken_add"),
+                {"name": "Mine", "scope": "all", "include": ["tasks"], "days": 30},
+            )
+            page = self.client.get(posted["Location"]).content.decode()
+        self.assertIn('value="https://planning.example/plugins/planning/calendar.ics?token=', page)
