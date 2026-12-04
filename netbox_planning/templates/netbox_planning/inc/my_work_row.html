@@ -1,0 +1,46 @@
+{% load i18n %}
+{% load nbp_colors %}
+{# One My-work row. Board and status only when the viewer may view them; people and team from task.card. #}
+{% with card=task.card %}
+<li class="list-group-item nbp-my-work-row{% if card.schedule.overdue %} nbp-overdue{% endif %}" data-testid="my-work-row" data-pk="{{ task.pk }}">
+  <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-1">
+    <a href="{{ task.get_absolute_url }}" class="nbp-my-work-title fw-medium" data-nbp-open="{{ task.pk }}">{{ task.title }}</a>
+    <div class="d-flex flex-wrap align-items-center gap-2 ms-md-auto small nbp-my-work-meta">
+      {% if card.schedule %}
+        <span class="nbp-schedule nbp-tone-{{ card.schedule.tone }}" data-tone="{{ card.schedule.tone }}">
+          {% if card.schedule.overdue %}<i class="mdi mdi-alert-circle" aria-hidden="true"></i>{% else %}<i class="mdi mdi-calendar" aria-hidden="true"></i>{% endif %}
+          {{ card.schedule.text }}
+        </span>
+      {% endif %}
+      {% if card.priority_icon %}
+        <span class="badge text-bg-{{ task.get_priority_color }}" data-priority="{{ task.priority }}">
+          <i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}
+        </span>
+      {% endif %}
+      {% if task.status_visible %}
+        <span class="badge nbp-my-work-status" style="background-color: #{{ task.status.color }}; color: {{ task.status.color|nbp_fgcolor }}">{{ task.status }}</span>
+      {% endif %}
+      {% if task.board_visible %}
+        <a href="{{ task.board.get_absolute_url }}" class="text-secondary nbp-my-work-board" title="{% trans 'Board' %}">
+          <i class="mdi mdi-view-column-outline" aria-hidden="true"></i><span class="visually-hidden">{% trans "Board" %}:</span> {{ task.board }}
+        </a>
+      {% endif %}
+      {% if card.team %}
+        <span class="badge bg-secondary-lt text-secondary-emphasis nbp-team" title="{% trans 'Team' %}">
+          <i class="mdi mdi-account-group" aria-hidden="true"></i><span class="visually-hidden">{% trans "Team" %}:</span> {{ card.team }}
+        </span>
+      {% endif %}
+      {% if card.people or card.people_more %}
+        <span class="d-flex align-items-center gap-1 nbp-people">
+          {% for initials, name in card.people %}
+            <span class="avatar avatar-xs rounded-circle nbp-avatar" title="{{ name }}" role="img" aria-label="{% blocktrans %}Assigned to {{ name }}{% endblocktrans %}">{{ initials }}</span>
+          {% endfor %}
+          {% if card.people_more %}<span class="avatar avatar-xs rounded-circle nbp-avatar" title="{% trans 'More assignees' %}">+{{ card.people_more }}</span>{% endif %}
+        </span>
+      {% elif card.assigned_to_me %}
+        <span class="text-primary" title="{% trans 'Assigned to you' %}"><i class="mdi mdi-account-check" aria-hidden="true"></i><span class="visually-hidden">{% trans "Assigned to you" %}</span></span>
+      {% endif %}
+    </div>
+  </div>
+</li>
+{% endwith %}

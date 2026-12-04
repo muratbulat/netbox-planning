@@ -8,7 +8,11 @@ services.conflicts.
 
 M2: an *Add task* button on the same object types; the new task is linked to the object (forms.TaskForm). Shown
 only when the type is linkable and the viewer may add tasks, change tasks and add links. The *Tasks* tab itself is
-a registered model view (views.ObjectTasksView). Alerts and planned-change buttons come with later milestones.
+a registered model view (views.ObjectTasksView). Planned-change buttons come with a later milestone.
+
+M5: the *overdue* alert on the same object types: the viewer's own overdue tasks linked to the object through a link
+the viewer may see (services.my_work.overdue_for), minus those dismissed for their current due moment, each with a
+*Dismiss* button (alert_views.TaskDismissOverdueView). Nothing is queried for viewers who cannot view tasks.
 """
 
 from urllib.parse import urlencode
@@ -19,9 +23,9 @@ from django.utils import timezone
 from netbox.plugins import PluginTemplateExtension, get_plugin_config
 
 from .models import MaintenanceImpact, MaintenanceWindow
-from .services import conflicts
+from .services import calendar, conflicts, my_work
 
-__all__ = ("AddTaskButton", "UpcomingMaintenancePanel", "template_extensions")
+__all__ = ("AddTaskButton", "OverdueAlert", "UpcomingMaintenancePanel", "template_extensions")
 
 #: Windows listed on an object page; the panel links to the full filtered list.
 PANEL_LIMIT = 5
@@ -104,4 +108,37 @@ class AddTaskButton(PluginTemplateExtension):
         )
 
 
-template_extensions = [UpcomingMaintenancePanel, AddTaskButton]
+#: Overdue tasks listed in the alert; the alert links to My work for the rest.
+ALERT_LIMIT = 5
+
+
+class OverdueAlert(PluginTemplateExtension):
+    models = list(get_plugin_config("netbox_planning", "object_tab_models") or [])
+
+    def alerts(self):
+        obj = self.context.get("object")
+        request = self.context.get("request")
+        if obj is None or request is None or obj.pk is None:
+            return ""
+        user = request.user
+        if not user.is_authenticated or not user.has_perm("netbox_planning.view_task"):
+            return ""
+        tasks = my_work.overdue_for(user, obj)
+        if not tasks:
+            return ""
+        today = calendar.local_now(user).date()
+        return self.render(
+            "netbox_planning/inc/overdue_alert.html",
+            extra_context={
+                "tasks": [
+                    {"task": task, "days": (today - task.due_date).days if task.due_date else 0}
+                    for task in tasks[:ALERT_LIMIT]
+                ],
+                "total": len(tasks),
+                "more": max(0, len(tasks) - ALERT_LIMIT),
+                "return_url": request.get_full_path(),
+            },
+        )
+
+
+template_extensions = [UpcomingMaintenancePanel, AddTaskButton, OverdueAlert]

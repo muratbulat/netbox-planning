@@ -1,0 +1,78 @@
+{% extends 'generic/_base.html' %}
+{% load static %}
+{% load i18n %}
+{# My work (my_work_views.MyWorkView): the viewer's open tasks in five buckets. Everything here is visible to the #}
+{# viewer (services.my_work.collect). Without JavaScript the titles open the task pages. #}
+
+{% block title %}{% trans "My work" %}{% endblock %}
+
+{% block head %}
+  <link rel="stylesheet" href="{% static 'netbox_planning/css/drawer.css' %}">
+  <link rel="stylesheet" href="{% static 'netbox_planning/css/my_work.css' %}">
+{% endblock head %}
+
+{% block controls %}
+  <div class="btn-list nbp-my-work-links">
+    {% if calendar_url %}
+      <a href="{{ calendar_url }}" class="btn btn-outline-secondary" title="{% trans 'Calendar' %}" data-testid="my-work-calendar-link">
+        <i class="mdi mdi-calendar-month" aria-hidden="true"></i> <span>{% trans "Calendar" %}</span>
+      </a>
+    {% endif %}
+    <a href="{{ feeds_url }}" class="btn btn-outline-secondary" title="{% trans 'Calendar feeds' %}" data-testid="my-work-feeds-link">
+      <i class="mdi mdi-calendar-sync" aria-hidden="true"></i> <span>{% trans "Calendar feeds" %}</span>
+    </a>
+    <a href="{{ preferences_url }}" class="btn btn-outline-secondary" title="{% trans 'Notification preferences' %}" data-testid="my-work-preferences-link">
+      <i class="mdi mdi-bell-cog-outline" aria-hidden="true"></i> <span>{% trans "Notification preferences" %}</span>
+    </a>
+  </div>
+{% endblock controls %}
+
+{% block tabs %}
+  <nav aria-label="{% trans 'Whose work' %}">
+  <ul class="nav nav-tabs" data-testid="my-work-scope">
+    {% for tab in tabs %}
+      <li class="nav-item">
+        <a class="nav-link{% if tab.active %} active{% endif %}" href="{{ tab.url }}" data-scope="{{ tab.scope }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+      </li>
+    {% endfor %}
+  </ul>
+  </nav>
+{% endblock tabs %}
+
+{% block content %}
+  <div class="nbp-my-work" data-testid="my-work" data-scope="{{ scope }}">
+    {% if total %}
+      <p class="text-secondary mb-3" id="nbp-my-work-summary">
+        {% blocktrans count counter=total trimmed %}{{ counter }} open task{% plural %}{{ counter }} open tasks{% endblocktrans %}
+        {% for bucket in buckets %}{% if bucket.total %} · <a href="#nbp-bucket-{{ bucket.key }}">{{ bucket.label }}: {{ bucket.total }}</a>{% endif %}{% endfor %}
+      </p>
+      {% for bucket in buckets %}
+        {% include "netbox_planning/inc/my_work_bucket.html" %}
+      {% endfor %}
+    {% else %}
+      <div class="card" data-testid="my-work-empty">
+        <div class="card-body text-center py-5">
+          <i class="mdi mdi-check-circle-outline text-success nbp-my-work-empty-icon" aria-hidden="true"></i>
+          <p class="h3 mt-2 mb-1">{% trans "Nothing assigned to you. Enjoy it." %}</p>
+          {% if not can_view %}
+            <p class="text-secondary mb-0">{% trans "You don't have permission to view tasks." %}</p>
+          {% elif scope == "team" %}
+            <p class="text-secondary mb-0">{% trans "Your teams have no open tasks you can see." %}</p>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if can_view %}
+    {{ page_config|json_script:"nbp-my-work-config" }}
+    {% include "netbox_planning/inc/task_drawer_shell.html" %}
+  {% endif %}
+{% endblock content %}
+
+{% block javascript %}
+  {% if can_view %}
+    <script src="{% static 'netbox_planning/js/drawer.js' %}"></script>
+    <script src="{% static 'netbox_planning/js/my_work.js' %}"></script>
+  {% endif %}
+{% endblock javascript %}
