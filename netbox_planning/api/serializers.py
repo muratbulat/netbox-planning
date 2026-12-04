@@ -812,7 +812,9 @@ class PlannedChangeSerializer(NetBoxModelSerializer):
         if not target_id or model is None:
             return None
         user = getattr(self.context.get("request"), "user", None)
-        target = model.objects.restrict(user, "view").filter(pk=target_id).first() if user is not None else None
+        if user is None:
+            return None
+        target = self._visible_targets(obj, user).get((obj.object_type_id, target_id))
         if target is None:
             return None
         url = target.get_absolute_url() if hasattr(target, "get_absolute_url") else None
@@ -822,6 +824,31 @@ class PlannedChangeSerializer(NetBoxModelSerializer):
             "display": str(target),
             "url": request.build_absolute_uri(url) if request is not None and url else url,
         }
+
+    def _visible_targets(self, obj, user):
+        """Targets the user may view, keyed by (type id, pk); resolved once per page, one query per type."""
+        cache = self.context.setdefault("_nbp_pc_targets", {"done": set(), "found": {}})
+        if obj.pk in cache["done"]:
+            return cache["found"]
+        rows = [obj]
+        parent_rows = getattr(getattr(self, "parent", None), "instance", None)
+        if parent_rows is not None and not isinstance(parent_rows, PlannedChange):
+            rows = [row for row in parent_rows if isinstance(row, PlannedChange)] or rows
+        wanted = {}
+        for row in rows:
+            target_id = row.object_id or row.created_object_id
+            if target_id:
+                wanted.setdefault(row.object_type_id, set()).add(target_id)
+        for type_id, pks in wanted.items():
+            model = ContentType.objects.get_for_id(type_id).model_class()
+            if model is None:
+                continue
+            manager = model.objects
+            queryset = manager.restrict(user, "view") if hasattr(manager, "restrict") else manager.none()
+            for target in queryset.filter(pk__in=pks):
+                cache["found"][(type_id, target.pk)] = target
+        cache["done"].update(row.pk for row in rows)
+        return cache["found"]
 
     def _checks(self, obj):
         return (self.context.get("checks") or {}).get(obj.pk)

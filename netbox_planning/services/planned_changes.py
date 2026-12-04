@@ -835,10 +835,22 @@ def checks(user, changes):
                 impacts.setdefault((impact.object_type_id, impact.object_id), set()).add(impact.window_id)
     by_pk = {w.pk: w for w in windows}
 
+    # Live targets of the open updates, one query per type (Phase 5: no query per change). Unrestricted on
+    # purpose: staleness compares stored values; what the user sees is decided by the serializer.
+    live = {}
+    wanted = {}
+    for c in open_changes:
+        if c.kind == PlannedChangeKindChoices.UPDATE and c.object_id:
+            wanted.setdefault(c.object_type_id, set()).add(c.object_id)
+    for type_id, pks in wanted.items():
+        model = ContentType.objects.get_for_id(type_id).model_class()
+        if model is not None:
+            live.update(((type_id, obj.pk), obj) for obj in model._base_manager.filter(pk__in=pks))
+
     for change in open_changes:
         entry = result[change.pk]
         if change.kind == PlannedChangeKindChoices.UPDATE:
-            target = change.object
+            target = live.get((change.object_type_id, change.object_id))
             entry["stale_fields"] = stale_fields(change, target) if target is not None else []
             entry["stale"] = bool(entry["stale_fields"])
             if target is None:
