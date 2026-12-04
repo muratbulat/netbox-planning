@@ -265,6 +265,48 @@ Integration API 1.0 and signals, accessibility pass, mobile layout, the
 2 000-task board (needs M3), user and admin guides, screenshots, release
 checklist.
 
+**M7 backlog from M5 (2026-12-04)** — found in the M5 security reviews and
+acceptance; none blocked the M5 release:
+
+- *Medium*: a feed token limited to chosen boards still includes every
+  maintenance window the owner may view (windows have no board;
+  `services/feeds.py`). Drop maintenance for board-scoped tokens, as the
+  calendar does, or say so on the token form.
+- *Medium (before M5)*: the task page (`TaskPanel` board, status,
+  milestone, maintenance window) and the task list columns name boards,
+  statuses and milestones the viewer may not view; the visibility rule is
+  applied only to people and team there.
+- *Low*: the token result page builds the feed URL from the request host
+  (`feed_token_views.py`, `request.build_absolute_uri`) instead of
+  `feeds.absolute_url`, so `base_url` does not win there as it does in REST.
+- *Low*: the calendar JSON still sends `status_group` for a hidden status
+  (`services/calendar.py` `_task_record`).
+- *Low (before M5)*: the `assignee=<username>` filter matches hidden users'
+  usernames, which tells whether a hidden user is assigned to tasks you can
+  see.
+- *Low*: in `send_reminders`, the receipt claim and the bell for a due
+  reminder are not in one atomic block (`services/notifications.py`), so a
+  failing bell leaves a receipt and that bell is never sent.
+- *Low*: `_send_email` holds a database transaction open during the SMTP
+  send (`services/notifications.py`); if the commit fails after a successful
+  send, the mail can go out twice.
+- *Low*: due-reminder receipts pruned after 90 days can let a due bell fire
+  again for a task that stayed overdue that long.
+- *Low*: reloading the token result page re-posts the form (a new token);
+  use post/redirect/get with a one-time display.
+- *Low*: feed URLs carry the token in the query string, so a reverse proxy's
+  access log records it; document log scrubbing or accept a path token.
+- *Gap*: no "task closed" notification when a task is created already
+  closed.
+- *Decision*: the REST `TaskSerializer` shows nested board, status,
+  assignees, team and creator as NetBox core does; decide whether to apply
+  the board/people visibility rule there too.
+- *Nit*: the overdue alert on object pages calls `overdue_for` without a
+  limit (`template_content.py`); fetch `ALERT_LIMIT + 1` and a count.
+- *Behaviour change to document*: `assignee=me` and `overdue=true` narrow
+  the task filters (M5); check integrations that relied on the old
+  assignee filter.
+
 ## Post-1.0 candidates
 
 - Subtasks (single-level `parent`), bulk/scheduled apply jobs,
