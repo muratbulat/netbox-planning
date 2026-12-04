@@ -18,6 +18,7 @@ the views use, the signals that deliver notifications) and asserts what a restri
 
 import datetime
 import re
+from unittest import mock
 
 from core.models import ObjectType
 from dcim.models import Site
@@ -39,7 +40,8 @@ from netbox_planning.models import (
     TaskObject,
     TaskStatus,
 )
-from netbox_planning.services import feeds, my_work
+from netbox_planning.services import feeds, my_work, notifications
+from netbox_planning.utils.context import change_logging
 
 FEED_URL = "plugins:netbox_planning:calendar_ics"
 API_TOKENS = "/api/plugins/planning/feed-tokens/"
@@ -47,13 +49,7 @@ API_OVERDUE = "/api/plugins/planning/tasks/overdue/"
 SECRET_RE = re.compile(r"[?&]token=([A-Za-z0-9_-]{40})")
 VISIBLE_TITLE = "Tenant A visible work"
 HIDDEN_TITLE = "Tenant B confidential work"
-MAIL = {
-    "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",
-    "EMAIL": {"SERVER": "localhost", "PORT": 25, "FROM_EMAIL": "netbox@example.invalid"},
-    "EMAIL_HOST": "localhost",
-    "DEFAULT_FROM_EMAIL": "netbox@example.invalid",
-    "SERVER_EMAIL": "netbox@example.invalid",
-}
+MAIL = {"MAILERS": {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}}
 
 
 def grant(user, model, actions=("view",), constraints=None):
@@ -67,7 +63,7 @@ def grant(user, model, actions=("view",), constraints=None):
     return perm
 
 
-def notifications(user, task):
+def bells(user, task):
     return Notification.objects.filter(
         user=user, object_type=ContentType.objects.get_for_model(Task), object_id=task.pk
     )
@@ -87,14 +83,41 @@ def mail_text(messages):
 
 
 def run_due_job(now=None):
-    """The hourly due/overdue system job body, run synchronously (services.notifications, backend)."""
-    from netbox_planning.services import notifications as service
+    """The hourly reminder job body, run synchronously; digests go out from 06:00 local, so default to 12:00 UTC."""
+    return notifications.send_reminders(now=now or timezone.now().replace(hour=12, minute=0))
 
-    return service.send_due_reminders(now=now)
+
+class InlineMail:
+    """E-mail is sent inline into mail.outbox (the queue is "unavailable"), as when Redis is down."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(notifications, "_enqueue", side_effect=RuntimeError("queue unavailable"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def committed(self, actor=None):
+        """Run the block as ``actor`` (a request context) and deliver what it scheduled, as after a commit."""
+        test = self
+
+        class Block:
+            def __enter__(self):
+                self.capture = test.captureOnCommitCallbacks(execute=True)
+                self.capture.__enter__()
+                self.context = change_logging(actor) if actor is not None else None
+                if self.context is not None:
+                    self.context.__enter__()
+
+            def __exit__(self, *exc):
+                if self.context is not None:
+                    self.context.__exit__(*exc)
+                return self.capture.__exit__(*exc)
+
+        return Block()
 
 
 @override_settings(EXEMPT_VIEW_PERMISSIONS=[], LOGIN_REQUIRED=True)
-class TenantBase(TestCase):
+class TenantBase(InlineMail, TestCase):
     """Two tenants, a board each; Alice is constrained to tenant A but assigned to work on both boards."""
 
     @classmethod
@@ -203,27 +226,26 @@ class CrossTenantIsolationTest(TenantBase):
 
     @override_settings(**MAIL)
     def test_no_notification_about_another_tenants_task(self):
-        with self.captureOnCommitCallbacks(execute=True):
-            self.hidden.assignees.add(self.alice)  # already assigned: no change
+        with self.committed(self.bob):
             self.hidden.assignees.remove(self.alice)
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed(self.bob):
             self.hidden.assignees.add(self.alice)
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             JournalEntry.objects.create(
                 assigned_object=self.hidden,
                 created_by=self.bob,
                 kind=JournalEntryKindChoices.KIND_INFO,
                 comments="Status update for @alice",
             )
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             run_due_job()
-        self.assertFalse(notifications(self.alice, self.hidden).exists())
+        self.assertFalse(bells(self.alice, self.hidden).exists())
         self.assertNotIn(HIDDEN_TITLE, mail_text(mails_to(self.alice)))
         self.assertFalse(
             NotificationReceipt.objects.filter(user=self.alice, key__contains=f":{self.hidden.pk}:").exists()
         )
         # The visible task does reach her (the job is not simply silent).
-        self.assertTrue(notifications(self.alice, self.visible).exists())
+        self.assertTrue(bells(self.alice, self.visible).exists())
 
 
 # ====================================================================== token exposure
@@ -242,7 +264,9 @@ class TokenExposureTest(TestCase):
 
     def create_through_page(self):
         url = reverse("plugins:netbox_planning:feedtoken_add")
-        response = self.client.post(url, {"name": "Phone", "include": ["tasks", "milestones"], "days": 60})
+        response = self.client.post(
+            url, {"name": "Phone", "scope": "all", "include": ["tasks", "milestones"], "days": 60}
+        )
         self.assertNotIn(response.status_code, (301, 302, 303, 307, 308), "the result page must not be a redirect")
         self.assertEqual(response.status_code, 200)
         found = SECRET_RE.findall(response.content.decode())
@@ -411,7 +435,7 @@ class RevocationTest(TestCase):
 
 # ====================================================================== notification disclosure
 @override_settings(**MAIL)
-class NotificationDisclosureTest(TestCase):
+class NotificationDisclosureTest(InlineMail, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.actor = User.objects.create_user(username="actor", email="actor@example.invalid")
@@ -427,7 +451,7 @@ class NotificationDisclosureTest(TestCase):
             grant(user, TaskStatus)
 
     def comment(self, text, author=None):
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             return JournalEntry.objects.create(
                 assigned_object=self.task,
                 created_by=author or self.actor,
@@ -436,64 +460,62 @@ class NotificationDisclosureTest(TestCase):
             )
 
     def test_assignment_of_a_user_who_cannot_view_the_task(self):
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed(self.actor):
             self.task.assignees.add(self.outsider, self.viewer)
-        self.assertFalse(notifications(self.outsider, self.task).exists())
+        self.assertFalse(bells(self.outsider, self.task).exists())
         self.assertEqual(mails_to(self.outsider), [])
-        self.assertTrue(notifications(self.viewer, self.task).exists())  # positive control
+        self.assertTrue(bells(self.viewer, self.task).exists())  # positive control
 
     def test_comment_reaches_only_viewers(self):
         self.task.assignees.add(self.outsider, self.viewer)
         Notification.objects.all().delete()
         mail.outbox.clear()
         self.comment("Keys staged")
-        self.assertFalse(notifications(self.outsider, self.task).exists())
+        self.assertFalse(bells(self.outsider, self.task).exists())
         self.assertNotIn("Rotate the core router keys", mail_text(mails_to(self.outsider)))
-        self.assertTrue(notifications(self.viewer, self.task).exists())
+        self.assertTrue(bells(self.viewer, self.task).exists())
 
     def test_mention_of_a_hidden_or_unknown_user_is_ignored(self):
         self.comment("@outsider please check, also @nobody-by-this-name and @viewer")
-        self.assertFalse(notifications(self.outsider, self.task).exists())
+        self.assertFalse(bells(self.outsider, self.task).exists())
         self.assertEqual(mails_to(self.outsider), [])
         self.assertFalse(NotificationReceipt.objects.filter(user=self.outsider).exists())
-        self.assertTrue(notifications(self.viewer, self.task).exists())
+        self.assertTrue(bells(self.viewer, self.task).exists())
 
     def test_mention_of_an_inactive_user_is_ignored(self):
         User.objects.filter(pk=self.viewer.pk).update(is_active=False)
         self.comment("@viewer ping")
-        self.assertFalse(notifications(self.viewer, self.task).exists())
+        self.assertFalse(bells(self.viewer, self.task).exists())
 
     def test_permission_lost_before_delivery(self):
         # Recipients are checked at send time: losing view permission before commit means no notification.
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed(self.actor):
             self.task.assignees.add(self.viewer)
             ObjectPermission.objects.filter(users=self.viewer).delete()
-        self.assertFalse(notifications(self.viewer, self.task).exists())
+        self.assertFalse(bells(self.viewer, self.task).exists())
 
     def test_the_actor_is_never_notified(self):
-        with self.captureOnCommitCallbacks(execute=True):
-            self.task.assignees.add(self.actor)
+        with self.committed(self.actor):
+            self.task.assignees.add(self.actor, self.viewer)
         self.comment("note to self", author=self.actor)
-        # The assignment may be attributed to nobody (no request); the comment certainly is the actor's.
-        self.assertFalse(
-            Notification.objects.filter(user=self.actor, event_type="netbox_planning.task_commented").exists()
-        )
+        self.assertFalse(bells(self.actor, self.task).exists())
+        self.assertTrue(bells(self.viewer, self.task).exists())  # positive control
 
     def test_due_reminder_skips_users_who_cannot_view(self):
         Task.objects.filter(pk=self.task.pk).update(due_date=timezone.localdate() - datetime.timedelta(days=1))
         self.task.assignees.add(self.outsider, self.viewer)
         Notification.objects.all().delete()
         mail.outbox.clear()
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             run_due_job()
-        self.assertFalse(notifications(self.outsider, self.task).exists())
+        self.assertFalse(bells(self.outsider, self.task).exists())
         self.assertNotIn("Rotate the core router keys", mail_text(mails_to(self.outsider)))
-        self.assertTrue(notifications(self.viewer, self.task).exists())
+        self.assertTrue(bells(self.viewer, self.task).exists())
 
 
 # ====================================================================== duplicate prevention
 @override_settings(**MAIL)
-class DuplicatePreventionTest(TestCase):
+class DuplicatePreventionTest(InlineMail, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.actor = User.objects.create_user(username="actor", email="actor@example.invalid")
@@ -514,10 +536,10 @@ class DuplicatePreventionTest(TestCase):
         Notification.objects.filter(user=self.viewer).update(read=timezone.now())
 
     def unread(self):
-        return notifications(self.viewer, self.task).filter(read__isnull=True).count()
+        return bells(self.viewer, self.task).filter(read__isnull=True).count()
 
     def test_repeated_comment_signal_delivers_once(self):
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             entry = JournalEntry.objects.create(
                 assigned_object=self.task, created_by=self.actor, kind="info", comments="@viewer have a look"
             )
@@ -525,7 +547,7 @@ class DuplicatePreventionTest(TestCase):
         mails = len(mails_to(self.viewer))
         self.assertGreaterEqual(receipts, 1)
         self.mark_read()
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             entry.comments = "@viewer have a look (edited)"
             entry.save()  # a post_save again for the same journal entry
         self.assertEqual(NotificationReceipt.objects.filter(user=self.viewer).count(), receipts)
@@ -537,8 +559,8 @@ class DuplicatePreventionTest(TestCase):
         Notification.objects.all().delete()
         NotificationReceipt.objects.all().delete()
         mail.outbox.clear()
-        now = timezone.now()
-        with self.captureOnCommitCallbacks(execute=True):
+        now = timezone.now().replace(hour=12, minute=0)
+        with self.committed():
             run_due_job(now=now)
         receipts = set(NotificationReceipt.objects.filter(user=self.viewer).values_list("key", flat=True))
         self.assertTrue(receipts)
@@ -546,7 +568,7 @@ class DuplicatePreventionTest(TestCase):
         mails = len(mails_to(self.viewer))
         self.mark_read()
         for later in (now, now + datetime.timedelta(hours=1)):
-            with self.captureOnCommitCallbacks(execute=True):
+            with self.committed():
                 run_due_job(now=later)
         self.assertEqual(
             set(NotificationReceipt.objects.filter(user=self.viewer).values_list("key", flat=True)), receipts
@@ -557,15 +579,15 @@ class DuplicatePreventionTest(TestCase):
     def test_existing_receipt_blocks_delivery(self):
         # A receipt recorded by an earlier (crashed or concurrent) run is enough to suppress the delivery.
         self.task.assignees.add(self.viewer)
-        now = timezone.now()
-        with self.captureOnCommitCallbacks(execute=True):
+        now = timezone.now().replace(hour=12, minute=0)
+        with self.committed():
             run_due_job(now=now)
         keys = list(NotificationReceipt.objects.filter(user=self.viewer).values_list("key", flat=True))
         Notification.objects.all().delete()
         mail.outbox.clear()
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.committed():
             run_due_job(now=now)
-        self.assertFalse(notifications(self.viewer, self.task).exists())
+        self.assertFalse(bells(self.viewer, self.task).exists())
         self.assertEqual(mails_to(self.viewer), [])
         self.assertEqual(
             sorted(keys), sorted(NotificationReceipt.objects.filter(user=self.viewer).values_list("key", flat=True))
