@@ -8,7 +8,7 @@ Milestone ids match the *MS* column of the
 [feature parity matrix](../research/FEATURE_PARITY_MATRIX.md), which also
 carries the per-feature implementation status.
 
-## Status (reconciled 2026-12-03, after M2)
+## Status (reconciled 2026-12-03, after M2; M6 and M7 rows updated 2026-12-04 for 0.1.0rc1)
 
 Checked against the source, the unit/integration tests (698), the browser
 suites in `tests/e2e/` (four suites, 279 checks) and the git history
@@ -23,10 +23,10 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 | M1 Core models and generic UI | Tested | Plus TaskObject/TaskReference pulled forward from M2 |
 | M2 Linking, object tabs, GraphQL | Tested | Tasks tab and *Add task* button, multi-select linking, REST `link`/`upsert` and link/reference filters, GraphQL, integration API 1.0, link cleanup on object deletion |
 | M3 Kanban | Tested; deployed 2026-12-04 | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
-| M4 Calendar and maintenance | Tested | Complete apart from the planned-change items moved to M6 |
+| M4 Calendar and maintenance | Tested | Complete; the planned-change items moved to M6 are done there |
 | M5 My work, notifications, feeds | Tested; deployed 2026-12-04 | My work page, My tasks widget, overdue alert and dismissal, calendar feed tokens (UI, REST) and RFC 5545 feed, bell/e-mail notifications with opt-outs, hourly reminder job, REST overdue actions and filters, outgoing signals |
-| M6 Planned changes | Not implemented | Calendar and feed report `unavailable_kinds: ["change"]` |
-| M7 Hardening, 0.1.0 RC | Partial | List query-count baselines, M2 query-count tests on heavily linked objects, en/tr, light/dark browser checks, 800-day calendar timing; the rest open |
+| M6 Planned changes | Tested; in 0.1.0rc1 | Plan form and REST, diff and secret stripping, approve/revoke (four-eyes), confirmed apply with stale detection, cancel, warnings, object tab/badge/button, calendar items, GraphQL, audit trail, `planned_change_applied` signal; browser suite `e2e_m6` |
+| M7 Hardening, 0.1.0 RC | Release candidate 0.1.0rc1 | Security backlog from M5 and the M6 boundary review fixed; query budgets measured; user, admin, install, configuration, security and release docs; open items listed below and in `docs/known-limitations.md` |
 
 The roadmap below kept its original order, but M4 was built before M2 and
 M3 at the maintainer's request; M2 followed M4.
@@ -240,9 +240,15 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
 Exit: Danbyte workflows W7, W8 reproduced with explicit approval and
 confirmation.
 
-**Status (reconciled 2026-12-03): not implemented.** The calendar and its
-feed report planned changes as `unavailable_kinds`/`unavailable_checks`;
-`services/conflicts.py` holds only the maintenance warnings.
+**Status (2026-12-04): tested, in 0.1.0rc1** (commits `4c9291b`, `5bc7128`,
+`61b2d2d`, `7f6b866`). W7 and W8 are reproduced with explicit approval and a
+confirmation step (`tests/test_m6_planned_changes.py`, browser suite
+`e2e_m6`). Deviations from the specification are recorded as built in
+`docs/planned-changes.md` and `API_SPECIFICATION.md` §4. Not built: the
+"create a new task" modal in the plan form, the list's stale column and date
+range filter, a planned-change panel on the task page, planned changes in
+iCalendar feeds, and the netbox-branching CI row (the branch guard is unit
+tested with the context variable mocked).
 
 ## M7 — Hardening and 0.1.0 release candidate
 
@@ -265,8 +271,21 @@ Integration API 1.0 and signals, accessibility pass, mobile layout, the
 2 000-task board (needs M3), user and admin guides, screenshots, release
 checklist.
 
+**Status (2026-12-04): release candidate 0.1.0rc1.** Done since: the whole
+M5 backlog below (commits `d2e3bf1`, `8e22cc8`; each item marked *done*),
+the M6 boundary review (`5bc7128`, `61b2d2d`: hidden changes 404 on POST
+actions, per-viewer names in diffs, related objects by numeric ID, no target
+name in the task journal), a frontend security review (no unsafe sinks), a
+measured query budget for planned changes (`7f6b866`), the 2 000-task My work
+timing made robust, and the user, install/upgrade/rollback, configuration,
+security, compatibility, known-limitations and release-note documents.
+Still open: `schedule_maintenance` in the Python integration API, a
+dedicated accessibility pass and mobile layout review, cleanup of impacts on
+deleted targets, screenshots, CI never executed (nothing pushed), PyPI
+publication (needs authorisation).
+
 **M7 backlog from M5 (2026-12-04)** — found in the M5 security reviews and
-acceptance; none blocked the M5 release:
+acceptance; none blocked the M5 release. All items are done for 0.1.0rc1:
 
 - *Medium*: a feed token limited to chosen boards still includes every
   maintenance window the owner may view (windows have no board;
@@ -316,6 +335,6 @@ acceptance; none blocked the M5 release:
 
 ## Recommended next milestone
 
-**M3 — Kanban board** and **M5 — My work, notifications, feeds** are tested
-and deployed (2026-12-04). M6 (planned changes) is next and needs the
-maintainer's go-ahead.
+0.1.0rc1 (M1–M6 and the M7 hardening) is built and tested. Next: the
+maintainer's review of the release candidate, then 0.1.0 (the open M7 items
+above, CI on GitHub and PyPI publication after explicit authorisation).
