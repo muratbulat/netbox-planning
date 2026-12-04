@@ -348,11 +348,24 @@ candidate.
 - No uniqueness: several open plans per object are allowed (Danbyte test
   `tests_planned_changes.py:356`); overlaps are reported as conflicts.
 - Indexes: partial `(object_type, object_id) WHERE state IN
-  ('planned','approved')`, `(task, state)`, `(state)`.
-- Ordering `("planned_for", "created")`.
+  ('planned','approved','failed')` (the *open* states), `(task, state)`,
+  `(state)`.
+- Ordering `("planned_for", "created", "pk")`.
 - Immutability: once created only `note` and `planned_for` may change, and
-  only while `planned`; `applied`, `cancelled` rows cannot be edited or
-  deleted (Danbyte messages reused).
+  only while `planned` or `approved` (a new date on an approved change
+  revokes the approval); `applied`, `cancelled` rows cannot be edited or
+  deleted (Danbyte messages reused). `failed` rows may be deleted.
+
+**As built (M6).** `PlannedChangeStateChoices.OPEN` is `planned`, `approved`,
+`failed` (shown as pending work, counted on objects and the calendar, may be
+cancelled); `FINAL` is `applied`, `cancelled`. Overlap warnings compare only
+`planned` and `approved` changes. `object_type` is `PROTECT`; a deleted
+target leaves `object_id` dangling on purpose (the change fails closed and
+stays visible as history). Custom permission `approve_plannedchange`. For a
+`create`, `object_id` stays null and `created_object_id` is set when applied.
+Revoking or a date change clears `approved_by` and `approved_at`. A failed
+apply keeps `approved_by`, which is what makes it retryable. Forced
+overwrites add `overwritten:<field>` keys to `before`.
 
 State machine:
 
@@ -385,7 +398,7 @@ change-logged). Implemented in M5 (migrations `0004_m5_personal_state`,
 | `key_hash` | `CharField(64)`, unique, not editable | SHA-256 of the secret (40 URL-safe characters, shown once) |
 | `all_boards` | `BooleanField`, default `True` | set when created or patched without boards: the feed covers every board the owner can view |
 | `boards` | M2M `Board`, blank | used only when `all_boards` is false: boards ∩ boards the owner can view now; empty intersection = empty feed (never widens) |
-| `include` | `JSONField`, default all | non-empty list of `tasks`, `milestones`, `maintenance` (planned changes come with M6) |
+| `include` | `JSONField`, default all | non-empty list of `tasks`, `milestones`, `maintenance` (planned changes are not included in feeds) |
 | `days` | `PositiveSmallIntegerField` | 7–366, default 60; further capped by `calendar_max_days` |
 | `expires` | `DateTimeField`, null | must be in the future, time-zone aware |
 | `enabled` | `BooleanField`, default `True` | |

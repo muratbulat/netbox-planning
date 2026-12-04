@@ -19,9 +19,13 @@ what **you** can see in NetBox, with your current permissions.
    - **Days ahead**: 7–366, default 60. The feed covers the last 7 days and
      this many days ahead.
    - **Expires**: optional; the feed stops working at that time.
-3. The result page shows the feed address **once**. Copy it now (the *Copy*
-   button); it cannot be displayed again. Lost it? Revoke the feed and
-   create a new one.
+3. Saving redirects to a result page that shows the feed address **once**.
+   Copy it now (the *Copy* button); it cannot be displayed again. The secret
+   waits in your server-side session for that one page view, so reloading
+   the page only says the address "was shown once and is no longer
+   displayed" (and does not create another feed). Lost it? Revoke the feed
+   and create a new one. The address starts with the plugin's `base_url`
+   setting when one is set, else with the host of your request.
 
 Add the address to your calendar app as a **subscription** (an internet or
 network calendar), not as a one-time import. You can have at most 20 feeds.
@@ -53,12 +57,14 @@ The REST API offers the same at `/api/plugins/planning/feed-tokens/`
 Board scope: an *all boards* feed covers every board you can view at the
 time of each refresh. A feed limited to chosen boards shows only those you
 can still view; if they are all deleted or hidden the feed is empty. It
-never widens to other boards. Maintenance windows are not tied to boards
-and appear in every feed that includes maintenance.
+never widens to other boards. Maintenance windows and outages are not tied
+to boards, so a feed limited to boards **leaves them out**; use an
+*all boards* feed to get them.
 
 A feed **never** shows: objects you cannot view, names of related objects
 you cannot view, people (assignees, creators), comments, undated tasks, or
-planned changes.
+[planned changes](planned-changes.md) (they appear on the calendar page and in
+its JSON, not in iCalendar feeds).
 
 ## Freshness and limits
 
@@ -86,8 +92,10 @@ The address can still end up in:
 
 - **Calendar services** that subscribe on your behalf (they keep the URL).
 - **Browser history**, if you open the address in a browser.
-- **Web server access logs.** Administrators should mask the query string,
-  for example:
+- **Web server and reverse-proxy access logs.** The token travels in the
+  query string (`?token=`), so administrators should scrub `token=` from
+  access logs: log without `$args`/`$request_uri`, or mask the value, for
+  example:
   - nginx: a `map` that masks the token and a `log_format` that uses it:
     ```nginx
     map $request_uri $nbp_masked_uri {

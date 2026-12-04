@@ -110,6 +110,13 @@ task_count (ro)`.
 }
 ```
 
+**As implemented (M7, visibility).** The representation names related
+objects only if the requester may view them: `board`, `status` (and its
+`group`), `milestone`, `maintenance_window`, `team` and `created_by` are
+`null` when hidden, and `assignees` leaves out users the requester may not
+view (superusers see everything; the list page computes visibility once per
+page). The task page, task list and its export follow the same rule.
+
 Writes take ids: `board`, `status`, `assignees: [ids]`, `team`,
 `milestone`, `maintenance_window`, `tags`. `object_links` and `references`
 are read-only here (managed on their own endpoints, or via `link` and
@@ -129,7 +136,7 @@ need dates.
 | `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) | `board=`, `status=`, `milestone=` |
 | `status_group` | semantic group(s) | `status_group` field |
 | `open=true` | exclude closed groups | `open=1` |
-| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any | `assignee=` |
+| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any. **M7:** `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (their own user and own teams always), so they cannot reveal hidden users' assignments; an integration that filtered by a user it may not view now gets an empty list | `assignee=` |
 | `unassigned=true` | no assignees and no team | — |
 | `priority` | multi-value | — |
 | `due_date__lt/gte/...`, `start_date__*` | ranges | — |
@@ -199,6 +206,26 @@ token-authenticated calls do not. Ordering rules: [DATA_MODEL §4.4](DATA_MODEL.
 `stale`, `stale_fields` and `conflicts` are computed on detail requests and
 on list requests with `?with_checks=true` (avoids N+1 on large lists).
 
+**As implemented (M6).** Differences and details:
+
+- Only changes whose task and (for an edit) target the requester may view are
+  returned; the others are 404 on detail and absent from lists, `map/`,
+  GraphQL and the calendar. A change whose target was deleted stays visible
+  with its task. `kind` and `state` are `{value, label}`; `object_type` is
+  `app_label.model`; `payload`, `before`, `object_id`, `approved_at`,
+  `applied_at`, `created_object_id`, `request_id` and `failure` are
+  read-only.
+- `conflicts` items: `{type, message, ...}` with `type` one of `overlap`
+  (`change`, `task`, `fields`), `past`, `outside_window` (`window`), `window`
+  (`window`), `freeze` (`window`) and `gone`. Other changes and windows count
+  only if the requester may view them.
+- Filters: `id`, `object_id`, `planned_for`, `note`, `request_id`,
+  `created_object_id`, `task_id`, `board_id`, `kind`, `state`, `open`,
+  `object_type`, `object_type_id`, `created_by_id`, `approved_by_id`,
+  `applied_by_id`, `q`. Related objects are filtered by ID only.
+- Bulk create and bulk update are refused (400); bulk delete runs the delete
+  rule for every change in one transaction.
+
 ### 4.2 Create
 
 `POST planned-changes/` with `{task, kind, object_type, object_id?,
@@ -218,9 +245,25 @@ payload, planned_for?, note?}`. Rules (Danbyte parity unless marked):
 On success the target is linked to the task (`TaskObject`) when not
 already linked.
 
+As built (M7), related objects in a payload must be numeric IDs ("Give
+related objects by their numeric ID."), and POST actions (`approve`,
+`revoke`, `apply`, `cancel`) on a change the requester may not view are
+`404`, like a missing one. Diff rows (`display_diff`, `preview`, GraphQL
+`display`) name related objects per viewer: "Restricted object" if the
+viewer may not view them.
+
+As built, service errors on create are reported under the key `payload` (a
+list of messages, serializer errors as `"field: message"`), not under the
+field named above; errors of update, delete and the actions are under
+`detail`. A related object in the payload that the planner may not view gets
+NetBox's own message "Related object not found using the provided numeric
+ID: N", the same as a missing one.
+
 ### 4.3 Update and delete
 
-Only `note` and `planned_for` are writable, and only in state `planned`.
+Only `note` and `planned_for` are writable, and only in state `planned`
+(M6 as built: also `approved`; a new date on an approved change revokes its
+approval, DATA_MODEL 4.10).
 Other fields → 400 "A planned change can't be retargeted or rewritten;
 delete it and plan again." Delete only in state `planned` (and `failed`);
 otherwise 400 "Applied and cancelled changes are history - they can't be
@@ -239,6 +282,15 @@ deleted."
 
 `confirm: true` is required on apply so that a stray `POST` (or a client
 retry) cannot write; the UI sends it from the confirmation view.
+
+As built: `approve`, `revoke`, `apply` and `cancel` return the change
+(`200`). Approving your own change without `allow_self_approval` is `403`;
+an action in the wrong state is `400`. `apply` also works on a `failed`
+change that had been approved (retry), on a `planned` change when
+`require_approval` is `False`, and answers `400` with the change (state
+`failed`, `failure` set) when the target rejects the values or no longer
+exists. Inside a netbox-branching branch it is refused ("Switch to main to
+apply planned changes."). `map/` accepts `?object_type=`.
 
 ## 5. Maintenance windows
 
@@ -295,7 +347,11 @@ Actions:
   provider notice needs its reference."). Other fields as on create;
   unknown `kind`/`status` → 400, model validation as in DATA_MODEL §4.8. A
   match is updated in place (row-locked, change-logged) if the caller may
-  `change` it, else 403. `impacts` present replaces the impacts the caller
+  `change` it, else 403. **M7:** a reference already taken by a window the
+  caller may not view or may not change is answered like the unique
+  constraint on create: 400 `{"external_ref": ["This provider already has
+  a window with this reference."]}` (it was 403). Residual: the constraint
+  still reveals that the reference is taken. `impacts` present replaces the impacts the caller
   can see (add, change level/note, remove; each needs the matching impact
   permission); impacts the caller cannot view are kept, also when the
   request lists their target (no "already impacted" answer reveals them).
@@ -359,9 +415,18 @@ with shifted dates, `PATCH milestones/{id}/ {due_date}`.
   permission-restricted querysets.
 - Each task and milestone also carries `api_url`, `editable` (the caller
   may `change` it, constraints included) and `etag` (use as `If-Match`).
-  The response adds `unavailable_kinds` (`["change"]` until planned
-  changes exist; `changes` is an empty list) and `unavailable_checks` (the
-  planned-change warning codes, see ARCHITECTURE §6).
+  The response adds `unavailable_kinds` and `unavailable_checks`, both `[]`
+  since M6 (kept for clients that read them).
+- `changes` (M6) lists planned changes the caller may view (task and target
+  visible) whose effective date is in the range and whose state is
+  `planned`, `approved`, `failed` or `applied` (cancelled ones are left out),
+  at most 1000 per request, ordered by date: `id`, `url`, `date` (effective
+  date), `state`, `state_label`, `kind_label`, `task_id`, `fields` (labels)
+  and `editable` (always `false`: reschedule on the change's page). Filters
+  on task-only fields (`assignee_id`, `team_id`, `status_id`) leave changes
+  out; `board_id` filters by the task's board. FullCalendar events: id
+  `change-<id>`, all-day, classes `nbp-change`, `nbp-change-<state>`
+  (`nbp-closed` when applied), `extendedProps.kind` `change`.
 - `maintenance` lists the windows the caller may view that overlap the
   range: `id`, `url`, `kind`, `kind_label`, `status`, `status_label`,
   `status_color`, `name`, `provider_name`, `starts_at`, `ends_at`, `etr`
@@ -423,7 +488,8 @@ User guide: [docs/calendar-feeds.md](../calendar-feeds.md).
   milestone, team, then the task description. Milestones: all-day.
   Maintenance: timed UTC (`starts_at` to the effective end),
   `STATUS:CONFIRMED|TENTATIVE|CANCELLED` (cancelled and rescheduled →
-  `CANCELLED`). Planned changes: not yet (M6).
+  `CANCELLED`). Planned changes are not in the feed (M6 decision: they are
+  work records, not events others should see in a subscribed calendar).
 - `<host>` and absolute URLs come from the plugin setting `base_url` when set,
   else from the request (validated against `ALLOWED_HOSTS`).
 - Responses: `Cache-Control: private, max-age=300`, `Referrer-Policy:
@@ -467,7 +533,9 @@ default `graphql.schema` resource). Read-only, like NetBox core GraphQL.
   `PlanningMilestoneType`, `PlanningTaskType`, `PlanningTaskObjectType`,
   `PlanningTaskReferenceType`, `PlanningMaintenanceWindowType`,
   `PlanningMaintenanceImpactType`; filters `Planning…Filter`, plus the
-  input `PlanningLinkedObjectInput`. `PlannedChangeType` follows in M6.
+  input `PlanningLinkedObjectInput`. `PlanningPlannedChangeType` (query
+  `planning_planned_change`, `planning_planned_change_list`, M6) lists only
+  changes whose task and target the requester may view.
 - Task filters: ID filters (`board_id`, `status_id`, `milestone_id`,
   `team_id`, `maintenance_window_id`), text and date lookups, `is_open`,
   `linked_object: {object_type, object_id?}`, `reference`,
@@ -521,7 +589,7 @@ planning.find_tasks(reference="CVE-2026-1234", open=True, user=request.user)
 | `find_tasks(*, user, source, external_id, reference, scheme, linked_to, board, open)` → `QuerySet` | Visible tasks only; hidden links and references never match |
 
 Planned, not in 1.0 yet: `schedule_maintenance` (the REST `ingest`
-action covers provider notices today) and `planned_change_applied` (M6).
+action covers provider notices today).
 
 Outgoing signals (M5, `netbox_planning.signals`), sent with `send_robust`
 after the change commits: a failing receiver is logged and affects neither
@@ -535,7 +603,7 @@ signals and are not reported.
 | `task_created` | `task`, `user` | M5 |
 | `task_status_changed` | `task`, `old_status`, `new_status`, `user` | M5 |
 | `task_closed` | `task`, `user` | M5 |
-| `planned_change_applied` | `change`, `user` | planned (M6) |
+| `planned_change_applied` | `change`, `user` | M6 |
 
 ```python
 from netbox_planning.signals import task_closed
