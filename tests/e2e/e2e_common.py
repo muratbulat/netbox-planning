@@ -48,7 +48,7 @@ def _shell_path(path):
 
 def e2e(*args, stdin=None):
     """Run ``e2e.sh <args>`` and return its stdout."""
-    env_names = ("NBP_E2E_DB", "NBP_E2E_PORT", "NBP_E2E_STATE", "NBP_PKG", "NETBOX_ROOT")
+    env_names = ("NBP_E2E_DB", "NBP_E2E_PORT", "NBP_E2E_STATE", "NBP_E2E_REDIS_DB", "NBP_PKG", "NETBOX_ROOT")
     env = [f"{n}={os.environ[n]}" for n in env_names if os.environ.get(n)]
     command = [*_shell_prefix(), "env", *env, "bash", _shell_path(E2E_DIR / "e2e.sh"), *args]
     return subprocess.run(command, input=stdin, capture_output=True, text=True, check=True).stdout
@@ -157,7 +157,7 @@ def pick(page, field, text, option_text=None):
     option.click()
     page.keyboard.press("Escape")
     page.locator("h1.page-title").first.click()  # close any open dropdown
-    page.wait_for_timeout(300)
+    page.locator(".ts-dropdown:visible").first.wait_for(state="hidden", timeout=5000)
 
 
 def submit(page):
@@ -170,6 +170,50 @@ def submit(page):
     except Exception:  # noqa: BLE001
         button.evaluate("b => b.click()")
     page.wait_for_load_state("networkidle")
+
+
+# ------------------------------------------------------------------ condition-based waits (no fixed sleeps)
+def wait_js(page, expression, arg=None, timeout=8000):
+    """True when the page expression becomes truthy within the timeout; False otherwise (the caller's check fails)."""
+    try:
+        page.wait_for_function(expression, arg=arg, timeout=timeout)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def htmx_idle(page, timeout=8000):
+    """Wait until no HTMX request, swap or settle is in progress (htmx marks them with these classes)."""
+    next_frame(page)
+    return wait_js(page, "!document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling')", timeout=timeout)
+
+
+def next_frame(page, frames=2):
+    """Let the page paint: resolves after ``frames`` animation frames (synchronous handlers have run)."""
+    page.evaluate(
+        """n => new Promise(resolve => { const step = k => k ? requestAnimationFrame(() => step(k - 1)) : resolve();
+            step(n); })""",
+        frames,
+    )
+
+
+def mark_seen(page, selector):
+    """Mark the elements matching ``selector`` as seen; ``wait_new`` then waits for one that was not there."""
+    page.evaluate("s => document.querySelectorAll(s).forEach(e => { e.dataset.e2eSeen = '1'; })", selector)
+
+
+def wait_new(page, selector, timeout=8000):
+    """Wait for an element matching ``selector`` that appeared after ``mark_seen``; returns its text or None."""
+    try:
+        handle = page.wait_for_function(
+            "s => { const e = [...document.querySelectorAll(s)].find(x => !x.dataset.e2eSeen);"
+            " return e ? e.textContent.trim() || ' ' : null; }",
+            arg=selector,
+            timeout=timeout,
+        )
+        return handle.json_value()
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def h1(page):

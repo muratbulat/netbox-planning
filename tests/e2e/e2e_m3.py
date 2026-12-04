@@ -21,12 +21,16 @@ from e2e_common import (
     finish,
     guard,
     launch,
+    mark_seen,
     new_context,
+    next_frame,
     output_dir,
     record,
     seed,
     sessions,
     shell,
+    wait_js,
+    wait_new,
 )
 from playwright.sync_api import sync_playwright
 
@@ -89,14 +93,27 @@ def messages(page):
     )
 
 
+MESSAGE_SELECTOR = (
+    "[data-testid=kanban-message], [data-testid=drawer-message], .nbp-drawer-inner .alert, "
+    "#nbp-board-messages .alert, #nbp-calendar-messages .alert"
+)
+DRAWER_READY = """() => {
+    const d = document.getElementById('nbp-drawer'), b = document.getElementById('nbp-drawer-body');
+    return !!(d && d.open && b && b.getAttribute('aria-busy') !== 'true' && b.querySelector('.nbp-drawer-inner')
+              && d.contains(document.activeElement)); }"""
+DRAWER_IDLE = """() => { const b = document.getElementById('nbp-drawer-body');
+    return !!(b && b.getAttribute('aria-busy') !== 'true' && b.querySelector('.nbp-drawer-inner')); }"""
+
+
 def wait_message(page, timeout=6000):
-    end = time.time() + timeout / 1000
-    while time.time() < end:
-        found = [m for m in messages(page) if m]
-        if found:
-            return found
-        page.wait_for_timeout(150)
-    return []
+    """The feedback texts once at least one is shown (empty list if none appears within the timeout)."""
+    wait_js(
+        page,
+        "s => [...document.querySelectorAll(s)].some(e => e.textContent.trim())",
+        arg=MESSAGE_SELECTOR,
+        timeout=timeout,
+    )
+    return [m for m in messages(page) if m]
 
 
 def drawer_open(page):
@@ -106,13 +123,13 @@ def drawer_open(page):
 def open_drawer(page, key):
     card(page, key).locator(".nbp-card-title").click()
     page.wait_for_selector("dialog#nbp-drawer[open] .nbp-drawer-inner", timeout=8000)
-    page.wait_for_timeout(250)
+    wait_js(page, DRAWER_READY)
 
 
 def close_drawer(page):
     if drawer_open(page):
         page.keyboard.press("Escape")
-        page.wait_for_timeout(300)
+        wait_js(page, "() => !document.getElementById('nbp-drawer').open")
 
 
 def focus_in_drawer(page):
@@ -136,22 +153,34 @@ def drag_card(page, source, dest_status, before=None):
         else:
             cb = container.bounding_box()
             tx, ty = cb["x"] + cb["width"] / 2, cb["y"] + max(cb["height"] / 2, 12)
-    requests = []
-    page.on("request", lambda r: "/move/" in r.url and requests.append(r.url))
     page.mouse.move(sx, sy)
     page.mouse.down()
     page.mouse.move(sx + 6, sy + 6, steps=4)
     page.mouse.move(tx, ty, steps=30)
-    page.wait_for_timeout(250)
+    # Sortable has placed its ghost (ghostClass nbp-ghost) in the target column, above ``before`` when given; a
+    # locked card never starts a drag.
+    placed = wait_js(
+        page,
+        """([s, b]) => { const g = document.querySelector('.nbp-ghost');
+            if (!g || g.parentElement.dataset.status !== s) return false;
+            return !b || (g.nextElementSibling && g.nextElementSibling.dataset.pk === b); }""",
+        arg=[str(STATUS[dest_status]), before.get_attribute("data-pk") if before is not None else ""],
+        timeout=1500,
+    )
     page.mouse.move(tx, ty + 1, steps=3)
+    mark_seen(page, "[data-testid=kanban-message]")
+    if not placed and not page.evaluate("document.body.classList.contains('nbp-dragging')"):
+        page.mouse.up()  # the drag never started: nothing to drop
+        next_frame(page)
+        return None
     try:
         with page.expect_response(lambda r: "/move/" in r.url and r.request.method == "POST", timeout=6000) as info:
             page.mouse.up()
         response = info.value
     except Exception:  # noqa: BLE001 - no request: nothing was dropped somewhere new
-        page.mouse.up()
-        response = None
-    page.wait_for_timeout(400)
+        next_frame(page)
+        return None
+    wait_new(page, "[data-testid=kanban-message]")  # the board reports every answer once the cards are updated
     return response
 
 
@@ -160,13 +189,14 @@ def menu_move(page, key, *, status=None, direction=None):
     button = card(page, key).locator("[data-testid=kanban-card-menu]")
     button.focus()
     page.keyboard.press("Enter")
-    page.wait_for_timeout(200)
     selector = f"button[data-move=status]:text-is('{status}')" if status else f"button[data-move={direction}]"
     item = card(page, key).locator(f".nbp-move-form {selector}").first
+    item.wait_for(state="visible", timeout=5000)
     item.focus()
+    mark_seen(page, "[data-testid=kanban-message]")
     with page.expect_response(lambda r: "/move/" in r.url, timeout=8000) as info:
         page.keyboard.press("Enter")
-    page.wait_for_timeout(400)
+    wait_new(page, "[data-testid=kanban-message]")
     return info.value
 
 
@@ -701,7 +731,12 @@ with sync_playwright() as pw:
     long_title = "x" * 300
     box.evaluate("(el, v) => { el.value = v; }", long_title)  # bypasses maxlength like a crafted request
     page.keyboard.press("Enter")
-    page.wait_for_timeout(800)
+    wait_js(
+        page,
+        "s => { const e = document.querySelector(`.nbp-column[data-status='${s}'] .nbp-quick-add-error`);"
+        " return !!(e && e.textContent.trim()); }",
+        arg=str(STATUS["review"]),
+    )
     err = column(page, "review").locator(".nbp-quick-add-error").inner_text()
     check(
         "quick-add: a validation error keeps the typed text and shows the reason; nothing added",
@@ -751,7 +786,7 @@ with sync_playwright() as pw:
     opener = card(page, "k_alpha").locator(".nbp-card-title")
     opener.click()
     page.wait_for_selector("dialog#nbp-drawer[open] .nbp-drawer-inner")
-    page.wait_for_timeout(300)
+    wait_js(page, DRAWER_READY)
     shot(page, "en-light-drawer")
     check(
         "drawer: opens from a card, focus moves inside, title field has the task title",
@@ -766,7 +801,7 @@ with sync_playwright() as pw:
         ),
     )
     page.keyboard.press("Escape")
-    page.wait_for_timeout(400)
+    wait_js(page, "() => !document.getElementById('nbp-drawer').open && !!document.activeElement.dataset.nbpOpen")
     check(
         "drawer: Escape closes it and focus returns to the card's title link",
         lambda: (
@@ -810,7 +845,7 @@ with sync_playwright() as pw:
         f"[data-pk='{IDS['k_alpha']}'] .nbp-priority\").dataset.priority === 'low'",
     )
     check("drawer: priority autosaves and the card badge updates (no reload)", lambda: (ok, "low"))
-    page.wait_for_timeout(800)  # let the drawer re-render after the previous autosave
+    wait_js(page, DRAWER_IDLE)  # the drawer has re-rendered after the previous autosave
     page.locator("#nbp-drawer-status").select_option(label="Review")
     ok = wf(
         page,
@@ -831,7 +866,10 @@ with sync_playwright() as pw:
     check("drawer: due date autosaves (card no longer overdue, no reload)", lambda: (ok, future))
     early = (dt.date.fromisoformat(IDS["today"]) - __import__("datetime").timedelta(days=30)).isoformat()
     page.locator("#nbp-drawer-due_date").fill(early)
-    page.wait_for_timeout(1200)
+    wait_js(
+        page,
+        "() => [...document.querySelectorAll('dialog#nbp-drawer .invalid-feedback')].some(e => e.offsetParent)",
+    )
     errors = page.locator("dialog#nbp-drawer .invalid-feedback:visible").all_inner_texts()
     check(
         "drawer: due before start shows a validation error and the drawer stays open",
@@ -854,7 +892,7 @@ with sync_playwright() as pw:
     page.locator(".nbp-description-edit").click()
     page.locator("#nbp-drawer-description").fill("unsaved text")
     page.keyboard.press("Escape")
-    page.wait_for_timeout(500)
+    wait_js(page, "() => document.getElementById('nbp-drawer-confirm').open")
     confirm_open = page.evaluate("document.getElementById('nbp-drawer-confirm').open")
     shot(page, "en-light-drawer-unsaved")
     check(
@@ -862,7 +900,7 @@ with sync_playwright() as pw:
         lambda: (confirm_open and drawer_open(page), confirm_open),
     )
     page.locator("#nbp-drawer-confirm-keep").click()
-    page.wait_for_timeout(300)
+    wait_js(page, "() => !document.getElementById('nbp-drawer-confirm').open")
     check(
         "drawer: Keep editing leaves the drawer open with the text",
         lambda: (
@@ -873,9 +911,9 @@ with sync_playwright() as pw:
         ),
     )
     page.keyboard.press("Escape")
-    page.wait_for_timeout(400)
+    page.locator("#nbp-drawer-confirm-discard").wait_for(state="visible")
     page.locator("#nbp-drawer-confirm-discard").click()
-    page.wait_for_timeout(400)
+    wait_js(page, "() => !document.getElementById('nbp-drawer').open")
     open_drawer(page, "k_alpha")
     check(
         "drawer: Discard closes it and the description is unchanged",
@@ -1033,7 +1071,7 @@ with sync_playwright() as pw:
     event = page.locator(".fc-event", has_text="K Bravo due today").first
     event.click()
     page.wait_for_selector("dialog#nbp-drawer[open] .nbp-drawer-inner", timeout=8000)
-    page.wait_for_timeout(300)
+    wait_js(page, DRAWER_READY)
     shot(page, "en-light-calendar-drawer")
     check(
         "calendar: clicking a task event opens the drawer",
@@ -1124,7 +1162,7 @@ with sync_playwright() as pw:
             page.wait_for_selector(".fc-event", timeout=10000)
             page.locator(".fc-event", has_text="K Bravo due today").first.click()
             page.wait_for_selector("dialog#nbp-drawer[open] .nbp-drawer-inner", timeout=8000)
-            page.wait_for_timeout(300)
+            wait_js(page, DRAWER_READY)
             shot(page, f"{language}-{theme}-calendar-drawer")
             check(f"[{language}/{theme}] calendar with the drawer open", lambda: (drawer_open(page), ""))
             ctx.close()

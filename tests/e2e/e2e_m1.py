@@ -5,10 +5,26 @@ Write flows (create, edit, validate, link, reference, bulk edit, import, delete)
 and dark themes, and a constrained user. Synthetic data only; e2e_common.guard() refuses any other server.
 """
 
+import contextlib
 import re
 from datetime import date, timedelta
 
-from e2e_common import BASE, finish, guard, h1, launch, new_context, output_dir, pick, record, seed, sessions, submit
+from e2e_common import (
+    BASE,
+    finish,
+    guard,
+    h1,
+    htmx_idle,
+    launch,
+    new_context,
+    output_dir,
+    pick,
+    record,
+    seed,
+    sessions,
+    submit,
+    wait_js,
+)
 from playwright.sync_api import sync_playwright
 
 guard()
@@ -23,6 +39,17 @@ def go(page, path, name=None):
     if name:
         page.screenshot(path=str(OUT / f"{name}.png"), full_page=True)
     return resp.status if resp else None
+
+
+def appear(page, selector, timeout=8000):
+    """Wait until ``selector`` is visible; a timeout is left to the following check to report."""
+    with contextlib.suppress(Exception):
+        page.locator(selector).first.wait_for(state="visible", timeout=timeout)
+
+
+def menu_open(toggle):
+    """Wait until a navigation dropdown opened by ``toggle`` is shown."""
+    toggle.locator("xpath=..").locator(".dropdown-menu.show").first.wait_for(state="visible", timeout=5000)
 
 
 def theme_ok(page, theme):
@@ -98,7 +125,8 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "en-light-link-before-type.png"), full_page=True)
     pick(page, "object_type", "Device", "DCIM > Device")  # M2: one type, then one or more objects
     page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(800)
+    htmx_idle(page)  # the HTMX swap re-renders the objects field for the chosen type
+    page.locator("#id_objects").locator("xpath=following-sibling::div[contains(@class,'ts-wrapper')]").wait_for()
     pick(page, "objects", "e2e-sw", "e2e-sw1")
     submit(page)
     record(
@@ -123,7 +151,8 @@ with sync_playwright() as p:
 
     # Task detail: relationships and related counts
     go(page, f"/plugins/planning/tasks/{task_id}/", "en-light-task-detail-related")
-    page.wait_for_timeout(1500)
+    appear(page, "text=e2e-sw1")
+    appear(page, "text=INC-4242")
     record("task detail shows linked device", page.locator("text=e2e-sw1").count() >= 1)
     record("task detail shows reference", page.locator("text=INC-4242").count() >= 1)
     page.screenshot(path=str(OUT / "en-light-task-detail-related.png"), full_page=True)
@@ -258,7 +287,7 @@ with sync_playwright() as p:
                 "button.nav-link.dropdown-toggle", has_text="Planlama" if language == "tr" else "Planning"
             )
             menu.first.click()
-            page.wait_for_timeout(500)
+            menu_open(menu.first)
             items = [t.strip() for t in menu.first.locator("xpath=..").locator("a.flex-fill").all_inner_texts()]
             page.screenshot(path=str(OUT / f"tour-{language}-{theme}-nav.png"))
             record(f"nav labels {language}/{theme}", items == NAV[language], items)
@@ -273,7 +302,8 @@ with sync_playwright() as p:
                 page.screenshot(path=str(OUT / "tr-light-task-validation.png"), full_page=True)
                 go(page, "/plugins/planning/tasks/")
                 page.locator("button[data-bs-target='#filters-form'], a[href='#filters-form']").first.click()
-                page.wait_for_timeout(400)
+                appear(page, "#filters-form")
+                wait_js(page, "!document.querySelector('#filters-form.fade:not(.show), .collapsing')")
                 page.screenshot(path=str(OUT / "tr-light-task-filters.png"), full_page=True)
                 record("tr filter labels", page.locator("#filters-form", has_text="Bitiş tarihi var").count() == 1)
             ctx.close()
@@ -301,7 +331,7 @@ with sync_playwright() as p:
     record("limited: delete task denied", status == 403, status)
     go(page, "/")
     page.locator("button.nav-link.dropdown-toggle", has_text="Planning").first.click()
-    page.wait_for_timeout(500)
+    menu_open(page.locator("button.nav-link.dropdown-toggle", has_text="Planning").first)
     btns = (
         page.locator("button.nav-link.dropdown-toggle", has_text="Planning")
         .first.locator("xpath=..")
