@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 02:25+0000\n"
+"POT-Creation-Date: 2026-12-04 02:33+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -1410,6 +1410,9 @@ msgid "Switch to main to apply planned changes."
 msgstr ""
 
 msgid "Restricted object"
+msgstr ""
+
+msgid "Give related objects by their numeric ID."
 msgstr ""
 
 msgid "Choose “update” or “create”."

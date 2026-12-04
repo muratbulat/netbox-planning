@@ -97,7 +97,7 @@ class PlannedChangeView(generic.ObjectView):
         live = service.live_display(user, instance)
         rows = [
             {**row, "live": live.get(row["field"]), "stale": row["field"] in checks["stale_fields"]}
-            for row in instance.display or []
+            for row in service.display_rows(user, instance)
         ]
         target = None
         target_id = instance.object_id or instance.created_object_id
@@ -199,7 +199,7 @@ class PlannedChangeApplyView(LoginRequiredMixin, View):
         live = service.live_display(request.user, change)
         rows = [
             {**row, "live": live.get(row["field"]), "stale": row["field"] in checks["stale_fields"]}
-            for row in change.display or []
+            for row in service.display_rows(request.user, change)
         ]
         return {"object": change, "action": "apply", "rows": rows, "checks": checks, **extra}
 

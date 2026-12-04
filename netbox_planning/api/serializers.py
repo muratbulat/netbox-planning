@@ -688,7 +688,7 @@ class PlannedChangeSerializer(NetBoxModelSerializer):
     state = ChoiceField(choices=PlannedChangeStateChoices, read_only=True)
     object_type = serializers.SerializerMethodField()
     object = serializers.SerializerMethodField()
-    display_diff = serializers.JSONField(source="display", read_only=True)
+    display_diff = serializers.SerializerMethodField()
     effective_date = serializers.DateField(read_only=True)
     created_by = UserSerializer(nested=True, read_only=True)
     approved_by = UserSerializer(nested=True, read_only=True)
@@ -746,6 +746,13 @@ class PlannedChangeSerializer(NetBoxModelSerializer):
 
     def get_object_type(self, obj) -> str:
         return f"{obj.object_type.app_label}.{obj.object_type.model}"
+
+    def get_display_diff(self, obj) -> list[dict]:
+        # Related objects are named only if the requester may view them.
+        from ..services.planned_changes import display_rows
+
+        user = getattr(self.context.get("request"), "user", None)
+        return display_rows(user, obj)
 
     def get_object(self, obj) -> dict | None:
         target_id = obj.object_id or obj.created_object_id

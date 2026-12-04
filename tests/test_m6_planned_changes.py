@@ -13,7 +13,8 @@ from django.urls import reverse
 from extras.models import JournalEntry
 from rest_framework.test import APIClient
 from tenancy.models import Tenant
-from users.models import ObjectPermission, User
+from users.constants import TOKEN_PREFIX
+from users.models import ObjectPermission, Token, User
 from utilities.testing import TestCase
 
 from netbox_planning.choices import PlannedChangeStateChoices as S
@@ -477,3 +478,88 @@ class UITest(Fixture):
         self.assertNotIn(
             "PC Hidden site", self.client.get(reverse("plugins:netbox_planning:plannedchange_list")).content.decode()
         )
+
+
+class SecurityReviewTest(Fixture):
+    """Lead security review of M6 (2026-12-04): oracles and per-viewer names."""
+
+    def test_attribute_lookups_are_refused(self):
+        self.planner()
+        with self.assertRaisesMessage(ValidationError, "Give related objects by their numeric ID."):
+            self.plan(tenant={"name": "PC Hidden tenant"})
+
+    def test_related_names_are_shown_per_viewer(self):
+        admin, _created = User.objects.get_or_create(username="pc-admin", defaults={"is_superuser": True})
+        change = svc.plan(
+            admin, self.task, object_type="dcim.site", object_id=self.site.pk, payload={"tenant": self.hidden_tenant.pk}
+        )
+        self.planner()  # may view the site and the task, not the hidden tenant
+        rows = svc.display_rows(self.user, change)
+        self.assertEqual(rows[0]["to"], "Restricted object")
+        self.assertNotIn("PC Hidden tenant", self.client.get(change.get_absolute_url()).content.decode())
+        self.assertNotIn("PC Hidden tenant", str(APIClientFor(self.user).get(detail(change)).json()))
+
+    def test_gfk_target_must_be_visible(self):
+        from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer
+        from ipam.models import IPAddress
+
+        manufacturer = Manufacturer.objects.create(name="PC M", slug="pc-m")
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model="PC T", slug="pc-t")
+        role = DeviceRole.objects.create(name="PC R", slug="pc-r")
+        device = Device.objects.create(name="pc-dev", site=self.site, device_type=device_type, role=role)
+        hidden_if = Interface.objects.create(device=device, name="pc-hidden0", type="1000base-t")
+        ip = IPAddress.objects.create(address="192.0.2.10/24")
+        self.grant(Task, ["view"], {"title": "Re-home sites"})
+        self.grant(IPAddress, ["view"])
+        self.grant(PlannedChange, ["add", "view"])
+        payload = {"assigned_object_type": "dcim.interface", "assigned_object_id": hidden_if.pk}
+        with self.assertRaises(ValidationError) as hidden:
+            svc.plan(self.user, self.task, object_type="ipam.ipaddress", object_id=ip.pk, payload=payload)
+        payload["assigned_object_id"] = 999999
+        with self.assertRaises(ValidationError) as missing:
+            svc.plan(self.user, self.task, object_type="ipam.ipaddress", object_id=ip.pk, payload=payload)
+        self.assertEqual(
+            str(hidden.exception).replace(str(hidden_if.pk), "N"), str(missing.exception).replace("999999", "N")
+        )
+
+    def test_post_actions_on_hidden_changes_are_404(self):
+        self.planner()
+        self.grant(PlannedChange, ["approve"])
+        hidden = PlannedChange.objects.create(
+            task=self.task,
+            object_type=ObjectType.objects.get_for_model(Site),
+            object_id=self.hidden_site.pk,
+            payload={},
+        )
+        api = APIClientFor(self.user)
+        for action in ("approve", "revoke", "apply", "cancel"):
+            self.assertEqual(
+                api.post(detail(hidden, action), {"confirm": True}, format="json").status_code, 404, action
+            )
+
+
+def APIClientFor(user):  # noqa: N802 - reads like a class
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
+
+
+@override_settings(EXEMPT_VIEW_PERMISSIONS=[], LOGIN_REQUIRED=True)
+class GraphQLTest(Fixture):
+    def test_list_hides_changes_and_names(self):
+        admin, _created = User.objects.get_or_create(username="pc-admin", defaults={"is_superuser": True})
+        visible = svc.plan(
+            admin, self.task, object_type="dcim.site", object_id=self.site.pk, payload={"tenant": self.hidden_tenant.pk}
+        )
+        svc.plan(admin, self.task, object_type="dcim.site", object_id=self.hidden_site.pk, payload={"description": "x"})
+        self.planner()
+        query = "{ planning_planned_change_list { id state display task { id } } }"
+        token = Token.objects.create(user=self.user)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {TOKEN_PREFIX}{token.key}.{token.token}")
+        response = client.post(reverse("graphql"), {"query": query}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = response.json()["data"]["planning_planned_change_list"]
+        self.assertEqual([int(r["id"]) for r in rows], [visible.pk])
+        self.assertEqual(rows[0]["display"][0]["to"], "Restricted object")
+        self.assertNotIn("PC Hidden", response.content.decode())

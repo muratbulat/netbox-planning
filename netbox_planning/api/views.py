@@ -625,11 +625,26 @@ class PlannedChangeViewSet(NetBoxModelViewSet):
         context["checks"] = getattr(self, "_checks", None)
         return context
 
+    def get_object(self):
+        """
+        Look a change up among the changes the user may *view* for every method. NetBox restricts a POST action's
+        queryset with ``add``, which does not filter by task and target: a hidden change must be a 404 there
+        too, never a 403 that confirms it exists. The service checks the action's own permission.
+        """
+        queryset = PlannedChange.objects.restrict(self.request.user, "view").select_related(
+            "task", "object_type", "created_by", "approved_by", "applied_by"
+        )
+        obj = queryset.filter(pk=_int(self.kwargs.get(self.lookup_url_kwarg or self.lookup_field))).first()
+        if obj is None:
+            raise NotFound()
+        self.check_object_permissions(self.request, obj)
+        return obj
+
     def _with_checks(self, changes):
         self._checks = change_service.checks(self.request.user, changes)
 
     def _respond(self, change, status_code=status.HTTP_200_OK):
-        change = self.get_queryset().get(pk=change.pk)
+        change = PlannedChange.objects.restrict(self.request.user, "view").get(pk=change.pk)
         self._with_checks([change])
         return Response(self.get_serializer(change).data, status=status_code)
 
@@ -713,7 +728,7 @@ class PlannedChangeViewSet(NetBoxModelViewSet):
         checks = change_service.checks(request.user, [change])[change.pk]
         target = change.object if change.object_id else None
         live = change_service.live_values(target, list(change.payload)) if target is not None else {}
-        return Response({"live": live, "diff": change.display, **checks})
+        return Response({"live": live, "diff": change_service.display_rows(request.user, change), **checks})
 
     @action(detail=True, methods=["post"], url_path="approve", permission_classes=[PlannedChangeApprovePermission])
     def approve(self, request, pk=None):

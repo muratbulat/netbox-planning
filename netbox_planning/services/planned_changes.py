@@ -242,6 +242,45 @@ def _related_instances(value):
             yield from _related_instances(item)
 
 
+def _refs(value):
+    if hasattr(value, "all") and callable(value.all) and not isinstance(value, Model):
+        value = list(value.all())
+    return [
+        [ContentType.objects.get_for_model(obj).pk, obj.pk]
+        for obj in _related_instances(value if not isinstance(value, Model) else [value])
+    ]
+
+
+def _names(user, refs):
+    by_type = {}
+    for type_id, pk in refs:
+        by_type.setdefault(type_id, []).append(pk)
+    names = {}
+    for type_id, pks in by_type.items():
+        model = ContentType.objects.get_for_id(type_id).model_class()
+        if model is None:
+            continue
+        manager = model.objects
+        queryset = manager.restrict(user, "view") if hasattr(manager, "restrict") else manager.all()
+        for obj in queryset.filter(pk__in=pks):
+            names[(type_id, obj.pk)] = str(obj)
+    return [names.get((type_id, pk), _("Restricted object")) for type_id, pk in refs]
+
+
+def display_rows(user, change):
+    """``change.display`` with related objects named as ``user`` may see them ("Restricted object" otherwise)."""
+    rows = []
+    for row in change.display or []:
+        row = dict(row)
+        refs = row.pop("refs", None)
+        if refs:
+            for side in ("from", "to"):
+                if refs.get(side):
+                    row[side] = ", ".join(_names(user, refs[side]))
+        rows.append(row)
+    return rows
+
+
 def _check_related_visible(user, validated, names_by_source):
     """Every related object named in the payload must be visible to the user (same text as a missing object)."""
     for source, value in validated.items():
@@ -249,6 +288,47 @@ def _check_related_visible(user, validated, names_by_source):
             if not _visible(user, obj):
                 name = names_by_source.get(source, source)
                 raise ValidationError({name: [_(NOT_FOUND).format(id=obj.pk)]})
+
+
+def _relation(field):
+    from rest_framework import serializers
+
+    return isinstance(field, (serializers.RelatedField, serializers.ManyRelatedField, serializers.BaseSerializer))
+
+
+def _has_dict(value):
+    return isinstance(value, dict) or (isinstance(value, (list, tuple)) and any(isinstance(v, dict) for v in value))
+
+
+def _check_ids_only(writable, payload):
+    """
+    Related objects are given by ID only. NetBox also accepts attribute lookups ({"name": ...}), whose "not found"
+    answer differs from a hidden object's: refusing them leaves no way to probe for hidden objects by attribute.
+    """
+    for name, value in payload.items():
+        if name in writable and _relation(writable[name]) and _has_dict(value):
+            raise ValidationError({name: [_("Give related objects by their numeric ID.")]})
+
+
+def _check_gfk_visible(user, model, target, validated):
+    """A generic foreign key set by the payload must point at an object the user may view (else NetBox's text)."""
+    from django.contrib.contenttypes.fields import GenericForeignKey
+
+    for field in model._meta.private_fields:
+        if not isinstance(field, GenericForeignKey):
+            continue
+        if field.ct_field not in validated and field.fk_field not in validated:
+            continue
+        content_type = validated.get(field.ct_field, getattr(target, field.ct_field, None) if target else None)
+        object_id = validated.get(field.fk_field, getattr(target, field.fk_field, None) if target else None)
+        if not content_type or object_id in (None, ""):
+            continue
+        related = content_type.model_class() if isinstance(content_type, ContentType) else None
+        obj = related.objects.filter(pk=object_id).first() if related is not None else None
+        if obj is not None and not _visible(user, obj):
+            # NetBoxModel.clean()'s wording for a missing object (untranslated there too).
+            message = f"Related object not found using the provided value: {object_id}."
+            raise ValidationError({field.fk_field: [message]})
 
 
 def _drf_errors(errors):
@@ -328,9 +408,14 @@ def diff(user, content_type, target, payload):
     probe = _serializer(model, user)
     writable = _writable_fields(probe)
     kept = {k: v for k, v in payload.items() if k in writable and not _secret(k, writable[k])}
+    if isinstance(kept.get("custom_fields"), dict):  # secret-named custom fields are stripped too (T5)
+        kept["custom_fields"] = {k: v for k, v in kept["custom_fields"].items() if not SECRET.search(str(k))}
+        if not kept["custom_fields"]:
+            del kept["custom_fields"]
     if not kept:
         raise ValidationError({"payload": _(ONLY_SECRETS)})
 
+    _check_ids_only(writable, kept)
     before = live_values(target, kept, probe) if target is not None else {}
     # Validate on a separate copy: NetBox's ValidatedModelSerializer.validate() sets attributes on its instance.
     copy = model.objects.get(pk=target.pk) if target is not None else None
@@ -340,6 +425,7 @@ def diff(user, content_type, target, payload):
     validated = serializer.validated_data
     names_by_source = {_source(probe, name): name for name in kept}
     _check_related_visible(user, validated, names_by_source)
+    _check_gfk_visible(user, model, target, validated)
 
     stored, old, display = {}, {}, []
     for name, raw in kept.items():
@@ -355,14 +441,17 @@ def diff(user, content_type, target, payload):
         if target is not None:
             old[name] = before.get(name)
         live = _live_object_value(target, probe, name)
-        display.append(
-            {
-                "field": name,
-                "label": _label(model, probe, name),
-                "from": _display(user, model, probe, name, live) if target is not None else "—",
-                "to": _display(user, model, probe, name, new_value),
-            }
-        )
+        row = {
+            "field": name,
+            "label": _label(model, probe, name),
+            "from": _display(user, model, probe, name, live) if target is not None else "—",
+            "to": _display(user, model, probe, name, new_value),
+        }
+        # Related objects are named per viewer when shown (display_rows): keep their references.
+        refs = {"from": _refs(live) if target is not None else [], "to": _refs(new_value)}
+        if refs["from"] or refs["to"]:
+            row["refs"] = refs
+        display.append(row)
     if not stored:
         raise ValidationError({"payload": _(NOTHING_CHANGED)})
     return stored, old, display
@@ -592,6 +681,7 @@ def apply(user, change, *, confirm=False, overwrite=False):
         probe = _serializer_class(model)()
         try:
             _check_related_visible(user, serializer.validated_data, {_source(probe, n): n for n in change.payload})
+            _check_gfk_visible(user, model, target, serializer.validated_data)
         except ValidationError as exc:
             return _fail(user, change, "; ".join(exc.messages))
 
@@ -601,7 +691,7 @@ def apply(user, change, *, confirm=False, overwrite=False):
                 if not model.objects.restrict(user, action).filter(pk=obj.pk).exists():
                     raise PermissionDenied(_("The result would be outside the objects you may change."))
                 request = current_request.get()
-                rows = "; ".join(f"{r['label']}: {r['from']} → {r['to']}" for r in change.display)
+                rows = "; ".join(f"{r['label']}: {r['from']} → {r['to']}" for r in display_rows(user, change))
                 _journal(obj, user, _("Applied planned change #{pk}: {rows}").format(pk=change.pk, rows=rows))
         except ValidationError as exc:
             return _fail(user, change, "; ".join(exc.messages))
