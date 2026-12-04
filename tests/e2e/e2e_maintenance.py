@@ -15,7 +15,20 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
-from e2e_common import BASE, check, csrf_headers, finish, guard, launch, new_context, output_dir, pick, seed, sessions
+from e2e_common import (
+    BASE,
+    check,
+    csrf_headers,
+    finish,
+    guard,
+    htmx_idle,
+    launch,
+    new_context,
+    output_dir,
+    pick,
+    seed,
+    sessions,
+)
 from e2e_common import submit as submit
 from playwright.sync_api import sync_playwright
 
@@ -49,8 +62,7 @@ def choose_object_type(page, label):
             s.dispatchEvent(new Event('change', {bubbles: true})); }""",
             label,
         )
-    page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(500)
+    htmx_idle(page)
 
 
 with sync_playwright() as pw:
