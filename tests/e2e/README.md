@@ -1,6 +1,6 @@
 # Browser tests (Playwright)
 
-Five suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
+Six suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
 
 | Suite | Covers |
 |---|---|
@@ -9,6 +9,7 @@ Five suites exercise the plugin in a real Chromium against an **isolated** NetBo
 | `e2e_maintenance.py` | Affected objects on window create (HTMX type switch, validation round trip), the *Upcoming maintenance* panel on a device page (en/tr × light/dark, hidden without permission), provider-notice ingestion over the API (201/200/400/403) |
 | `e2e_m2.py` | The *Tasks* tab on a device and a site (badge, Open/All, empty state, en/tr × light/dark), *Add task* with the device pre-linked, linking several objects at once, a constrained user who never sees the hidden board's task (tab, badge, GraphQL by list and ID), GraphQL through the browser session, link cleanup when a linked site is deleted |
 | `e2e_m3.py` | The kanban board and task drawer: columns, colours and counts; hidden tasks, objects, users and other boards never shown to restricted users (viewer, constrained editor, tenant); mouse drag and keyboard moves that persist or are refused (constrained user, stale ETag, revoked permission); quick-add; "Show more" on a 250-task column; URL filters; the drawer (focus, Escape, autosave, validation, unsaved changes, conflict); the calendar round trip; markup in titles; en/tr × light/dark screenshots |
+| `e2e_m5.py` | My work (scope tabs, the five buckets and their totals, drawer from a row and `?task=` deep link, empty state, links), the *My tasks* dashboard widget (added through NetBox's own dashboard view for the synthetic user), calendar feed tokens (create, URL shown once, the feed fetched with the browser's request context as `text/calendar`, revoke, 401), the overdue alert on a device page (*Dismiss*, gone after reload), a hidden task (another board, same assignee, same device) never shown anywhere, menu and *Subscribe* entries, en/tr × light/dark with contrast checks |
 
 The unit and integration tests (`tests/test_*.py`, run by `just test`) remain the main gate; these suites check
 what only a browser shows.
@@ -45,7 +46,7 @@ what only a browser shows.
 - **Own Redis databases, cookies and secret key** (derived from, never equal to, the base one), so sessions of the
   two instances are not interchangeable. Only this plugin is enabled.
 - **Synthetic data only.** `seed.py` creates the fixtures (sites, devices, a provider, boards, tasks, windows and two
-  users, `e2e-admin` and `e2e-limited`, plus the M3 kanban boards and the users `e2e-viewer`, `e2e-constrained`, `e2e-tenant` and `e2e-revoked`, all with unusable passwords) and first removes what earlier runs created,
+  users, `e2e-admin` and `e2e-limited`, plus the M3 kanban boards and the users `e2e-viewer`, `e2e-constrained`, `e2e-tenant` and `e2e-revoked`, and the M5 fixtures of `seed_m5.py`, all with unusable passwords) and first removes what earlier runs created,
   so every run starts from the same state.
 - **No credentials.** The suites never log in with a password: `seed.py` creates server-side sessions for the synthetic
   synthetic users and writes them to `$NBP_E2E_STATE/sessions.json` (mode 0600, outside the repository). Each
@@ -75,10 +76,32 @@ python tests/e2e/e2e_calendar.py
 python tests/e2e/e2e_maintenance.py   # add --headed to watch
 python tests/e2e/e2e_m2.py
 python tests/e2e/e2e_m3.py            # kanban board and drawer (a 250-task board; screenshots in output/m3, account names masked)
+python tests/e2e/e2e_m5.py            # My work, widget, feed tokens and the iCalendar feed, overdue alert (output/m5)
 
 tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
 ```
+
+`just e2e` runs all suites; `just e2e-suite m5` runs one (setup, start, the suite, stop).
+
+## Writing checks: wait for conditions, never for time
+
+The suites do not sleep. After an action they wait for a state the UI exposes, through the helpers in
+`e2e_common.py` and the suites' own:
+
+| Helper | Waits until |
+|---|---|
+| `wait_js(page, expression, arg=None, timeout=8000)` | a page expression is truthy; returns False on timeout so the following `check` reports the failure |
+| `next_frame(page)` | two animation frames have run (synchronous handlers and painting done); used after an action that may change nothing, e.g. dragging a read-only event |
+| `htmx_idle(page)` | no element carries `htmx-request`, `htmx-swapping` or `htmx-settling` (an HTMX swap such as the object-type switch has finished) |
+| `mark_seen(page, selector)` + `wait_new(page, selector)` | an element matching `selector` that was not there before the action (a new board or calendar message) |
+| `pick()` | the TomSelect dropdown has closed |
+| e2e_m3 `DRAWER_READY` / `DRAWER_IDLE` | the drawer is open, not `aria-busy`, rendered (and, when opening, has the focus) |
+| e2e_m3 `drag_card()` | Sortable's ghost is in the target column, then the move response and the board's message for it; a locked card that never starts a drag returns at once |
+| e2e_calendar `confirm()` | the PATCH has been answered and the calendar has refetched its events, then the message |
+
+Prefer Playwright's own waiting (`wait_for_selector`, `locator.wait_for`, `expect_response`, `wait_for_url`) when
+it expresses the condition. `page.wait_for_timeout` and `time.sleep` are not used.
 
 To test a built wheel instead of the source tree, unpack it and point `NBP_PKG` at the directory before `start`.
 
@@ -88,6 +111,7 @@ To test a built wheel instead of the source tree, unpack it and point `NBP_PKG` 
 | `NBP_E2E_DB` | `netbox_planning_e2e` | Isolated database; must end in `_e2e` |
 | `NBP_E2E_PORT` | `8010` | Port of the isolated server |
 | `NBP_E2E_STATE` | `~/.cache/netbox-planning-e2e` | Configuration copy, role password, sessions, server PID, logs (0700) |
+| `NBP_E2E_REDIS_DB` | first two free below 16 | Redis database for tasks (the cache uses the next one); set it for parallel instances. The suites pass it on to `e2e.sh seed` and `shell` |
 | `NBP_E2E_DB_USER` | `netbox_planning_e2e` | Dedicated role; must end in `_e2e` |
 | `NBP_E2E_DB_CONN_LIMIT` | `12` | The role's connection limit (2–30) |
 | `NBP_E2E_LIVE_URL` | `http://127.0.0.1:8000/login/` | Page sampled to check that the installation stays responsive |

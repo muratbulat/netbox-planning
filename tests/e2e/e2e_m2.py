@@ -9,7 +9,20 @@ the cleanup of links when a linked site is deleted in the UI. Synthetic data onl
 
 import json
 
-from e2e_common import BASE, check, csrf_headers, finish, guard, launch, new_context, output_dir, pick, seed, sessions
+from e2e_common import (
+    BASE,
+    check,
+    csrf_headers,
+    finish,
+    guard,
+    htmx_idle,
+    launch,
+    new_context,
+    output_dir,
+    pick,
+    seed,
+    sessions,
+)
 from e2e_common import submit as submit
 from playwright.sync_api import sync_playwright
 
@@ -130,7 +143,7 @@ with sync_playwright() as pw:
         lambda: (page.input_value("#id_link_object") == "Device: e2e-sw1", page.input_value("#id_link_object")),
     )
     pick(page, "board", "Ops", "Ops")
-    page.wait_for_timeout(500)
+    htmx_idle(page)
     pick(page, "status", "To do", "To do")
     page.fill("#id_title", "M2 from the device tab")
     submit(page)
