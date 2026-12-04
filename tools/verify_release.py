@@ -151,6 +151,25 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/services/visibility.py",
     "netbox_planning/templates/netbox_planning/email/task.txt",
     "netbox_planning/templates/netbox_planning/email/reminder.txt",
+    "netbox_planning/migrations/0005_feed_token_all_boards.py",
+    # M5 frontend and integration paths.
+    "netbox_planning/widgets.py",
+    "netbox_planning/my_work_views.py",
+    "netbox_planning/feed_token_views.py",
+    "netbox_planning/feed_views.py",
+    "netbox_planning/alert_views.py",
+    "netbox_planning/forms_m5.py",
+    "netbox_planning/api/feed_views.py",
+    "netbox_planning/templates/netbox_planning/my_work.html",
+    "netbox_planning/templates/netbox_planning/inc/my_work_bucket.html",
+    "netbox_planning/templates/netbox_planning/inc/my_work_row.html",
+    "netbox_planning/templates/netbox_planning/inc/overdue_alert.html",
+    "netbox_planning/templates/netbox_planning/feed_tokens.html",
+    "netbox_planning/templates/netbox_planning/feed_token_add.html",
+    "netbox_planning/templates/netbox_planning/feed_token_created.html",
+    "netbox_planning/templates/netbox_planning/widgets/my_tasks.html",
+    "netbox_planning/static/netbox_planning/css/my_work.css",
+    "netbox_planning/static/netbox_planning/js/my_work.js",
 ]
 REQUIRED_WHEEL_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, ".dist-info/METADATA"]
 REQUIRED_SDIST_SUBSTRINGS = [*REQUIRED_PACKAGE_SUBSTRINGS, "LICENSE", "NOTICE", "PKG-INFO"]
