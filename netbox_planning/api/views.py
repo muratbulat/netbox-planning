@@ -620,7 +620,9 @@ class PlannedChangeViewSet(NetBoxModelViewSet):
     plans; bulk update is refused and bulk delete goes through the service one change at a time.
     """
 
-    queryset = PlannedChange.objects.select_related("task", "object_type", "created_by", "approved_by", "applied_by")
+    queryset = PlannedChange.objects.select_related(
+        "task__status", "object_type", "created_by", "approved_by", "applied_by"
+    )
     serializer_class = serializers.PlannedChangeSerializer
     filterset_class = filtersets.PlannedChangeFilterSet
 

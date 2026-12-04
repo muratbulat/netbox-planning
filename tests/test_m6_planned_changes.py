@@ -4,6 +4,7 @@ T1-T6, T15). Targets are synthetic dcim objects created in the test database.
 """
 
 import datetime
+import os
 
 from core.models import ObjectChange, ObjectType
 from dcim.models import Site
@@ -640,3 +641,48 @@ class TaskRestVisibilityTest(Fixture):
         self.assertTrue(all(row["board"] is None for row in listing))
         self.grant(Board, ["view"])
         self.assertEqual(api.get(url).json()["board"]["id"], self.board.pk)
+
+
+class QueryBudgetTest(Fixture):
+    """Phase 5: planned-change list pages and the REST list (with checks) do not grow with the number of rows."""
+
+    def make(self, count):
+        for n in range(count):
+            site = Site.objects.create(name=f"PC Budget {self._made + n}", slug=f"pc-budget-{self._made + n}")
+            svc.plan(self.user, self.task, object_type="dcim.site", object_id=site.pk, payload={"description": "x"})
+        self._made += count
+
+    def measure(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        api = APIClientFor(self.user)
+        counts = {}
+        for name, call in (
+            ("ui list", lambda: self.client.get(reverse("plugins:netbox_planning:plannedchange_list"))),
+            (
+                "rest list",
+                lambda: api.get(reverse("plugins-api:netbox_planning-api:plannedchange-list") + "?with_checks=1"),
+            ),
+            ("object tab", lambda: self.client.get(reverse("dcim:site", args=[self.site.pk]))),
+        ):
+            call()  # warm caches
+            self.user.__dict__.pop("_object_perm_cache", None)
+            with CaptureQueriesContext(connection) as captured:
+                response = call()
+            self.assertEqual(response.status_code, 200, name)
+            counts[name] = len(captured)
+        return counts
+
+    def test_query_counts_do_not_depend_on_rows(self):
+        self.user.is_superuser = True
+        self.user.save()
+        self._made = 0
+        self.make(2)
+        small = self.measure()
+        self.make(18)
+        large = self.measure()
+        if os.environ.get("NBP_REPORT_QUERIES"):
+            print(f"\nplanned changes queries: 2 rows {small}, 20 rows {large}")
+        for name in small:
+            self.assertLessEqual(large[name], small[name] + 2, name)
