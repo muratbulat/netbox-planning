@@ -1,4 +1,8 @@
-"""Plugin menu: standard object pages, the calendar (M4) and maintenance (M4). Kanban and My tasks come later."""
+"""
+Plugin menu: standard object pages, the calendar and maintenance (M4), My work and Calendar feeds (M5).
+
+My work and Calendar feeds are personal pages: shown to every signed-in user (``auth_required``), no model permission.
+"""
 
 from django.utils.translation import gettext_lazy as _
 from netbox.plugins import PluginMenu, PluginMenuButton, PluginMenuItem
@@ -31,6 +35,7 @@ menu = PluginMenu(
         (
             _("Work"),
             (
+                PluginMenuItem(link=f"{P}:my_work", link_text=_("My work"), auth_required=True, buttons=()),
                 item("task", _("Tasks")),
                 PluginMenuItem(
                     link=f"{P}:calendar", link_text=_("Calendar"), permissions=[f"{APP}.view_task"], buttons=()
@@ -52,6 +57,12 @@ menu = PluginMenu(
                 item("taskstatus", _("Statuses")),
                 item("taskobject", _("Linked Objects"), bulk_import=False),
                 item("taskreference", _("References")),
+                PluginMenuItem(
+                    link=f"{P}:feedtoken_list",
+                    link_text=_("Calendar feeds"),
+                    auth_required=True,
+                    buttons=(PluginMenuButton(f"{P}:feedtoken_add", _("Add"), "mdi mdi-plus-thick"),),
+                ),
             ),
         ),
     ),

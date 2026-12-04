@@ -6,7 +6,7 @@ from django.utils.translation import gettext_lazy as _
 from netbox.filtersets import ChangeLoggedModelFilterSet, NetBoxModelFilterSet, PrimaryModelFilterSet
 from tenancy.models import Tenant
 from users.models import Group, User
-from utilities.filters import ContentTypeFilter
+from utilities.filters import ContentTypeFilter, MultiValueCharFilter
 from utilities.filtersets import register_filterset
 
 from .choices import (
@@ -113,12 +113,12 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
     assignee_id = django_filters.ModelMultipleChoiceFilter(
         field_name="assignees", queryset=User.objects.all(), label=_("Assignee (ID)")
     )
-    assignee = django_filters.ModelMultipleChoiceFilter(
-        field_name="assignees__username",
-        queryset=User.objects.all(),
-        to_field_name="username",
-        label=_("Assignee (username)"),
-    )
+    # "me" is the requester's work (TaskQuerySet.for_user: assigned to them, or queued on one of their teams with
+    # nobody assigned); other values are usernames of assignees. Several values match any of them.
+    assignee = MultiValueCharFilter(method="filter_assignee", label=_("Assignee (username, or “me” for my work)"))
+    # Open and past due in the requester's calendar time zone (a task due today with a time is overdue once that
+    # time has passed).
+    overdue = django_filters.BooleanFilter(method="filter_overdue", label=_("Overdue"))
     unassigned = django_filters.BooleanFilter(field_name="assignees", lookup_expr="isnull", label=_("Unassigned"))
     team_id = django_filters.ModelMultipleChoiceFilter(queryset=Group.objects.all(), label=_("Team (ID)"))
     tenant_id = django_filters.ModelMultipleChoiceFilter(
@@ -168,6 +168,26 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
 
     def _user(self):
         return getattr(self.request, "user", None)
+
+    def filter_assignee(self, queryset, name, value):
+        values = {item.strip() for item in value or () if item and item.strip()}
+        if not values:
+            return queryset
+        query = Q(pk__in=Task.objects.filter(assignees__username__in=values - {"me"}).values("pk"))
+        if "me" in values:
+            user = self._user()
+            if user is not None and user.is_authenticated:
+                query |= Q(pk__in=Task.objects.for_user(user).values("pk"))
+        return queryset.filter(query)
+
+    def filter_overdue(self, queryset, name, value):
+        if value is None:
+            return queryset
+        from .services import calendar
+
+        local = calendar.local_now(self._user())
+        overdue = Task.objects.overdue(local.date(), local.time()).values("pk")
+        return queryset.filter(pk__in=overdue) if value else queryset.exclude(pk__in=overdue)
 
     def filter_linked(self, queryset, name, value):
         # Tasks linked to an object. Applied once for object_type and object_id together. Only links the

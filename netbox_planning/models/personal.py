@@ -68,12 +68,15 @@ class CalendarFeedToken(models.Model):
     name = models.CharField(verbose_name=_("name"), max_length=100)
     key_prefix = models.CharField(verbose_name=_("key prefix"), max_length=8, editable=False)
     key_hash = models.CharField(verbose_name=_("key hash"), max_length=64, unique=True, editable=False)
+    # Scope: every board the owner can view (all_boards) or only ``boards``. A scoped token whose boards were all
+    # deleted, or are no longer visible, gives an empty feed; it never widens to all boards (M5 security review).
+    all_boards = models.BooleanField(verbose_name=_("all boards"), default=True)
     boards = models.ManyToManyField(
         to="netbox_planning.Board",
         related_name="+",
         blank=True,
         verbose_name=_("boards"),
-        help_text=_("Leave empty for every board you can see."),
+        help_text=_("Used when the feed is limited to chosen boards."),
     )
     include = models.JSONField(verbose_name=_("include"), default=default_feed_include)
     days = models.PositiveSmallIntegerField(
