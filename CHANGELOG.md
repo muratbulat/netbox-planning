@@ -180,6 +180,24 @@ All notable changes to this project are documented here. The format follows
   without change-log entries and without changing other cards' ETags.
 
 ### Security
+- M7 hardening: the task page, list, export and REST representation name
+  boards, statuses, milestones, maintenance windows, teams, creators and
+  people only if the viewer may view them (hidden: `null` or left out); the
+  calendar JSON sends no `status_group` for a hidden status.
+- The `assignee`, `assignee_id` and `team_id` task filters match only users
+  and groups the requester may view (own user and teams always): a behaviour
+  change for integrations.
+- A feed token limited to boards leaves out maintenance windows.
+- Creating a feed token is post/redirect/get with a one-time display; a
+  reload no longer creates a token; the feed URL follows `base_url`.
+- Maintenance `ingest` answers a reference taken by a hidden or unchangeable
+  window with 400, like the unique constraint (was 403).
+- Planned changes: actions on a change the user may not view are 404;
+  related objects in a payload must be numeric IDs; diffs name related
+  objects per viewer; secret-named custom fields are stripped.
+- Notifications: a due bell and its receipt commit together, no transaction
+  stays open during SMTP, and a task created already closed sends
+  `task_closed`.
 - Moves and quick add re-check the user's permissions and constraints after
   the save and roll back otherwise; stale moves are refused (409/412).
 - Cards and the drawer never show names or counts of related objects the
@@ -215,6 +233,10 @@ All notable changes to this project are documented here. The format follows
   ignored silently; e-mails name board and status only when visible. E-mail
   links are built from `base_url` only, never from the request's Host
   header.
+
+### Performance
+- The overdue alert on object pages loads only the tasks it shows.
+- The planned-change REST list issues no per-row queries.
 
 ### Fixed
 - The task page and the task list showed assignees, team and creator to
