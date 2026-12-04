@@ -51,7 +51,9 @@ sudo -n chown -R "$(id -un)" "$bk/config"
 chmod -R go-rwx "$bk/config"
 echo "== installed plugin (rollback copy)"
 site=$(ls -d "$NB"/venv/lib/python3*/site-packages)
-tar -C "$site" -czf "$bk/netbox_planning-installed.tgz" netbox_planning netbox_planning-*.dist-info
+# The glob is expanded inside the site-packages directory (tar -C does not expand it; the shell would use the cwd).
+distinfo=$(cd "$site" && ls -d netbox_planning-*.dist-info)
+tar -C "$site" -czf "$bk/netbox_planning-installed.tgz" netbox_planning $distinfo
 cp -p "$wheel" "$bk/installed-wheel.whl"
 echo "== package, migration and count records"
 "$NB/venv/bin/pip" freeze > "$bk/pip-freeze.txt"
