@@ -1,0 +1,88 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+{# Calendar feeds (feed_token_views.FeedTokenListView): the viewer's own tokens. The secret is never shown here. #}
+
+{% block title %}{% trans "Calendar feeds" %}{% endblock %}
+
+{% block controls %}
+  <div class="btn-list">
+    {% if tokens|length < limit %}
+      <a href="{% url 'plugins:netbox_planning:feedtoken_add' %}" class="btn btn-primary" data-testid="feed-token-add">
+        <i class="mdi mdi-plus-thick" aria-hidden="true"></i> <span>{% trans "Add a feed" %}</span>
+      </a>
+    {% endif %}
+  </div>
+{% endblock controls %}
+
+{% block content %}
+  <div class="card mb-3">
+    <div class="card-body">
+      <p class="mb-1">{% trans "Subscribe to your planning calendar in a calendar app (Outlook, Thunderbird, a phone). A feed shows what you can see in NetBox, with your current permissions, and is read-only." %}</p>
+      <p class="mb-0 text-secondary">{% trans "Anyone who has a feed's address can read it. Revoke a feed you no longer use or whose address may have leaked." %}</p>
+      {% if tokens|length >= limit %}
+        <p class="mt-2 mb-0 text-warning-emphasis">{% blocktrans %}You have {{ limit }} calendar feeds, the maximum. Revoke one to add another.{% endblocktrans %}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card" data-testid="feed-tokens">
+    <h2 class="card-header">{% trans "Your calendar feeds" %}</h2>
+    {% if tokens %}
+      <div class="table-responsive">
+        <table class="table table-hover card-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">{% trans "Name" %}</th>
+              <th scope="col">{% trans "Key" %}</th>
+              <th scope="col">{% trans "Boards" %}</th>
+              <th scope="col">{% trans "Include" %}</th>
+              <th scope="col">{% trans "Days ahead" %}</th>
+              <th scope="col">{% trans "Expires" %}</th>
+              <th scope="col">{% trans "Last used" %}</th>
+              <th scope="col">{% trans "Created" %}</th>
+              <th scope="col"><span class="visually-hidden">{% trans "Actions" %}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for token in tokens %}
+              <tr data-testid="feed-token-row" data-pk="{{ token.pk }}">
+                <td class="fw-medium">
+                  {{ token.name }}
+                  {% if not token.enabled %}<span class="badge text-bg-secondary">{% trans "Disabled" %}</span>{% endif %}
+                </td>
+                <td><code>{{ token.key_prefix }}…</code></td>
+                <td>
+                  {% if token.visible_boards or token.hidden_boards %}
+                    {% for board in token.visible_boards %}{{ board }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    {% if token.hidden_boards %}<span class="text-secondary">{% blocktrans count counter=token.hidden_boards trimmed %}(+{{ counter }} no longer visible){% plural %}(+{{ counter }} no longer visible){% endblocktrans %}</span>{% endif %}
+                  {% else %}
+                    <span class="text-secondary">{% trans "All visible boards" %}</span>
+                  {% endif %}
+                </td>
+                <td>{{ token.include_labels|join:", " }}</td>
+                <td>{{ token.days }}</td>
+                <td>{% if token.expires %}{{ token.expires|date:"SHORT_DATETIME_FORMAT" }}{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
+                <td>{% if token.last_used %}{{ token.last_used|date:"SHORT_DATETIME_FORMAT" }}{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
+                <td>{{ token.created|date:"SHORT_DATETIME_FORMAT" }}</td>
+                <td class="text-end">
+                  <details class="nbp-revoke">
+                    <summary class="btn btn-sm btn-outline-danger" aria-label="{% blocktrans with name=token.name %}Revoke “{{ name }}”{% endblocktrans %}">
+                      <i class="mdi mdi-trash-can-outline" aria-hidden="true"></i> {% trans "Revoke" %}
+                    </summary>
+                    <form method="post" action="{% url 'plugins:netbox_planning:feedtoken_revoke' pk=token.pk %}" class="mt-2 text-start" data-testid="feed-token-revoke">
+                      {% csrf_token %}
+                      <p class="small mb-2">{% blocktrans with name=token.name %}Revoke “{{ name }}”? Calendar apps using it stop updating. This cannot be undone.{% endblocktrans %}</p>
+                      <button type="submit" class="btn btn-sm btn-danger" data-testid="feed-token-revoke-confirm">{% trans "Revoke feed" %}</button>
+                    </form>
+                  </details>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body text-secondary" data-testid="feed-tokens-empty">{% trans "You have no calendar feeds." %}</div>
+    {% endif %}
+  </div>
+{% endblock content %}
