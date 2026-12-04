@@ -92,8 +92,7 @@ role remain.
 Translations: `just messages` then `just compilemessages`. On a NetBox-Lab style setup run `makemessages` with
 the test configuration (`DJANGO_SETTINGS_MODULE=netbox.settings NETBOX_CONFIGURATION=planning_test_configuration
 PYTHONPATH=$HOME/netbox-planning-dev/conf:<checkout>:/opt/netbox/netbox`, plus `NBP_TEST_DB`/`NBP_TEST_REDIS` of
-your slot) and `python -P`. Put such commands in a script file: `wsl bash -c '…$VAR…'` from Windows loses the `$`
-variables. The Turkish catalogue must have no untranslated or fuzzy entries (`test_i18n`). A msgid used both as
+your slot) and `python -P`. The Turkish catalogue must have no untranslated or fuzzy entries (`test_i18n`). A msgid used both as
 a plain string and with a plural (`{% blocktrans count %}`) is merged by xgettext into one plural entry and the
 plain lookup falls back to English: use a `context` for the counted form.
 
@@ -115,9 +114,35 @@ on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refus
   (`e2e.sh seed` sets `NBP_E2E_SEED_DIR`). The hook may use the objects created before it, must add the
   IDs it creates to `ids`, and may add users to `extra_sessions = {key: user}`; their browser sessions are written
   to `sessions.json` with the others. Later milestones can follow the same pattern.
-- **Browser**: `NBP_E2E_CHROMIUM=<path to chrome>` makes the suites launch that Chromium executable instead of
-  Playwright's default download (useful when the default browser is not installed, e.g. running the suites
-  from Windows against a WSL server).
+- **Browser**: the suites run natively next to NetBox, with Playwright in its own venv (`~/pw`, see
+  [tests/e2e/README.md](../tests/e2e/README.md)). `NBP_E2E_CHROMIUM=<path to chrome>` launches a specific
+  Chromium executable instead of Playwright's default download.
+- **Waits** are condition-based and fail at once (`wait_js`, `wait_new` raise `WaitTimeout`); `probe_js` is only
+  for a wait whose timeout is an expected outcome.
+
+### NetBox-Lab tooling (`tools/lab/`)
+
+Maintainer scripts for the WSL distro NetBox-Lab: native Linux only (they refuse to run elsewhere), no Windows
+executables, nothing kept in temporary directories. Builds, the unpacked wheel, browser output and timelines live in
+`~/netbox-planning-dev/`, backups in `~/netbox-backups/`.
+
+| Step | Command | What it does |
+|---|---|---|
+| While working | `python3 tools/lab/changed_tests.py [--base <branch>] [-v] [--run <slot>]` | Unit labels and browser suites covering the changed files, and the files and added lines that need a security review (templates and JavaScript included) |
+| Unit tests | `tools/lab_test.sh <slot> <labels>` (`NBP_PKG=<dir>` for a wheel) | Isolated database and Redis pair per slot, connection budget |
+| Browser tests | `tools/lab/e2e_suites.sh [--wheel] [suite...]` | Start an isolated server, run the suites with `~/pw/bin/python`, stop it |
+| Release | `tools/lab/release.sh <commit>` | Build from `git archive`, versions, package contents, `twine --strict`, no external URLs, wheel unpacked to `~/netbox-planning-dev/site`, isolated offline install |
+| Gates | `tools/lab/gates.sh source\|wheel` | `makemigrations --check`, OpenAPI `--validate --fail-on-warn`, full unit suite |
+| Backup | `tools/lab/backup.sh <installed commit> <label>` | Refuses unless the installed files match that release; dump, config, rollback copy, counts, checksums, restore test |
+| Deploy | `tools/lab/deploy.sh <commit> <backup dir>` | Refuses unless the commit is on `main` and release and backup checksums verify; install, migrate, collectstatic, restart netbox and netbox-rq only, checks, schema cache |
+| Verify | `tools/lab/verify_live.sh <backup dir>` | Read-only: HTTP and static files, rendering in a rolled-back transaction, counts against the backup, recent errors |
+| Timeline | `tools/lab/timeline.sh <milestone> [event]` | Record and print measured milestone durations |
+
+Testing policy: changed-file tests while developing; the full acceptance gates (`gates.sh wheel`,
+`e2e_suites.sh --wheel`, `release.sh`, translations) once on the final candidate; a later fix reruns only what
+covers the files it changed, and evidence for an unchanged wheel is reused (compare wheel contents). Run independent
+checks in parallel only within the limits above (two unit runs, the e2e role's 20 connections, one Redis pair per
+instance).
 
 ## 4. Frontend assets
 

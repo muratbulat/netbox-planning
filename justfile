@@ -36,17 +36,15 @@ compilemessages:
 
 check: lint test migrations-check
 
-# Browser suites against an isolated server and database (tests/e2e/README.md); needs Playwright
-e2e:
+# Browser suites against an isolated server and database (tests/e2e/README.md); Playwright in ~/pw
+e2e *suites:
     tests/e2e/e2e.sh setup
-    tests/e2e/e2e.sh start
-    python3 tests/e2e/e2e_m1.py; m1=$?; python3 tests/e2e/e2e_calendar.py; cal=$?; python3 tests/e2e/e2e_maintenance.py; mw=$?; python3 tests/e2e/e2e_m2.py; m2=$?; python3 tests/e2e/e2e_m3.py; m3=$?; python3 tests/e2e/e2e_m5.py; m5=$?; tests/e2e/e2e.sh stop; exit $((m1 | cal | mw | m2 | m3 | m5))
+    tools/lab/e2e_suites.sh {{suites}}
 
-# One browser suite against the isolated server, e.g. `just e2e-suite m5` (setup, start, run, stop)
+# One browser suite, e.g. `just e2e-suite m5`
 e2e-suite name:
     tests/e2e/e2e.sh setup
-    tests/e2e/e2e.sh start
-    python3 tests/e2e/e2e_{{name}}.py; rc=$?; tests/e2e/e2e.sh stop; exit $rc
+    tools/lab/e2e_suites.sh {{name}}
 
 # Drop the isolated browser-test database and state
 e2e-teardown:
@@ -57,3 +55,25 @@ verify: check
     python3 tools/verify_release.py versions
     rm -rf dist && python3 -m build && python3 -m twine check dist/*
     python3 tools/verify_release.py package dist/*.whl dist/*.tar.gz
+
+# --- NetBox-Lab maintainer tooling (tools/lab/, docs/development.md) -------------------------------------------
+
+# Unit labels, browser suites and security-review items for the changes since `base`
+changed base="main":
+    python3 tools/lab/changed_tests.py --base {{base}} -v
+
+# Run the tests chosen for the changes since `base` on a lab_test.sh slot
+changed-run slot base="main":
+    python3 tools/lab/changed_tests.py --base {{base}} --run {{slot}}
+
+# Build and verify the release of one commit (wheel unpacked for wheel-mode gates)
+release commit:
+    tools/lab/release.sh {{commit}}
+
+# Acceptance gates on the final candidate: source|wheel
+gates mode="wheel":
+    tools/lab/gates.sh {{mode}}
+
+# Record (with an event) or print a milestone timeline
+timeline milestone *event:
+    tools/lab/timeline.sh {{milestone}} {{event}}

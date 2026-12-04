@@ -29,7 +29,9 @@ if [[ -z $(sudo -n -u postgres psql -XAtc "select 1 from pg_database where datna
 fi
 export NBP_TEST_DB=$db NBP_TEST_REDIS=$redis DB_BUDGET_DB=$db
 export DJANGO_SETTINGS_MODULE=netbox.settings NETBOX_CONFIGURATION=planning_test_configuration
-export PYTHONPATH=$DEV/conf:$REPO:/opt/netbox/netbox
+# NBP_PKG=<dir> tests an unpacked wheel (tools/lab/release.sh puts it in ~/netbox-planning-dev/site) with this
+# checkout's tests; django.setup() imports the plugin from NBP_PKG before the checkout joins sys.path.
+export PYTHONPATH=$DEV/conf:${NBP_PKG:-$REPO}:/opt/netbox/netbox
 
 # Global semaphore: two slots. Waits (polling) until one is free.
 announced=
@@ -47,6 +49,8 @@ cd /opt/netbox/netbox
 bash "$REPO/tools/db_budget.sh" run netbox_planning_test -- /opt/netbox/venv/bin/python -W ignore::DeprecationWarning -c '
 import sys, django
 django.setup()
+import netbox_planning
+print("lab_test: plugin from", netbox_planning.__path__[0], flush=True)
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, sys.argv[1] + "/tools")
 from run_tests import run
