@@ -238,7 +238,10 @@ objects are `null`.
   user; its request ID is stored on the change (`request_id`), so the two can
   be joined.
 - A **journal entry** is added to the task for each step (approved, revoked,
-  cancelled, failed, applied).
+  cancelled, failed, applied). The task's entry for an applied change says
+  only "Planned change #11 applied." and does not name the target, so
+  someone who can read the task's journal learns nothing about an object they
+  may not view.
 - A journal entry is added to the **target** when a change is applied:
   "Applied planned change #11: field: from → to". It names the change
   number, **not the task**, so someone who can read the object's journal
