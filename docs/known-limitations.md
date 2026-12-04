@@ -44,5 +44,3 @@ Still open according to the
 - A dedicated accessibility pass and a mobile layout review.
 - Impacts whose target was deleted are kept and hidden from non-superusers;
   no cleanup or placeholder yet.
-- Due-reminder receipts are pruned after 90 days, which can let a bell fire
-  again for a task that stayed overdue that long.
