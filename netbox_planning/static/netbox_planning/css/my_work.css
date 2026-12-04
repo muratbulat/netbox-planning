@@ -1,0 +1,51 @@
+/* netbox-planning My work page. NetBox (Tabler/Bootstrap) variables only, so light and dark follow NetBox. */
+.nbp-my-work .nbp-tone-danger {
+  color: var(--tblr-danger);
+  font-weight: 600;
+}
+.nbp-my-work .nbp-tone-warning {
+  color: var(--tblr-warning-text-emphasis, var(--tblr-warning));
+  font-weight: 600;
+}
+.nbp-my-work .nbp-tone-success {
+  color: var(--tblr-success-text-emphasis, var(--tblr-success));
+}
+.nbp-my-work .nbp-tone-muted {
+  color: var(--tblr-secondary-color);
+}
+.nbp-my-work .nbp-avatar {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.625rem;
+}
+.nbp-my-work-row.nbp-overdue {
+  border-inline-start: 3px solid var(--tblr-danger);
+}
+.nbp-my-work-title {
+  overflow-wrap: anywhere;
+}
+.nbp-my-work-title:hover,
+.nbp-my-work-title:focus {
+  text-decoration: underline;
+}
+.nbp-my-work a:focus-visible,
+.nbp-my-work-links a:focus-visible,
+.nav-tabs .nav-link:focus-visible {
+  outline: 2px solid var(--tblr-primary);
+  outline-offset: 2px;
+}
+.nbp-my-work-empty-icon {
+  font-size: 3rem;
+  line-height: 1;
+}
+@media (max-width: 575.98px) {
+  .nbp-my-work-links {
+    flex-wrap: wrap;
+  }
+  .nbp-my-work-links .btn span {
+    display: none;
+  }
+  .nbp-my-work-meta {
+    width: 100%;
+  }
+}
