@@ -15,7 +15,8 @@ from dataclasses import dataclass, field
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Case, F, IntegerField, Q, Value, When
+from django.db.models import Case, CharField, Count, F, IntegerField, Q, Value, When, Window
+from django.db.models.functions import RowNumber
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from netbox.plugins import get_plugin_config
@@ -110,33 +111,65 @@ def bucket_filters(today, now_time, days):
 
 
 def collect(user, scope=DEFAULT_SCOPE, *, now=None, limit=BUCKET_LIMIT):
-    """The user's work in five buckets, each with its total and its first ``limit`` tasks."""
+    """
+    The user's work in five buckets, each with its total and its first ``limit`` tasks. A fixed number of queries
+    for any number of tasks: one for all totals, one for the first rows of every bucket (a window function numbers
+    the tasks per bucket), then the card data (services.board.decorate) and the board/status visibility.
+    """
     if scope not in SCOPES:
         scope = DEFAULT_SCOPE
     local = calendar.local_now(user, now)
     days = lookahead_days()
     work = MyWork(scope=scope, today=local.date(), lookahead_days=days)
-    ids = scope_queryset(user, scope).values("pk")
-    base = Task.objects.filter(pk__in=ids)
+    filters = bucket_filters(local.date(), local.time(), days)
+    base = Task.objects.filter(pk__in=scope_queryset(user, scope).values("pk"))
+    totals = base.aggregate(**{key: Count("pk", filter=condition) for key, condition in filters.items()})
+    grouped = {key: [] for key in filters}
+    if any(totals.values()) and limit > 0:
+        bucket = Case(
+            *(When(condition, then=Value(key)) for key, condition in filters.items()),
+            default=Value(""),
+            output_field=CharField(),
+        )
+        ranked = (
+            ordered(base)
+            .annotate(_bucket=bucket)
+            .annotate(
+                _position=Window(
+                    RowNumber(),
+                    partition_by=[F("_bucket")],
+                    order_by=[
+                        F("due_date").asc(nulls_last=True),
+                        F("due_time").asc(nulls_first=True),
+                        F("_priority_rank").asc(),
+                        F("title").asc(),
+                        F("pk").asc(),
+                    ],
+                )
+            )
+            .filter(_position__lte=limit)
+        )
+        for task in board_service.card_queryset(ranked).select_related("board"):
+            if task._bucket in grouped:
+                grouped[task._bucket].append(task)
     shown = []
-    for key, condition in bucket_filters(local.date(), local.time(), days).items():
-        queryset = base.filter(condition)
-        tasks = list(board_service.card_queryset(ordered(queryset)).select_related("board")[:limit])
-        total = len(tasks) if len(tasks) < limit else queryset.count()
-        work.buckets.append(Bucket(key=key, label=str(BUCKET_LABELS[key]), tasks=tasks, total=total))
+    for key in filters:
+        tasks = sorted(grouped[key], key=lambda task: task._position)
+        work.buckets.append(Bucket(key=key, label=str(BUCKET_LABELS[key]), tasks=tasks, total=totals[key]))
         shown.extend(tasks)
-    board_service.decorate(user, shown)
-    boards = set(
-        Board.objects.restrict(user, "view").filter(pk__in={t.board_id for t in shown}).values_list("pk", flat=True)
-    )
-    statuses = set(
-        TaskStatus.objects.restrict(user, "view")
-        .filter(pk__in={t.status_id for t in shown})
-        .values_list("pk", flat=True)
-    )
-    for task in shown:
-        task.board_visible = task.board_id in boards
-        task.status_visible = task.status_id in statuses
+    if shown:
+        board_service.decorate(user, shown)
+        boards = set(
+            Board.objects.restrict(user, "view").filter(pk__in={t.board_id for t in shown}).values_list("pk", flat=True)
+        )
+        statuses = set(
+            TaskStatus.objects.restrict(user, "view")
+            .filter(pk__in={t.status_id for t in shown})
+            .values_list("pk", flat=True)
+        )
+        for task in shown:
+            task.board_visible = task.board_id in boards
+            task.status_visible = task.status_id in statuses
     return work
 
 
