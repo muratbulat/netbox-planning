@@ -249,6 +249,7 @@ with sync_playwright() as p:
     }
     NAV = {
         "en": [
+            "My work",
             "Tasks",
             "Calendar",
             "Boards",
@@ -258,8 +259,10 @@ with sync_playwright() as p:
             "Statuses",
             "Linked Objects",
             "References",
+            "Calendar feeds",
         ],
         "tr": [
+            "İşlerim",
             "Görevler",
             "Takvim",
             "Panolar",
@@ -269,6 +272,7 @@ with sync_playwright() as p:
             "Durumlar",
             "Bağlı Nesneler",
             "Referanslar",
+            "Takvim akışları",
         ],
     }
     for language in ("en", "tr"):

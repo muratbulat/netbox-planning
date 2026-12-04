@@ -206,7 +206,12 @@ with sync_playwright() as pw:
     # filters
     open_cal(page, f"date=2026-12-01&board_id={IDS['secret_board']}", shot="admin-en-filter-board")
     t = page.locator(".fc-event-title").all_inner_texts()
-    check("filter board=Secret", lambda: (t == ["Cal secret"], t))
+    # seed_m5.py also puts "M5 Secret board work" on the Secret board, due two days before the run date, so it is
+    # in this month view only when the run date puts it there; nothing from another board may appear.
+    check(
+        "filter board=Secret",
+        lambda: ([x for x in t if x != "M5 Secret board work"] == ["Cal secret"] and len(t) == len(set(t)), t),
+    )
     check(
         "filter form keeps board selection",
         lambda: ("Secret" in page.locator("#nbp-calendar-filters").inner_text(), ""),
