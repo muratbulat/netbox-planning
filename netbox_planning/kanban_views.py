@@ -16,11 +16,12 @@ from urllib.parse import urlencode
 
 from core.signals import clear_events
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import router, transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -39,6 +40,7 @@ from .services import tasks as task_service
 logger = logging.getLogger("netbox_planning")
 
 __all__ = (
+    "KanbanIndexView",
     "BoardAddColumnView",
     "BoardColumnView",
     "BoardKanbanView",
@@ -132,6 +134,39 @@ def drawer_config(request):
 #
 
 
+#: Session key of the board last opened in the kanban view (Planning > Kanban reopens it if still visible).
+LAST_BOARD_SESSION_KEY = "netbox_planning.kanban_board"
+
+
+class KanbanIndexView(LoginRequiredMixin, View):
+    """*Planning > Kanban*: the way into the kanban boards.
+
+    Opens the board last viewed in the kanban view if the user may still view it, else the only visible board, else
+    lists the visible boards to choose from (``?choose=1`` always lists them). Only boards from
+    ``Board.objects.restrict(user, "view")`` are named or counted; a remembered board that is no longer visible is
+    forgotten without a word, so the page never reveals that it exists. Without ``view_task`` and ``view_board`` the
+    page shows its empty state.
+    """
+
+    template_name = "netbox_planning/kanban_index.html"
+
+    def get(self, request):
+        user = request.user
+        allowed = user.has_perms(["netbox_planning.view_board", "netbox_planning.view_task"])
+        boards = Board.objects.restrict(user, "view").order_by("name", "pk") if allowed else Board.objects.none()
+        if not request.GET.get("choose"):
+            remembered = request.session.get(LAST_BOARD_SESSION_KEY)
+            if remembered:
+                board = boards.filter(pk=remembered).first() if isinstance(remembered, int) else None
+                if board is not None:
+                    return redirect(kanban_url(board))
+                request.session.pop(LAST_BOARD_SESSION_KEY, None)
+            only = list(boards[:2])
+            if len(only) == 1:
+                return redirect(kanban_url(only[0]))
+        return render(request, self.template_name, {"boards": boards, "allowed": allowed})
+
+
 @register_model_view(Board, "kanban", path="kanban")
 class BoardKanbanView(generic.ObjectView):
     """The kanban board of a board (tab *Kanban*): one column per status, cards ordered by weight."""
@@ -142,6 +177,8 @@ class BoardKanbanView(generic.ObjectView):
 
     def get_extra_context(self, request, instance):
         user = request.user
+        if request.session.get(LAST_BOARD_SESSION_KEY) != instance.pk:
+            request.session[LAST_BOARD_SESSION_KEY] = instance.pk  # Planning > Kanban reopens it (if still visible)
         form = forms.KanbanFilterForm(request.GET or None, user=user, board=instance)
         filters = form.filters() if request.GET else board_service.BoardFilters()
         columns, shown, total = board_service.board_columns(user, instance, filters)

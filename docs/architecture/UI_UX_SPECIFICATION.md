@@ -37,6 +37,7 @@ M5 (`navigation.py`):
 | Work | My work | `/plugins/planning/my-work/` | authenticated (personal page) | |
 | Work | Tasks | `/plugins/planning/tasks/` | `view_task` | Add, Import |
 | Work | Calendar | `/plugins/planning/calendar/` | `view_task` | |
+| Work | Kanban | `/plugins/planning/kanban/` (last board if still visible, the only board, or a chooser) | `view_board` + `view_task` | |
 | Work | Boards | `/plugins/planning/boards/` | `view_board` | Add, Import |
 | Work | Milestones | `/plugins/planning/milestones/` | `view_milestone` | Add, Import |
 | Maintenance | Maintenance Windows | `/plugins/planning/maintenance-windows/` | `view_maintenancewindow` | Add, Import |

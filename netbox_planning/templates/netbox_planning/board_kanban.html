@@ -45,6 +45,9 @@
             {% if filters.active %}{% blocktrans %}{{ shown }} of {{ total }} tasks{% endblocktrans %}{% else %}{% blocktrans count counter=total %}{{ counter }} task{% plural %}{{ counter }} tasks{% endblocktrans %}{% endif %}
           </span>
           <div class="ms-auto btn-list">
+            <a href="{% url 'plugins:netbox_planning:kanban' %}?choose=1" class="btn btn-outline-secondary" data-testid="kanban-switch-board">
+              <i class="mdi mdi-view-column-outline" aria-hidden="true"></i> {% trans "Switch board" %}
+            </a>
             <a href="{{ calendar_url }}" class="btn btn-outline-secondary" data-testid="kanban-calendar">
               <i class="mdi mdi-calendar-month" aria-hidden="true"></i> {% trans "Calendar" %}
             </a>

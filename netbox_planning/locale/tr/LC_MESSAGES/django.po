@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 00:21+0000\n"
+"POT-Creation-Date: 2026-12-04 02:00+0000\n"
 "PO-Revision-Date: 2026-12-04 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -510,7 +510,8 @@ msgid "Chosen boards"
 msgstr "Seçilen panolar"
 
 msgid "Used with “Only these boards”. Boards added later are not included."
-msgstr "“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil edilmez."
+msgstr ""
+"“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil edilmez."
 
 msgid "Include"
 msgstr "İçerik"
@@ -1064,7 +1065,8 @@ msgid "E-mail when queued for my team"
 msgstr "Ekibimin kuyruğuna eklendiğinde e-posta"
 
 msgid "An e-mail when a planning task is queued for one of your teams."
-msgstr "Bir planlama görevi ekiplerinizden birinin kuyruğuna eklendiğinde e-posta."
+msgstr ""
+"Bir planlama görevi ekiplerinizden birinin kuyruğuna eklendiğinde e-posta."
 
 msgid "E-mail on comments"
 msgstr "Yorumlarda e-posta"
@@ -1072,19 +1074,23 @@ msgstr "Yorumlarda e-posta"
 msgid ""
 "An e-mail when a planning task you are assigned to, created or commented on "
 "gets a new comment."
-msgstr "Atandığınız, oluşturduğunuz veya yorum yaptığınız bir planlama görevine yeni yorum eklendiğinde e-posta."
+msgstr ""
+"Atandığınız, oluşturduğunuz veya yorum yaptığınız bir planlama görevine yeni "
+"yorum eklendiğinde e-posta."
 
 msgid "E-mail when mentioned"
 msgstr "Bahsedildiğinde e-posta"
 
 msgid "An e-mail when someone mentions you (@username) on a planning task."
-msgstr "Biri bir planlama görevinde sizden bahsettiğinde (@kullanıcıadı) e-posta."
+msgstr ""
+"Biri bir planlama görevinde sizden bahsettiğinde (@kullanıcıadı) e-posta."
 
 msgid "Daily planning reminder"
 msgstr "Günlük planlama hatırlatıcısı"
 
 msgid "A daily e-mail with your overdue and soon due planning tasks."
-msgstr "Gecikmiş ve bitişi yaklaşan planlama görevlerinizi içeren günlük e-posta."
+msgstr ""
+"Gecikmiş ve bitişi yaklaşan planlama görevlerinizi içeren günlük e-posta."
 
 msgid "You don't have permission to add this column."
 msgstr "Bu sütunu ekleme izniniz yok."
@@ -1226,7 +1232,8 @@ msgstr "Bu görevin bitiş tarihi yok."
 
 #, python-brace-format
 msgid "Your work: {overdue} overdue, {today} due today, {soon} due soon"
-msgstr "İşleriniz: {overdue} gecikmiş, {today} bugün bitiyor, {soon} yakında bitiyor"
+msgstr ""
+"İşleriniz: {overdue} gecikmiş, {today} bugün bitiyor, {soon} yakında bitiyor"
 
 msgid "You were assigned to a task."
 msgstr "Bir göreve atandınız."
@@ -1336,6 +1343,9 @@ msgid_plural "%(counter)s tasks"
 msgstr[0] "%(counter)s görev"
 msgstr[1] "%(counter)s görev"
 
+msgid "Switch board"
+msgstr "Pano değiştir"
+
 msgid "Reset"
 msgstr "Sıfırla"
 
@@ -1426,7 +1436,9 @@ msgstr "Zamanlama uyarıları"
 
 #, python-format
 msgid "Your work: %(overdue)s overdue, %(today)s due today, %(soon)s due soon."
-msgstr "İşleriniz: %(overdue)s gecikmiş, %(today)s bugün bitiyor, %(soon)s yakında bitiyor."
+msgstr ""
+"İşleriniz: %(overdue)s gecikmiş, %(today)s bugün bitiyor, %(soon)s yakında "
+"bitiyor."
 
 msgid "due"
 msgstr "bitiş"
@@ -1453,7 +1465,10 @@ msgid ""
 "You are a superuser: this feed will show everything you can see in NetBox, "
 "which is every board, task, milestone and maintenance window. Consider "
 "limiting it to the boards you need."
-msgstr "Süper kullanıcısınız: bu akış NetBox'ta görebildiğiniz her şeyi, yani tüm panoları, görevleri, kilometre taşlarını ve bakım pencerelerini gösterecek. Akışı ihtiyacınız olan panolarla sınırlamayı düşünün."
+msgstr ""
+"Süper kullanıcısınız: bu akış NetBox'ta görebildiğiniz her şeyi, yani tüm "
+"panoları, görevleri, kilometre taşlarını ve bakım pencerelerini gösterecek. "
+"Akışı ihtiyacınız olan panolarla sınırlamayı düşünün."
 
 msgid "Cancel"
 msgstr "İptal"
@@ -1702,6 +1717,30 @@ msgstr "%(count)s tane daha"
 
 msgid "All maintenance for this object"
 msgstr "Bu nesnenin tüm bakımları"
+
+msgid "All boards"
+msgstr "Tüm panolar"
+
+msgid "Choose a board to open its kanban view."
+msgstr "Kanban görünümünü açmak için bir pano seçin."
+
+msgid "No boards to show"
+msgstr "Gösterilecek pano yok"
+
+msgid ""
+"There is no board you can view yet. Create a board, or ask an administrator "
+"for access to one."
+msgstr ""
+"Henüz görüntüleyebileceğiniz bir pano yok. Bir pano oluşturun ya da erişim için bir yöneticiye başvurun."
+
+msgid ""
+"You don't have permission to view boards and tasks. Ask an administrator for "
+"access."
+msgstr ""
+"Panoları ve görevleri görüntüleme izniniz yok. Erişim için bir yöneticiye başvurun."
+
+msgid "Add a board"
+msgstr "Pano ekle"
 
 msgid "Notification preferences"
 msgstr "Bildirim tercihleri"

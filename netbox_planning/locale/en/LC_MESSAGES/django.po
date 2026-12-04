@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 00:21+0000\n"
+"POT-Creation-Date: 2026-12-04 02:00+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -1307,6 +1307,9 @@ msgid_plural "%(counter)s tasks"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Switch board"
+msgstr ""
+
 msgid "Reset"
 msgstr ""
 
@@ -1651,6 +1654,28 @@ msgid "%(count)s more"
 msgstr ""
 
 msgid "All maintenance for this object"
+msgstr ""
+
+msgid "All boards"
+msgstr ""
+
+msgid "Choose a board to open its kanban view."
+msgstr ""
+
+msgid "No boards to show"
+msgstr ""
+
+msgid ""
+"There is no board you can view yet. Create a board, or ask an administrator "
+"for access to one."
+msgstr ""
+
+msgid ""
+"You don't have permission to view boards and tasks. Ask an administrator for "
+"access."
+msgstr ""
+
+msgid "Add a board"
 msgstr ""
 
 msgid "Notification preferences"

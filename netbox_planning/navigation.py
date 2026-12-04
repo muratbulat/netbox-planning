@@ -40,6 +40,12 @@ menu = PluginMenu(
                 PluginMenuItem(
                     link=f"{P}:calendar", link_text=_("Calendar"), permissions=[f"{APP}.view_task"], buttons=()
                 ),
+                PluginMenuItem(
+                    link=f"{P}:kanban",
+                    link_text=_("Kanban"),
+                    permissions=[f"{APP}.view_board", f"{APP}.view_task"],
+                    buttons=(),
+                ),
                 item("board", _("Boards")),
                 item("milestone", _("Milestones")),
             ),
