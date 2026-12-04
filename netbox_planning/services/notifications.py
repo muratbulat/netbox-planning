@@ -15,8 +15,13 @@ hourly system job         TASK_DUE        users with open work overdue or due so
 ========================  ==============  ======================================================================
 
 Every recipient must be active, must not be the person who acted, and must be allowed to view the task *when the
-notification is delivered* (after the change committed); otherwise they get nothing, neither bell nor e-mail
-(SECURITY_AND_PERMISSIONS T6, T11).
+notification is delivered* (after the change committed) and again when its e-mail is sent; otherwise they get
+nothing, neither bell nor e-mail (SECURITY_AND_PERMISSIONS T6, T11). ``is_active`` is checked explicitly: NetBox's
+``restrict()`` treats an inactive superuser as a superuser. Mentions resolve by exact username, at most
+``MAX_MENTIONS`` per journal entry; unknown, inactive and hidden names are all ignored alike, and nothing tells the
+author which names matched. At most ``notification_max_recipients`` users (plugin setting, default 200) are
+notified per event; the rest are skipped with a warning in the log. Neither the bell nor the e-mail contains the
+comment text.
 
 Delivery. Receivers only register ``transaction.on_commit`` callbacks: a rolled-back change notifies nobody. The
 bell (``extras.Notification``, one row per task and user; a newer planning event replaces the older one, unread)
@@ -25,16 +30,21 @@ reached (Redis down) the mail is sent inline instead. Mail is sent only if the p
 ``email_notifications`` is on, a mailer is configured, the recipient has an address and has not opted out
 (preferences ``email_*``), with ``send_mail()`` (finding 7), rendered from plain-text templates in the recipient's
 language. It names the task, its board and status only if the recipient may view them, the due moment and a link.
-Links are absolute when the triggering request is known (``request.build_absolute_uri``) or the plugin setting
-``base_url`` is set; otherwise they are paths.
+Links are absolute only when the plugin setting ``base_url`` is set, otherwise they are paths; the request's host
+is never used (the Host header can be spoofed when ``ALLOWED_HOSTS`` is permissive). Subjects never contain line
+breaks. A failing send is logged and skips that recipient only. Job arguments, names and logs carry ids and receipt
+keys only, never titles, addresses or comment text (``core.Job`` is visible to anyone with ``core.view_job``).
 
 Idempotency. Each delivery first claims a ``NotificationReceipt`` (user, key); only a new receipt delivers.
 Keys: ``<event>:<task>:<occurrence>`` where the occurrence is the journal entry for comments and mentions, and for
 assignments and team changes the id of the request (or of the integration call's change-logging context) that
 made the change, else an id fixed on the task instance. The reminder digest uses ``reminder:<local date>``, the
-overdue bell ``due:<task>:<due_key>``, and every e-mail ``mail:<key>``. The e-mail receipt is claimed and the
-mail sent in one transaction: a failed send leaves no receipt (the job retry sends it), a repeated or concurrent
-delivery of the same key finds the receipt and sends nothing.
+overdue bell ``due:<task>:<due_key>``, and every e-mail ``mail:<key>``. A receipt and its bell entry are written in
+one transaction. The e-mail receipt is claimed by the job (or the inline fallback), not before enqueueing, in one
+transaction with the send: a repeated or concurrent delivery of the same key finds the receipt and sends nothing,
+and a failed send leaves no receipt, so the mail is sent at most once (a failed send is not retried
+automatically). Receipts older than ``RECEIPT_RETENTION_DAYS`` are pruned, except ``due:`` receipts of tasks that
+are still open and past due (so the overdue bell is not repeated).
 
 Event rules. Registered event types do not fire by themselves (finding 8). When a request context is active
 (a web or API request, a NetBox script, the integration API and the plugin's jobs, which run in
@@ -97,6 +107,10 @@ PREFERENCES = {
 }
 OPT_OUT = "off"
 RECEIPT_RETENTION_DAYS = 90
+#: ``@mentions`` resolved per journal entry; further names are ignored.
+MAX_MENTIONS = 20
+#: Default of the ``notification_max_recipients`` plugin setting (users notified per event).
+DEFAULT_MAX_RECIPIENTS = 200
 #: Digests are sent on the first run of the reminder job at or after this local hour.
 REMINDER_LOCAL_HOUR = 6
 DIGEST_MAX_TASKS = 20
@@ -143,33 +157,34 @@ def occurrence_id(instance=None):
     return uuid.uuid4().hex
 
 
-def request_base_url():
-    """Absolute base URL (no trailing slash): the current request's, else the ``base_url`` setting, else ''."""
-    request = current_request.get()
-    build = getattr(request, "build_absolute_uri", None)
-    if build is not None:
-        try:
-            return build("/").rstrip("/")
-        except Exception as error:  # noqa: BLE001 - a fake request or a disallowed host: fall back to the setting
-            logger.debug("No absolute URL from the request (%s); using the base_url setting", error)
-    return configured_base_url()
-
-
 def configured_base_url():
     return str(_setting("base_url", "") or "").rstrip("/")
 
 
 def mentioned_usernames(text):
-    names = set()
+    """The first ``MAX_MENTIONS`` distinct ``@names`` of ``text`` (exact spelling)."""
+    names = []
     for match in MENTION_RE.finditer(text or ""):
         name = match.group(1).rstrip(".")
-        if name:
-            names.add(name)
-    return names
+        if name and name not in names:
+            names.append(name)
+            if len(names) >= MAX_MENTIONS:
+                break
+    return set(names)
+
+
+def max_recipients():
+    try:
+        return max(1, int(_setting("notification_max_recipients", DEFAULT_MAX_RECIPIENTS)))
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_RECIPIENTS
 
 
 def may_view(user, model, pk):
-    return pk is not None and model.objects.restrict(user, "view").filter(pk=pk).exists()
+    """``user`` is active and may view the row (restrict() alone lets an inactive superuser through)."""
+    if pk is None or user is None or not user.is_active:
+        return False
+    return model.objects.restrict(user, "view").filter(pk=pk).exists()
 
 
 def claim(user, key):
@@ -231,7 +246,6 @@ def schedule(event_type, task, *, actor=None, user_ids=(), team_id=None, entry_i
         user_ids=tuple(user_ids),
         team_id=team_id,
         entry_id=entry_id,
-        base_url=request_base_url(),
     )
     transaction.on_commit(callback)
 
@@ -250,12 +264,12 @@ def recipients(event_type, task, *, actor_id=None, user_ids=(), team_id=None, en
         ids = set(user_ids) & assigned
     elif event_type == events.TASK_QUEUED:
         if not team_id or task.team_id != team_id:
-            return User.objects.none()
+            return []
         ids = set(User.objects.filter(groups__pk=team_id).values_list("pk", flat=True)) - assigned
     elif event_type in (events.TASK_COMMENTED, events.TASK_MENTIONED):
         entry = _journal_entry(entry_id)
         if entry is None:
-            return User.objects.none()
+            return []
         mentioned = set(
             User.objects.filter(username__in=mentioned_usernames(entry.comments)).values_list("pk", flat=True)
         )
@@ -273,7 +287,13 @@ def recipients(event_type, task, *, actor_id=None, user_ids=(), team_id=None, en
             ids = (assigned | {task.created_by_id} | set(earlier)) - mentioned
     else:
         ids = set(user_ids)
-    return _candidates(ids - {None}, actor_id)
+    candidates = _candidates(ids - {None}, actor_id)
+    limit = max_recipients()
+    users = list(candidates[: limit + 1])
+    if len(users) > limit:
+        logger.warning("Task %s: %s recipients capped at %d", task.pk, EVENT_KEYS[event_type], limit)
+        users = users[:limit]
+    return users
 
 
 def _journal_entry(entry_id):
@@ -284,7 +304,7 @@ def _journal_entry(entry_id):
     return JournalEntry.objects.filter(pk=entry_id).first()
 
 
-def deliver(event_type, task_id, *, actor_id=None, occurrence, user_ids=(), team_id=None, entry_id=None, base_url=None):
+def deliver(event_type, task_id, *, actor_id=None, occurrence, user_ids=(), team_id=None, entry_id=None):
     """
     Deliver one task event: for each recipient who may view the task now, claim the receipt, write the bell entry
     and queue the e-mail. Returns the users notified (new receipts only).
@@ -297,12 +317,15 @@ def deliver(event_type, task_id, *, actor_id=None, occurrence, user_ids=(), team
     delivered = []
     mails = []
     for user in recipients(event_type, task, actor_id=actor_id, user_ids=user_ids, team_id=team_id, entry_id=entry_id):
-        if not may_view(user, Task, task.pk) or not claim(user, key_prefix):
+        if not may_view(user, Task, task.pk):
             continue
-        bell(user, task, event_type)
+        with transaction.atomic():
+            if not claim(user, key_prefix):
+                continue
+            bell(user, task, event_type)
         delivered.append(user)
         if wants_email(user, event_type):
-            mails.append({"user": user.pk, "key": key_prefix, "event": event_type, "task": task.pk, "base": base_url})
+            mails.append({"user": user.pk, "key": key_prefix, "event": event_type, "task": task.pk})
     if mails:
         queue_emails(mails)
     return delivered
@@ -376,19 +399,32 @@ def send_emails(items):
     """Send each e-mail once (receipt ``mail:<key>``). Returns the number of mails sent. Used by the job and inline."""
     sent = 0
     for item in items:
-        user = User.objects.filter(pk=item.get("user"), is_active=True).first()
-        if user is None or not wants_email(user, item.get("event")):
-            continue
-        message = render_email(user, item)
-        if message is None:
-            continue
-        subject, body = message
-        with transaction.atomic():
-            if not claim(user, f"mail:{item['key']}"):
-                continue
-            send_mail(subject, body, getattr(settings, "SERVER_EMAIL", None) or None, [user.email])
-        sent += 1
+        try:
+            sent += _send_email(item)
+        except Exception:  # noqa: BLE001 - one failing recipient must not stop the others
+            logger.exception("Notification e-mail %s for user %s failed", item.get("key"), item.get("user"))
     return sent
+
+
+def _send_email(item):
+    # Checked again at send time: active, address and opt-in (wants_email), may view the task (render_email).
+    user = User.objects.filter(pk=item.get("user"), is_active=True).first()
+    if user is None or not wants_email(user, item.get("event")):
+        return 0
+    message = render_email(user, item)
+    if message is None:
+        return 0
+    subject, body = message
+    with transaction.atomic():
+        if not claim(user, f"mail:{item['key']}"):
+            return 0
+        send_mail(subject, body, getattr(settings, "SERVER_EMAIL", None) or None, [user.email])
+    return 1
+
+
+def clean_subject(text):
+    """One line: CR, LF and other line breaks would let a title inject mail headers or break the subject."""
+    return " ".join(str(text).split())
 
 
 def _language(user):
@@ -425,11 +461,11 @@ def render_email(user, item):
     prefix = getattr(settings, "EMAIL_SUBJECT_PREFIX", "")
     with translation.override(_language(user)):
         if event_type == events.TASK_DUE:
-            context = digest_context(user, item.get("base"), now=item.get("now"))
+            context = digest_context(user, configured_base_url(), now=item.get("now"))
             if context is None:
                 return None
             subject = _("Your work: {overdue} overdue, {today} due today, {soon} due soon").format(**context["counts"])
-            return prefix + subject, render_to_string("netbox_planning/email/reminder.txt", context)
+            return clean_subject(prefix + subject), render_to_string("netbox_planning/email/reminder.txt", context)
         task = Task.objects.filter(pk=item.get("task")).select_related("board", "status").first()
         if task is None or not may_view(user, Task, task.pk):
             return None
@@ -447,10 +483,10 @@ def render_email(user, item):
         }
         if event_type not in subjects:
             return None
-        context = task_context(user, task, item.get("base"))
+        context = task_context(user, task, configured_base_url())
         context["headline"] = headlines[event_type]
         subject = subjects[event_type].format(title=task.title)
-        return prefix + subject, render_to_string("netbox_planning/email/task.txt", context)
+        return clean_subject(prefix + subject), render_to_string("netbox_planning/email/task.txt", context)
 
 
 #
@@ -527,10 +563,11 @@ def send_reminders(now=None):
     from . import calendar, my_work
 
     now = now or timezone.now()
-    base = configured_base_url()
     stats = {"users": 0, "bells": 0, "digests": 0}
     mails = []
     for user in reminder_candidates(now):
+        if not user.is_active:
+            continue
         stats["users"] += 1
         local = calendar.local_now(user, now)
         overdue = list(my_work.scope_queryset(user, "mine").overdue(local.date(), local.time()).order_by("pk"))
@@ -557,14 +594,33 @@ def send_reminders(now=None):
             continue
         stats["digests"] += 1
         if wants_email(user, events.TASK_DUE):
-            mails.append({"user": user.pk, "key": key, "event": events.TASK_DUE, "base": base, "now": now.isoformat()})
+            mails.append({"user": user.pk, "key": key, "event": events.TASK_DUE, "now": now.isoformat()})
     if mails:
         queue_emails(mails)
     return stats
 
 
 def prune_receipts(now=None):
-    """Delete receipts older than ``RECEIPT_RETENTION_DAYS``. Returns the number deleted."""
-    cutoff = (now or timezone.now()) - datetime.timedelta(days=RECEIPT_RETENTION_DAYS)
-    deleted, _detail = NotificationReceipt.objects.filter(created__lt=cutoff).delete()
+    """
+    Delete receipts older than ``RECEIPT_RETENTION_DAYS``, except ``due:`` receipts of tasks that are still open and
+    past due (in any time zone) for the same due moment. Returns the number deleted.
+    """
+    now = now or timezone.now()
+    old = NotificationReceipt.objects.filter(created__lt=now - datetime.timedelta(days=RECEIPT_RETENTION_DAYS))
+    keep = set()
+    due = list(old.filter(key__startswith="due:").values_list("pk", "key"))
+    if due:
+        task_ids = set()
+        for _pk, key in due:
+            part = key.split(":")[1] if key.count(":") >= 2 else ""
+            if part.isdigit():
+                task_ids.add(int(part))
+        # Any time zone's local date is at most a day ahead of the UTC date.
+        horizon = now.date() + datetime.timedelta(days=1)
+        still_due = {
+            f"due:{task.pk}:{task.due_key}"
+            for task in Task.objects.open().filter(pk__in=task_ids, due_date__lte=horizon)
+        }
+        keep = {pk for pk, key in due if key in still_due}
+    deleted, _detail = old.exclude(pk__in=keep).delete()
     return deleted
