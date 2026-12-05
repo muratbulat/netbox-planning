@@ -9,7 +9,7 @@
 # 2. roll back past a migration: `migrate netbox_planning <previous>` with the CURRENT package, then the previous
 #    package: no unapplied migrations, `check`, smoke; every planning table except the dropped one keeps its rows
 # 3. roll forward again with the current package (migrate), rows equal to step 1, smoke
-# 4. removal: `migrate netbox_planning zero`, then NetBox without the plugin (not in PLUGINS, not importable): check,
+# 4. removal: `manage.py planning_uninstall`, `migrate netbox_planning zero`, then NetBox without the plugin (not in PLUGINS, not importable): check,
 #    no unapplied migrations, core pages that show change log, journal, notifications and tags still answer 200
 # 5. `pip uninstall` of the wheel in a throwaway virtual environment leaves no file behind
 # Packages are used unpacked on PYTHONPATH (as tools/lab/e2e_suites.sh --wheel does); the NetBox venv is not changed.
@@ -84,7 +84,10 @@ pending "$cur" || bad "current package has unapplied migrations"
 fwd=$(counts "$cur"); echo "  counts: $fwd"
 smoke "$cur" || bad "smoke after roll-forward"
 
-echo "== 4. removal: migrate netbox_planning zero, then NetBox without the plugin"
+echo "== 4. removal: planning_uninstall, migrate netbox_planning zero, then NetBox without the plugin"
+if [[ ${NBP_OPS_SKIP_UNINSTALL:-} != 1 ]]; then   # 1 = reproduce the removal without step 1 (pages then fail)
+  manage "$cur" planning_uninstall --no-input | sed 's/^/  /' || bad "planning_uninstall"
+fi
 manage "$cur" migrate netbox_planning zero --no-input -v 0 || bad "migrate zero"
 manage none check --fail-level ERROR > /dev/null 2>&1 || bad "check without the plugin"
 pending none || bad "unapplied migrations without the plugin"

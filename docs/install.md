@@ -85,6 +85,19 @@ Migrations of 0.1.0rc1 are `0001` to `0006` (`0006` adds planned changes).
   install the older wheel. Data in tables dropped by the migration is lost;
   for example, `migrate netbox_planning 0005` deletes all planned changes.
   Alternatively restore the database backup from before the upgrade.
-- **Remove the plugin completely**: `manage.py migrate netbox_planning
-  zero` (this deletes all boards, tasks, windows and changes), remove
-  `netbox_planning` from `PLUGINS`, `pip uninstall netbox-planning`, restart.
+- **Remove the plugin completely** (deletes all boards, tasks, windows and
+  planned changes; back up first):
+  1. `manage.py planning_uninstall` with the plugin still installed: deletes
+     NetBox's notifications, subscriptions, bookmarks, journal entries, image
+     attachments and tag assignments of planning objects (`--dry-run` only
+     counts, `--no-input` skips the confirmation, `--changelog` also deletes
+     their change log records). Without this step NetBox's journal,
+     notification and subscription pages fail once the plugin is gone.
+  2. `manage.py migrate netbox_planning zero` (drops the plugin's tables).
+  3. Remove `netbox_planning` from `PLUGINS`, `pip uninstall netbox-planning`,
+     restart `netbox` and `netbox-rq`.
+
+  Left behind on purpose: the change log records (unless `--changelog`), the
+  plugin's content types, and object permissions that name its object types.
+  These steps are executed by `tools/lab/ops_test.sh` on an isolated
+  database.

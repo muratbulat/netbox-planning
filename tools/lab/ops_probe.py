@@ -12,6 +12,7 @@ Prints only markers and counts, never credentials.
 
 import json
 import os
+import uuid
 
 from django.apps import apps
 from django.conf import settings
@@ -58,7 +59,7 @@ if MODE == "extra":
     board = Board.objects.order_by("pk").first()
 
     class _Request:  # what NetBox's change logging needs from a request
-        id = "00000000-0000-0000-0000-00000000ops1"
+        id = uuid.uuid4()
         user = admin
 
     with event_tracking(_Request()):
@@ -155,7 +156,11 @@ elif MODE == "smoke":
         if url.startswith("NOREVERSE:"):
             failures.append(url)
             continue
-        response = client.get(url, HTTP_HOST="127.0.0.1")
+        try:
+            response = client.get(url, HTTP_HOST="127.0.0.1")
+        except Exception as e:  # noqa: BLE001 (a server error is a finding, reported with the URL)
+            failures.append(f"{url}={type(e).__name__}")
+            continue
         if response.status_code != 200:
             failures.append(f"{url}={response.status_code}")
     verdict = "FAIL " + " ".join(failures) if failures else "OK"
