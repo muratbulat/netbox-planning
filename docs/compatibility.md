@@ -9,6 +9,13 @@ refuses to load the plugin outside the version range. A new NetBox minor is
 supported after the plugin passes its tests against it; the version range is
 raised in a release that says so.
 
+**NetBox 4.7.0 to 4.7.2**: supported and tested in CI (4.7.0), but 4.7.3 or
+newer is recommended. In those releases a user created in a running NetBox
+process shares the default preferences instead of getting a copy, so a
+preference saved for that user (for example the calendar time zone) also
+applies to every user created after it until NetBox restarts (a NetBox bug,
+fixed in 4.7.3). The plugin only reads preferences.
+
 ## Browsers
 
 Current releases of Chromium-based browsers, Firefox and Safari. The browser

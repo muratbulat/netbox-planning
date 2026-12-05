@@ -29,6 +29,8 @@ from netbox_planning.models import Board, NotificationReceipt, Task, TaskStatus
 from netbox_planning.services import notifications
 from netbox_planning.utils.context import change_logging
 
+from .preferences import set_preference
+
 LOCMEM = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 NO_MAILER = {"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend", "OPTIONS": {"host": None}}}
 # 2026-03-10 12:00 UTC: 15:00 in Istanbul (UTC+3), 08:00 in New York (EDT, UTC-4).
@@ -378,7 +380,7 @@ class EmailTest(NotificationFixtures, TestCase):
 
     def test_language_of_the_recipient(self):
         language = translation.get_language()
-        self.alice.config.set("locale.language", "tr", commit=True)
+        set_preference(self.alice, "locale.language", "tr")
         with translation.override("tr"):
             board_tr = gettext("Board")
         self.assertNotEqual(board_tr, "Board")
@@ -388,7 +390,7 @@ class EmailTest(NotificationFixtures, TestCase):
         self.assertEqual(translation.get_language(), language)
 
     def test_opt_out_keeps_the_bell(self):
-        self.alice.config.set("plugins.netbox_planning.email_assigned", "off", commit=True)
+        set_preference(self.alice, "plugins.netbox_planning.email_assigned", "off")
         task = self.assign(self.alice, self.bob)
         self.assertEqual(self.bells(self.alice, events.TASK_ASSIGNED), [task.pk])
         self.assertEqual(self.mails_to(self.alice), [])
@@ -396,7 +398,7 @@ class EmailTest(NotificationFixtures, TestCase):
 
     def test_other_opt_outs(self):
         for name in ("email_queued", "email_commented", "email_mentioned", "email_reminder"):
-            self.alice.config.set(f"plugins.netbox_planning.{name}", "off", commit=True)
+            set_preference(self.alice, f"plugins.netbox_planning.{name}", "off")
         self.alice = User.objects.get(pk=self.alice.pk)
         for event_type in (events.TASK_QUEUED, events.TASK_COMMENTED, events.TASK_MENTIONED, events.TASK_DUE):
             self.assertFalse(notifications.wants_email(self.alice, event_type))
@@ -546,8 +548,8 @@ class QueueTest(NotificationFixtures, TestCase):
 class ReminderTest(NotificationFixtures, TestCase):
     def setUp(self):
         super().setUp()
-        self.alice.config.set("plugins.netbox_planning.timezone", "Europe/Istanbul", commit=True)
-        self.bob.config.set("plugins.netbox_planning.timezone", "America/New_York", commit=True)
+        set_preference(self.alice, "plugins.netbox_planning.timezone", "Europe/Istanbul")
+        set_preference(self.bob, "plugins.netbox_planning.timezone", "America/New_York")
         self.overdue = self.task("Overdue for alice", due_date=TODAY - DAY, assignees=[self.alice])
         self.soon = self.task("Soon for bob", due_date=TODAY + 2 * DAY, assignees=[self.bob])
         self.hidden = self.task("Hidden from carol", due_date=TODAY - DAY, assignees=[self.carol])
@@ -599,7 +601,7 @@ class ReminderTest(NotificationFixtures, TestCase):
         self.assertEqual(self.bells(self.alice, events.TASK_DUE), [self.overdue.pk])
 
     def test_opt_out_and_job_retry(self):
-        self.alice.config.set("plugins.netbox_planning.email_reminder", "off", commit=True)
+        set_preference(self.alice, "plugins.netbox_planning.email_reminder", "off")
         self.run_at(NOW)
         self.assertEqual(self.mails_to(self.alice), [])
         self.assertEqual(self.bells(self.alice, events.TASK_DUE), [self.overdue.pk])
