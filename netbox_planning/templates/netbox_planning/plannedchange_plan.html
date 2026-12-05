@@ -1,5 +1,5 @@
 {% extends 'generic/_base.html' %}
-{% load i18n form_helpers %}
+{% load i18n form_helpers static %}
 {# Plan a change (change_views.PlanChangeView, UI_UX 6.2): the object's own form plus a field picker. Nothing is written to the object. #}
 
 {% block title %}{% if target %}{% blocktrans with object=target %}Plan a change to {{ object }}{% endblocktrans %}{% else %}{% blocktrans with type=content_type.name %}Plan a new {{ type }}{% endblocktrans %}{% endif %}{% endblock %}
@@ -22,6 +22,16 @@
   <div class="field-group my-4">
     <div class="row"><h2 class="col-9 offset-3">{% trans "Task" %}</h2></div>
     {% render_field form.task %}
+    {% if new_task_form %}
+      <div class="row mb-3">
+        <div class="col-md-9 offset-md-3">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#nbp-new-task" data-testid="pc-new-task-open">
+            <i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Create a new task" %}
+          </button>
+          <span class="text-success small ms-2 nbp-new-task-status" role="status" aria-live="polite" data-testid="pc-new-task-status"></span>
+        </div>
+      </div>
+    {% endif %}
     {% render_field form.planned_for %}
     {% render_field form.note %}
   </div>
@@ -38,6 +48,7 @@
           </div>
         </div>
         <div class="col-12 col-md-9">
+          <label class="visually-hidden" for="{{ row.field.id_for_label }}">{{ row.label }}</label>
           {{ row.field }}
           {# help_text is safe as in NetBox render_field: literal or render_markdown() (sanitized) #}
           {% if row.field.help_text %}<div class="form-text">{{ row.field.help_text|safe }}</div>{% endif %}
@@ -51,4 +62,44 @@
     <button type="submit" class="btn btn-primary" data-testid="pc-plan-submit">{% trans "Record planned change" %}</button>
   </div>
 </form>
+{% if new_task_form %}
+  {# Compact modal (Bootstrap: focus trap, Esc, focus returns to the button); plan_change.js posts it. Not nested in the plan form. #}
+  <div class="modal fade" id="nbp-new-task" tabindex="-1" aria-labelledby="nbp-new-task-heading" aria-hidden="true" data-url="{% url 'plugins:netbox_planning:plannedchange_new_task' %}" data-testid="pc-new-task-modal">
+    <div class="modal-dialog">
+      <form class="modal-content" id="nbp-new-task-form" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="nbp-new-task-heading">{% trans "Create a new task" %}</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-danger d-none nbp-new-task-errors" role="alert" data-testid="pc-new-task-errors"></div>
+          <div class="mb-3">
+            <label class="form-label required" for="{{ new_task_form.board.id_for_label }}">{{ new_task_form.board.label }}</label>
+            {{ new_task_form.board }}
+            <div class="text-danger small d-none" data-error-for="board"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label required" for="{{ new_task_form.title.id_for_label }}">{{ new_task_form.title.label }}</label>
+            {{ new_task_form.title }}
+            <div class="text-danger small d-none" data-error-for="title"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ new_task_form.due_date.id_for_label }}">{{ new_task_form.due_date.label }}</label>
+            {{ new_task_form.due_date }}
+            <div class="text-danger small d-none" data-error-for="due_date"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+          <button type="submit" class="btn btn-primary" data-testid="pc-new-task-submit">{% trans "Create task" %}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {{ new_task_strings|json_script:"nbp-new-task-strings" }}
+{% endif %}
 {% endblock content %}
+
+{% block javascript %}
+  {% if new_task_form %}<script src="{% static 'netbox_planning/js/plan_change.js' %}"></script>{% endif %}
+{% endblock javascript %}

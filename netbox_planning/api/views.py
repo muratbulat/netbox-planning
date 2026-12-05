@@ -1,6 +1,5 @@
 from contextlib import contextmanager
 
-from circuits.models import Provider
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, router, transaction
@@ -463,10 +462,6 @@ class TaskReferenceViewSet(NetBoxModelViewSet):
     filterset_class = filtersets.TaskReferenceFilterSet
 
 
-class _LostRace(Exception):
-    """A concurrent ingest created the window for the same provider and reference first."""
-
-
 class MaintenanceWindowViewSet(NetBoxModelViewSet):
     queryset = MaintenanceWindow.objects.select_related("provider", "tenant", "created_by")
     serializer_class = serializers.MaintenanceWindowSerializer
@@ -494,22 +489,27 @@ class MaintenanceWindowViewSet(NetBoxModelViewSet):
         accepts an ID or slug; ``impacts``, when present, replaces the visible impacts. 201 new, 200 updated.
         """
         user = request.user
-        if not (
-            user.has_perm("netbox_planning.add_maintenancewindow")
-            and user.has_perm("netbox_planning.change_maintenancewindow")
-        ):
-            raise PermissionDenied(_("Ingesting notices needs permission to add and change maintenance windows."))
+        try:
+            return self._ingest(request, user)
+        except ValidationError as e:
+            # The service speaks Django's ValidationError; REST answers in DRF's shape.
+            raise APIValidationError(
+                {key: list(messages) for key, messages in e.message_dict.items()}
+                if hasattr(e, "error_dict")
+                else e.messages
+            ) from e
+
+    def _ingest(self, request, user):
+        maintenance.require_ingest_permission(user)
         if not isinstance(request.data, dict):
             raise APIValidationError({"detail": _("Expected a single object.")})
         # A form-encoded body (QueryDict) maps to one value per key, like JSON.
         data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
         raw_impacts = data.pop("impacts", None)
 
-        provider = self._ingest_provider(user, data.get("provider"))
+        provider = maintenance.resolve_provider(user, data.get("provider"))
         data["provider"] = provider.pk
-        external_ref = str(data.get("external_ref") or "").strip()
-        if not external_ref:
-            raise APIValidationError({"external_ref": [_("A provider notice needs its reference.")]})
+        external_ref = maintenance.clean_reference(data.get("external_ref"))
         data["external_ref"] = external_ref
 
         specs = None
@@ -520,79 +520,21 @@ class MaintenanceWindowViewSet(NetBoxModelViewSet):
                 raise APIValidationError({"impacts": impacts.errors})
             specs = [serializers.ImpactSpecSerializer().to_spec(spec) for spec in impacts.validated_data]
 
-        # A first notice can race another one for the same reference: both find nothing and create. The unique
-        # constraint keeps one window; the loser rolls back completely and runs once more as an update.
-        for attempt in (1, 2):
-            try:
-                window, created = self._ingest_write(user, provider, external_ref, data, specs)
-                break
-            except _LostRace:
-                if attempt == 2:
-                    raise APIValidationError(
-                        {"external_ref": [_("This provider already has a window with this reference.")]}
-                    ) from None
+        def save(existing):
+            serializer = (
+                self.get_serializer(existing, data=data, partial=True) if existing else self.get_serializer(data=data)
+            )
+            if not serializer.is_valid():
+                raise APIValidationError(serializer.errors)
+            return serializer.save() if existing else serializer.save(created_by=user)
 
+        window, created = maintenance.ingest_window(
+            user, provider, external_ref, save=save, specs=specs, errors=(APIValidationError,)
+        )
         window = self._annotate(MaintenanceWindow.objects.restrict(user, "view"), user).get(pk=window.pk)
         return Response(
             self.get_serializer(window).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK
         )
-
-    def _ingest_write(self, user, provider, external_ref, data, specs):
-        """Create or update the window and its impacts in one transaction; raise _LostRace on a concurrent create."""
-        using = router.db_for_write(MaintenanceWindow)
-        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
-            existing = (
-                MaintenanceWindow.objects.select_for_update()
-                .filter(pk=getattr(maintenance.find_by_reference(provider, external_ref), "pk", None))
-                .first()
-            )
-            if existing is not None:
-                if not MaintenanceWindow.objects.restrict(user, "change").filter(pk=existing.pk).exists():
-                    # M7: hidden and unchangeable windows get the answer the unique constraint gives on create, so
-                    # ingest tells no more than the constraint already does (that the reference is taken).
-                    raise APIValidationError(
-                        {"external_ref": [_("This provider already has a window with this reference.")]}
-                    )
-                existing.snapshot()
-                serializer = self.get_serializer(existing, data=data, partial=True)
-            else:
-                serializer = self.get_serializer(data=data)
-            if not serializer.is_valid():
-                # The validation error of a window created since the lookup above.
-                if existing is None and maintenance.find_by_reference(provider, external_ref) is not None:
-                    raise _LostRace()
-                raise APIValidationError(serializer.errors)
-            try:
-                with transaction.atomic(using=using):
-                    window = serializer.save() if existing else serializer.save(created_by=user)
-            except IntegrityError:
-                # The window was created between validation and this INSERT.
-                if existing is None and maintenance.find_by_reference(provider, external_ref) is None:
-                    raise
-                raise _LostRace() from None
-            action_name = "change" if existing else "add"
-            if not MaintenanceWindow.objects.restrict(user, action_name).filter(pk=window.pk).exists():
-                raise PermissionDenied()
-            if specs is not None:
-                try:
-                    maintenance.replace_impacts(user, window, specs)
-                except ValidationError as e:
-                    raise APIValidationError({"impacts": e.messages}) from e
-        return window, existing is None
-
-    @staticmethod
-    def _ingest_provider(user, value):
-        if isinstance(value, dict):
-            value = value.get("id", value.get("slug"))
-        if value in (None, ""):
-            raise APIValidationError({"provider": [_("A provider notice needs its provider.")]})
-        providers = Provider.objects.restrict(user, "view")
-        text = str(value).strip()
-        provider = providers.filter(pk=int(text)).first() if text.isdigit() else providers.filter(slug=text).first()
-        if provider is None:
-            # Unknown and hidden providers give the same answer; nothing is created.
-            raise APIValidationError({"provider": [_("Unknown provider: {value}.").format(value=text)]})
-        return provider
 
     def perform_create(self, serializer):
         if self.request.user.is_authenticated:

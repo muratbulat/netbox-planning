@@ -72,7 +72,9 @@ Planned changes:
 - Apply writes exactly one `ObjectChange` for the target, attributed to the
   applier with the stored `request_id`, plus journal entries on target and
   task; `CUSTOM_VALIDATORS` are enforced.
-- Apply refused while a netbox-branching branch is active (mocked).
+- Apply refused while a netbox-branching branch is active (unit test with the
+  context variable mocked; with netbox-branching 1.2.4 installed in
+  `tools/lab/branching_check.sh`, which also checks AD-15).
 - Conflicts: overlapping open plans on the same field; date outside task
   window; date inside a change-freeze window.
 

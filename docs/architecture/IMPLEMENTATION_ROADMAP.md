@@ -8,7 +8,7 @@ Milestone ids match the *MS* column of the
 [feature parity matrix](../research/FEATURE_PARITY_MATRIX.md), which also
 carries the per-feature implementation status.
 
-## Status (reconciled 2026-12-03, after M2; M6 and M7 rows updated 2026-12-04 for 0.1.0rc1)
+## Status (reconciled 2026-12-03, after M2; M6 and M7 rows updated 2026-12-05 for 0.1.0rc2)
 
 Checked against the source, the unit/integration tests (698), the browser
 suites in `tests/e2e/` (four suites, 279 checks) and the git history
@@ -25,8 +25,8 @@ without a test of its own (mostly inherited from NetBox); *partial*;
 | M3 Kanban | Tested; deployed 2026-12-04 | Kanban tab with columns, cards, drag and drop, keyboard move menu, quick add, add column, task drawer, server-side filters, column pagination, calendar and task-page links |
 | M4 Calendar and maintenance | Tested | Complete; the planned-change items moved to M6 are done there |
 | M5 My work, notifications, feeds | Tested; deployed 2026-12-04 | My work page, My tasks widget, overdue alert and dismissal, calendar feed tokens (UI, REST) and RFC 5545 feed, bell/e-mail notifications with opt-outs, hourly reminder job, REST overdue actions and filters, outgoing signals |
-| M6 Planned changes | Tested; in 0.1.0rc1 | Plan form and REST, diff and secret stripping, approve/revoke (four-eyes), confirmed apply with stale detection, cancel, warnings, object tab/badge/button, calendar items, GraphQL, audit trail, `planned_change_applied` signal; browser suite `e2e_m6` |
-| M7 Hardening, 0.1.0 RC | Release candidate 0.1.0rc1 | Security backlog from M5 and the M6 boundary review fixed; query budgets measured; user, admin, install, configuration, security and release docs; open items listed below and in `docs/known-limitations.md` |
+| M6 Planned changes | Tested; complete in 0.1.0rc2 | Plan form and REST, diff and secret stripping, approve/revoke (four-eyes), confirmed apply with stale detection, cancel, warnings, object tab/badge/button, calendar items, GraphQL, audit trail, `planned_change_applied` signal; browser suite `e2e_m6` |
+| M7 Hardening, 0.1.0 RC | Release candidate 0.1.0rc2 | Security backlog from M5 and the M6 boundary review fixed; query budgets measured; user, admin, install, configuration, security and release docs; open items listed below and in `docs/known-limitations.md` |
 
 The roadmap below kept its original order, but M4 was built before M2 and
 M3 at the maintainer's request; M2 followed M4.
@@ -124,8 +124,8 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 - Tests: `test_m2_linking`, `test_m2_integration` (incl. eight-thread
   concurrency), `test_m2_tabs`, `test_m2_graphql` (incl. NetBox's generic
   GraphQL test case), `test_m2_performance`; browser suite `e2e_m2.py`.
-- Open: `schedule_maintenance` stays in the integration API plan (M7; the
-  outgoing lifecycle signals came with M5); GraphQL descriptions are English only
+- `schedule_maintenance` added in 0.1.0rc2 (integration API 1.1; the
+  outgoing lifecycle signals came with M5). Open: GraphQL descriptions are English only
   (see API_SPECIFICATION §8).
 
 ## M3 — Kanban board
@@ -250,6 +250,17 @@ range filter, a planned-change panel on the task page, planned changes in
 iCalendar feeds, and the netbox-branching CI row (the branch guard is unit
 tested with the context variable mocked).
 
+**Status (2026-12-05): complete in 0.1.0rc2.** Built since: the task page's
+*Planned changes* panel, the *Create a new task* dialog on the plan form, the
+list's *Stale* column and effective-date range filter, and AD-15 (a
+netbox-branching resolver keeps planning models in main; before, tasks were
+branched). Planned changes in iCalendar feeds stay out by the M6 decision
+(API_SPECIFICATION §5). netbox-branching: no CI row, because its NetBox Limited
+Use License allows use only within one's own NetBox installation; instead
+`tools/lab/branching_check.sh` runs netbox-branching 1.2.4 on an isolated
+database (pages in main and in a branch, branch guard in the service and the
+apply page, AD-15).
+
 ## M7 — Hardening and 0.1.0 release candidate
 
 - Integration API 1.0 frozen, signals, documentation for plugin authors.
@@ -283,6 +294,17 @@ Still open: `schedule_maintenance` in the Python integration API, a
 dedicated accessibility pass and mobile layout review, cleanup of impacts on
 deleted targets, screenshots, CI never executed (nothing pushed), PyPI
 publication (needs authorisation).
+
+**Status (2026-12-05): release candidate 0.1.0rc2.** Done since rc1:
+`schedule_maintenance` (integration API 1.1), cleanup of impacts on deleted
+targets (`planning_prune_impacts`, placeholder), the accessibility, keyboard,
+mobile, light/dark and English/Turkish review (browser suite `m7`, defects
+fixed), SMTP delivery verified against a loopback sink (suite `mail`),
+README screenshots, a release checklist, CI on GitHub (NetBox 4.7.0
+compatibility fixed), executed roll-back and removal steps
+(`tools/lab/ops_test.sh`, which found and fixed two removal defects:
+`planning_uninstall`). Open: PyPI publication (needs authorisation), the
+maintainer's review before 0.1.0.
 
 **M7 backlog from M5 (2026-12-04)** — found in the M5 security reviews and
 acceptance; none blocked the M5 release. All items are done for 0.1.0rc1:
@@ -335,6 +357,6 @@ acceptance; none blocked the M5 release. All items are done for 0.1.0rc1:
 
 ## Recommended next milestone
 
-0.1.0rc1 (M1–M6 and the M7 hardening) is built and tested. Next: the
-maintainer's review of the release candidate, then 0.1.0 (the open M7 items
-above, CI on GitHub and PyPI publication after explicit authorisation).
+0.1.0rc2 (M1–M7) is built and tested. Next: the maintainer's review of the
+release candidate, then 0.1.0 and PyPI publication after explicit
+authorisation.

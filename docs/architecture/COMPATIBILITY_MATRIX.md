@@ -26,7 +26,7 @@ against it; `max_version` is raised in a release that states so.
 
 | Row | NetBox | Python | Blocking |
 |---|---|---|---|
-| minimum | `v4.7.0` | 3.12 | yes |
+| minimum | `v4.7.0` | 3.12 | yes (migration dependencies pinned to the 4.7.0 baseline by `tests/test_compat_gfk.py`) |
 | target | `v4.7.6` | 3.14 | yes |
 | latest 4.7 patch | latest `v4.7.*` tag | 3.13 | yes (updated by hand when a patch ships) |
 | next | `main` | 3.14 | no (`continue-on-error`, weekly schedule) |
@@ -45,7 +45,7 @@ against it; `max_version` is raised in a release that states so.
 
 | Plugin | Status | Notes |
 |---|---|---|
-| netbox-branching 1.2.x | Supported (to be tested in CI from M6) | Planning models kept in main via a branching resolver; apply refused inside a branch. Licence: NetBox Limited Use 1.0, so not vendored or copied. |
+| netbox-branching 1.2.x | Supported; verified with 1.2.4 on an isolated database (`tools/lab/branching_check.sh`) | Planning models kept in main via a branching resolver (AD-15: edits made while a branch is active are written to main; branches get no planning tables after `migrate`); apply refused inside a branch. Licence: NetBox Limited Use 1.0 (use within your own NetBox installation), so not vendored or copied and no CI row; the check runs locally. |
 | netbox-notices 1.4.x | Compatible | No shared names: URL prefix `planning`, GraphQL fields prefixed. Read-only calendar adapter post-1.0. |
 | netbox-calendar | Compatible | Different URL prefix (`calendar` vs `planning`). |
 | netbox-change-control / netbox-change-approval | Compatible with configuration | Exempt `netbox_planning.*` from their approval gates to avoid double approval of task edits. |

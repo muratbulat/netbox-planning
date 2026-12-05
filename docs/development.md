@@ -119,6 +119,20 @@ on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refus
   Chromium executable instead of Playwright's default download.
 - **Waits** are condition-based and fail at once (`wait_js`, `wait_new` raise `WaitTimeout`); `probe_js` is only
   for a wait whose timeout is an expected outcome.
+- **Accessibility, keyboard and mobile review** (`tests/e2e/e2e_m7.py`, suite `m7`): Tab order and focus
+  indicators, the card "Move to" menu, the drawer's focus trap and Escape, accessible names, headings, live regions,
+  text contrast computed in the page (light and dark, English and Turkish) and 768x1024 / 375x812 layouts. Known
+  NetBox core issues are excluded in the suite with a comment each; every other failing check is a plugin defect.
+- **E-mail delivery** (`tests/e2e/e2e_mail.py`, suite `mail`): `tools/lab/smtp_sink.py` (stdlib only, binds
+  127.0.0.1 on a free port, stores each message as an `.eml` file, refuses a non-loopback `--host`) receives the
+  instance's mail. The instance sends to it when `NBP_E2E_EMAIL_PORT` is set (`e2e_configuration.py`; without it no
+  mail server is configured, the installation's is never used). The suite saves a change, lets `e2e.sh rqworker`
+  (a burst worker on the instance's own Redis database) run the queued e-mail job and the hourly reminder job, then
+  checks recipients (`@example.invalid` only), subject and body language, `base_url` links, and the absence of secrets.
+- **Screenshots** (`tools/lab/screenshots.py`): 1440x900 shots of a sanitized demo data set into `docs/images/`
+  (Kanban light, dark and Turkish, drawer, calendar, My work, planned change, maintenance window), the user menu's
+  name replaced in the page, palette-reduced with Pillow from the NetBox environment. It deletes the instance's
+  other fixtures (re-seeded by every suite), so run it on an e2e instance only.
 
 ### NetBox-Lab tooling (`tools/lab/`)
 
@@ -166,8 +180,31 @@ plain ES modules, loaded only by the plugin's own templates.
 
 1. Update `version` in `pyproject.toml`, `__version__` in
    `netbox_planning/__init__.py`, and add a `## [X.Y.Z] - YYYY-MM-DD`
-   entry to `CHANGELOG.md`.
+   entry to `CHANGELOG.md` and `docs/release-notes/X.Y.Z.md`.
 2. `just verify`.
+
+Release checklist (the evidence goes into the release report):
+
+- [ ] `tools/lab/release.sh <commit>`: versions, contents, `twine --strict`,
+      offline install.
+- [ ] `tools/lab/gates.sh wheel`: no migration drift, OpenAPI valid, full
+      unit suite on the wheel; `tools/lab/i18n.sh check` (Turkish 100 %).
+- [ ] `tools/lab/e2e_suites.sh --wheel`: every browser suite, including the
+      review suite `m7` (keyboard, accessibility, mobile, light/dark,
+      English/Turkish) and `mail` (SMTP delivery to a loopback sink).
+- [ ] `tools/lab/ops_test.sh <wheel> <previous wheel> <migration>`: roll
+      back past a migration, roll forward, removal (`planning_uninstall`,
+      `migrate netbox_planning zero`), `pip uninstall`.
+- [ ] `tools/lab/branching_check.sh <wheel> <netbox-branching wheel>` when
+      netbox-branching or the planned-change code changed.
+- [ ] A new migration depends only on core migrations of `min_version`
+      (`tests/test_compat_gfk.py`).
+- [ ] GitHub: CI, Security and NetBox compatibility workflows green on the
+      release commit (the `main` row is advisory).
+- [ ] Lab deployment: `backup.sh` (restore-tested), `deploy.sh`,
+      `verify_live.sh`.
+- [ ] Screenshots in `docs/images/` still match the interface
+      (`tools/lab/screenshots.py`).
 3. Merge to `main`; create a GitHub release with tag `vX.Y.Z` from `main`.
 4. The *Publish PyPI package* workflow verifies versions, builds, tests the
    wheel inside NetBox, then publishes through PyPI trusted publishing

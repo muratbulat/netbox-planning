@@ -24,6 +24,8 @@ import netbox_planning
 from netbox_planning.models import Board, Milestone, Task, TaskStatus
 from netbox_planning.services import calendar
 
+from .preferences import set_preference
+
 REPO = Path(__file__).resolve().parents[1]
 FEED = "plugins-api:netbox_planning-api:calendar"
 D = datetime.date
@@ -202,21 +204,21 @@ class TimezoneTest(CalendarBase):
             self.assertEqual(str(calendar.get_timezone(self.user)), "Europe/Istanbul")
 
     def test_user_preference(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "America/New_York", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "America/New_York")
         self.assertEqual(str(calendar.get_timezone(self.user)), "America/New_York")
 
     def test_invalid_preference_falls_back(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "Mars/Olympus", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "Mars/Olympus")
         with self.settings(TIME_ZONE="UTC"):
             self.assertEqual(str(calendar.get_timezone(self.user)), "UTC")
 
     def test_today_follows_the_calendar_time_zone(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "Pacific/Auckland", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "Pacific/Auckland")
         instant = datetime.datetime(2026, 3, 1, 12, 0, tzinfo=datetime.UTC)
         self.assertEqual(calendar.local_now(self.user, instant), datetime.datetime(2026, 3, 2, 1, 0))
 
     def test_now_across_dst_change(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen")
         before = datetime.datetime(2026, 3, 29, 0, 30, tzinfo=datetime.UTC)
         after = datetime.datetime(2026, 3, 29, 1, 30, tzinfo=datetime.UTC)
         self.assertEqual(calendar.local_now(self.user, before).hour, 1)

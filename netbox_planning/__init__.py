@@ -3,7 +3,7 @@
 from django.utils.translation import gettext_lazy as _
 from netbox.plugins import PluginConfig
 
-__version__ = "0.1.0rc1"
+__version__ = "0.1.0rc2"
 
 
 class NetBoxPlanningConfig(PluginConfig):
@@ -54,6 +54,29 @@ class NetBoxPlanningConfig(PluginConfig):
         from . import events, jobs, signals, widgets  # noqa: F401
 
         signals.connect()
+        _exclude_from_branching()
+
+
+def planning_models_not_branched(model):
+    """
+    netbox-branching resolver (ARCHITECTURE AD-15): planning models always live in the main schema, so tasks,
+    windows and approvals are the same for everyone whatever branch is active. False for this app's models, None
+    (no opinion) for every other model.
+    """
+    return False if model._meta.app_label == "netbox_planning" else None
+
+
+def _exclude_from_branching():
+    """Register the resolver when netbox-branching is installed (the plugin never requires it)."""
+    from django.apps import apps
+
+    if not apps.is_installed("netbox_branching"):
+        return
+    try:
+        from netbox_branching.utilities import register_branching_resolver
+    except ImportError:  # a netbox-branching without resolvers (before 1.2): its default rules apply
+        return
+    register_branching_resolver(planning_models_not_branched)
 
 
 config = NetBoxPlanningConfig

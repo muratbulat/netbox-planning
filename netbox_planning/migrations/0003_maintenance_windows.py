@@ -12,11 +12,11 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('circuits', '0061_circuitterminations_cached_ancestors_on_delete'),
+        ('circuits', '0060_denormalization_triggers'),
         ('contenttypes', '0002_remove_content_type_name'),
-        ('extras', '0145_taggeditem_object_id_bigint'),
+        ('extras', '0144_customfield_status'),
         ('netbox_planning', '0002_task_status_restrict'),
-        ('tenancy', '0027_fix_ltree_cascade_triggers'),
+        ('tenancy', '0026_consolidate_unique_constraints'),
         ('users', '0016_default_ordering_indexes'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

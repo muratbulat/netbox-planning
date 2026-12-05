@@ -13,6 +13,8 @@ from users.models import Group, ObjectPermission, Token, User
 
 from netbox_planning.models import Board, Task, TaskObject, TaskOverdueDismissal
 
+from .preferences import set_preference
+
 API = "plugins-api:netbox_planning-api"
 # 2026-03-10 12:00 UTC = 08:00 in New York (EDT).
 NOW = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
@@ -113,7 +115,7 @@ class OverdueApiTest(TestCase):
         self.assertEqual(self.overdue_list(object_type="dcim.site").status_code, 400)
 
     def test_overdue_in_the_users_time_zone(self):
-        self.alice.config.set("plugins.netbox_planning.timezone", "America/New_York", commit=True)
+        set_preference(self.alice, "plugins.netbox_planning.timezone", "America/New_York")
         self.assertEqual(self.titles(self.overdue_list()), ["Overdue", "Queued on the team"])
 
     def test_dismiss_status_codes(self):
@@ -228,5 +230,5 @@ class OverdueApiTest(TestCase):
             self.list_titles(overdue=True), ["Due 09:00 today", "Overdue", "Queued on the team", "Team, taken by Bob"]
         )
         self.assertEqual(self.list_titles(overdue=False), ["Closed", "Due today", "Undated"])
-        self.alice.config.set("plugins.netbox_planning.timezone", "America/New_York", commit=True)
+        set_preference(self.alice, "plugins.netbox_planning.timezone", "America/New_York")
         self.assertNotIn("Due 09:00 today", self.list_titles(overdue=True))

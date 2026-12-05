@@ -2,12 +2,19 @@
 
 | netbox-planning | NetBox | Python | PostgreSQL | Redis |
 |---|---|---|---|---|
-| 0.1.0rc1 | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); tested on 4.7.6 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
+| 0.1.0rc1, 0.1.0rc2 | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); tested on 4.7.6, CI also on 4.7.0 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
 
 NetBox 4.6 and older, and NetBox 4.8 and newer, are not supported: NetBox
 refuses to load the plugin outside the version range. A new NetBox minor is
 supported after the plugin passes its tests against it; the version range is
 raised in a release that says so.
+
+**NetBox 4.7.0 to 4.7.2**: supported and tested in CI (4.7.0), but 4.7.3 or
+newer is recommended. In those releases a user created in a running NetBox
+process shares the default preferences instead of getting a copy, so a
+preference saved for that user (for example the calendar time zone) also
+applies to every user created after it until NetBox restarts (a NetBox bug,
+fixed in 4.7.3). The plugin only reads preferences.
 
 ## Browsers
 
@@ -19,8 +26,12 @@ and dark themes.
 
 No other plugin is required.
 
-- **netbox-branching** 1.2.x: planning data lives in the main schema;
-  applying a planned change is refused while a branch is active.
+- **netbox-branching** 1.2.x (checked with 1.2.4): planning data lives in
+  the main schema, so tasks, windows and approvals are the same in every
+  branch and edits made while a branch is active are written to main (run
+  `manage.py migrate` after installing either plugin so new branches do not
+  copy planning tables); applying a planned change is refused while a branch
+  is active.
 - Other plugins can create and link tasks through the
   [integration API](integration.md).
 

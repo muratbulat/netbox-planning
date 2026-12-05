@@ -19,6 +19,7 @@ from users.models import ObjectPermission, Token, User
 from utilities.testing import TestCase
 
 from netbox_planning.choices import PlannedChangeStateChoices as S
+from netbox_planning.filtersets import PlannedChangeFilterSet
 from netbox_planning.models import Board, MaintenanceImpact, MaintenanceWindow, PlannedChange, Task, TaskObject
 from netbox_planning.services import planned_changes as svc
 from netbox_planning.signals import planned_change_applied
@@ -700,3 +701,34 @@ class QueryBudgetTest(Fixture):
             print(f"\nplanned changes queries: 2 rows {small}, 20 rows {large}")
         for name in small:
             self.assertLessEqual(large[name], small[name] + 2, name)
+
+
+class EffectiveDateFilterTest(Fixture):
+    """UI_UX 6: the list filters by a date range on the effective date (planned for, else the task's due date)."""
+
+    def test_effective_date_range(self):
+        self.planner()
+        on_due_date = self.plan(description="due")  # effective 2030-01-10 (the task's due date)
+        planned = self.plan(description="planned")
+        planned.planned_for = datetime.date(2030, 3, 1)
+        planned.save()
+        undated_task = Task.objects.create(board=self.board, title="Undated", status=self.board.statuses.first())
+        undated = PlannedChange.objects.create(
+            task=undated_task,
+            object_type=on_due_date.object_type,
+            object_id=self.site.pk,
+            payload={"description": "x"},
+            created_by=self.user,
+        )
+        qs = PlannedChange.objects.all()
+
+        def ids(**params):
+            return set(PlannedChangeFilterSet(params, qs).qs.values_list("pk", flat=True))
+
+        self.assertEqual(ids(effective_date_after="2030-02-01"), {planned.pk})
+        self.assertEqual(ids(effective_date_before="2030-02-01"), {on_due_date.pk})
+        self.assertEqual(
+            ids(effective_date_after="2030-01-10", effective_date_before="2030-03-01"), {on_due_date.pk, planned.pk}
+        )
+        self.assertNotIn(undated.pk, ids(effective_date_after="1900-01-01"))
+        self.assertIn(undated.pk, ids())

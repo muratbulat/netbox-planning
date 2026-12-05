@@ -4,6 +4,45 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.1.0rc2] - 2026-12-05
+
+### Added
+- Planned changes: *Planned changes* panel on the task page; *Create a new
+  task* dialog on the plan form (`planned-changes/plan/new-task/`, needs
+  `add_task` and a visible board); *Stale* column on the list (computed only
+  with `?with_checks=1`) and an effective-date range filter
+  (`effective_date_after`, `effective_date_before`, also in REST).
+- Integration API 1.1: `schedule_maintenance()` (shares the REST `ingest`
+  service).
+- Maintenance impacts on deleted objects: "Deleted object (type #id)"
+  placeholder for superusers; `manage.py planning_prune_impacts`.
+- `manage.py planning_uninstall`: removes NetBox's notifications,
+  subscriptions, bookmarks, journal entries, image attachments and tag
+  assignments of planning objects before `migrate netbox_planning zero`.
+- netbox-branching: a branching resolver keeps planning models in main
+  (ARCHITECTURE AD-15).
+- README screenshots; release checklist in `docs/development.md`.
+- Lab tooling: `tools/lab/ops_test.sh` (roll-back and removal),
+  `tools/lab/branching_check.sh`, browser suites `m7` (keyboard,
+  accessibility, mobile, light/dark, English/Turkish), `mail` (SMTP delivery
+  to a loopback sink) and `rc2`.
+- Turkish translations of the new strings.
+
+### Fixed
+- NetBox 4.7.0–4.7.3 compatibility: the generic object REST field, nested
+  serializer validation and migration dependencies.
+- `migrate netbox_planning zero` failed in the linked-object cleanup receiver.
+- Accessibility and mobile defects found in the review (labels, contrast,
+  overflow, target size).
+- The planned-change list no longer nests a link inside the object link.
+
+### Changed
+- Badge colours chosen for 4.5:1 contrast (display only).
+- CI: Security workflow uses gitleaks-action v3; the NetBox 4.7.0 row
+  records query counts and allows one query more than the 4.7.6 baselines.
+
 ## [0.1.0rc1] - 2026-12-04
 
 ### Added

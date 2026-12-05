@@ -4,7 +4,7 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: Release candidate 0.1.0rc1.** Milestones M1–M6 and the M7 security
+**Status: Release candidate 0.1.0rc2.** Milestones M1–M6 and the M7 security
 hardening are implemented and tested; see the
 [release notes](docs/release-notes/0.1.0rc1.md) and the
 [known limitations](docs/known-limitations.md). See the
@@ -37,6 +37,19 @@ hardening are implemented and tested; see the
 
 Compatibility: NetBox 4.7.x, Python 3.12–3.14. All frontend assets are
 bundled; no internet access is needed at runtime.
+
+## Screenshots
+
+Synthetic data; account names are masked.
+
+![Kanban board](docs/images/kanban.png)
+![Kanban board, dark mode](docs/images/kanban-dark.png)
+![Kanban board in Turkish](docs/images/kanban-tr.png)
+![Task drawer](docs/images/task-drawer.png)
+![Calendar](docs/images/calendar.png)
+![My work](docs/images/my-work.png)
+![Planned change with preview and warnings](docs/images/planned-change.png)
+![Maintenance window](docs/images/maintenance-window.png)
 
 ## Documentation
 

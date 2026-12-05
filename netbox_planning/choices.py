@@ -23,9 +23,9 @@ class TaskStatusGroupChoices(ChoiceSet):
     CHOICES = [
         (BACKLOG, _("Backlog"), "gray"),
         (UNSTARTED, _("Unstarted"), "blue"),
-        (STARTED, _("Started"), "orange"),
-        (COMPLETED, _("Completed"), "green"),
-        (CANCELLED, _("Cancelled"), "red"),
+        (STARTED, _("Started"), "indigo"),
+        (COMPLETED, _("Completed"), "dark"),
+        (CANCELLED, _("Cancelled"), "purple"),
     ]
 
     CLOSED = (COMPLETED, CANCELLED)
@@ -43,9 +43,9 @@ class TaskPriorityChoices(ChoiceSet):
     CHOICES = [
         (NONE, _("None"), "white"),
         (LOW, _("Low"), "gray"),
-        (MEDIUM, _("Medium"), "cyan"),
-        (HIGH, _("High"), "orange"),
-        (URGENT, _("Urgent"), "red"),
+        (MEDIUM, _("Medium"), "blue"),
+        (HIGH, _("High"), "purple"),
+        (URGENT, _("Urgent"), "dark"),
     ]
 
     # Lower rank sorts first (urgent first, none last).
@@ -84,8 +84,8 @@ class MaintenanceKindChoices(ChoiceSet):
     OUTAGE = "outage"
 
     CHOICES = [
-        (MAINTENANCE, _("Maintenance"), "orange"),
-        (OUTAGE, _("Outage"), "red"),
+        (MAINTENANCE, _("Maintenance"), "indigo"),
+        (OUTAGE, _("Outage"), "purple"),
     ]
 
 
@@ -109,15 +109,15 @@ class MaintenanceStatusChoices(ChoiceSet):
     CHOICES = [
         (TENTATIVE, _("Tentative"), "gray"),
         (CONFIRMED, _("Confirmed"), "blue"),
-        (IN_PROGRESS, _("In progress"), "orange"),
-        (COMPLETED, _("Completed"), "green"),
-        (CANCELLED, _("Cancelled"), "red"),
+        (IN_PROGRESS, _("In progress"), "indigo"),
+        (COMPLETED, _("Completed"), "dark"),
+        (CANCELLED, _("Cancelled"), "purple"),
         (RESCHEDULED, _("Rescheduled"), "purple"),
-        (REPORTED, _("Reported"), "red"),
-        (INVESTIGATING, _("Investigating"), "orange"),
-        (IDENTIFIED, _("Identified"), "yellow"),
-        (MONITORING, _("Monitoring"), "cyan"),
-        (RESOLVED, _("Resolved"), "green"),
+        (REPORTED, _("Reported"), "purple"),
+        (INVESTIGATING, _("Investigating"), "indigo"),
+        (IDENTIFIED, _("Identified"), "indigo"),
+        (MONITORING, _("Monitoring"), "blue"),
+        (RESOLVED, _("Resolved"), "dark"),
     ]
 
     # Fixed in code (DATA_MODEL section 3).
@@ -134,9 +134,9 @@ class ImpactLevelChoices(ChoiceSet):
 
     CHOICES = [
         (NO_IMPACT, _("No impact"), "gray"),
-        (REDUCED_REDUNDANCY, _("Reduced redundancy"), "yellow"),
-        (DEGRADED, _("Degraded"), "orange"),
-        (OUTAGE, _("Outage"), "red"),
+        (REDUCED_REDUNDANCY, _("Reduced redundancy"), "indigo"),
+        (DEGRADED, _("Degraded"), "indigo"),
+        (OUTAGE, _("Outage"), "purple"),
     ]
 
 
@@ -148,7 +148,7 @@ class PlannedChangeKindChoices(ChoiceSet):
 
     CHOICES = [
         (UPDATE, _("Edit an object"), "blue"),
-        (CREATE, _("Create an object"), "green"),
+        (CREATE, _("Create an object"), "dark"),
     ]
 
 
@@ -163,10 +163,10 @@ class PlannedChangeStateChoices(ChoiceSet):
 
     CHOICES = [
         (PLANNED, _("Planned"), "blue"),
-        (APPROVED, _("Approved"), "cyan"),
-        (APPLIED, _("Applied"), "green"),
+        (APPROVED, _("Approved"), "indigo"),
+        (APPLIED, _("Applied"), "dark"),
         (CANCELLED, _("Cancelled"), "gray"),
-        (FAILED, _("Failed"), "red"),
+        (FAILED, _("Failed"), "purple"),
     ]
 
     #: Open changes: shown as pending work, compared for overlaps, may still be applied or cancelled.

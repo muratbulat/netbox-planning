@@ -6,7 +6,7 @@ permissions, constraints included; none of them has a bypass.
 
 ## Python integration API
 
-Module `netbox_planning.integration`, version `API_VERSION = "1.0"`.
+Module `netbox_planning.integration`, version `API_VERSION = "1.1"` (1.1 added `schedule_maintenance`).
 
 ```python
 from netbox_planning import integration as planning
@@ -62,6 +62,36 @@ type is a `ContentType` or an `"app_label.model"` string. `defaults` accepts `de
 - `link_objects` and `add_reference` never remove or change what exists: an object already linked is reported in
   `existing` (its note is kept); an existing reference with the same scheme and identifier is returned with
   `created=False`. Identifiers are normalised (CVE and GHSA upper case, surrounding spaces removed).
+
+### Scheduling provider maintenance
+
+```python
+window, created = planning.schedule_maintenance(
+    provider="fibre-co",                    # Provider, id or slug (visible to the user)
+    external_ref="FC-1001",                 # the provider's ticket ID
+    user=service_user,
+    name="Fibre Co splice", kind="maintenance", status="confirmed",
+    starts_at=start, ends_at=end,
+    impacts=[site, (circuit, "degraded"), {"object": device, "level": "outage", "note": "line card"}],
+)
+```
+
+The Python counterpart of REST `POST /api/plugins/planning/maintenance-windows/ingest/`, with the same rules (one
+shared service):
+
+- Idempotent by (`provider`, `external_ref`): a second call updates the window with the fields given and keeps the
+  others (`update=False` returns an existing window unchanged). Concurrent first notices for one reference are
+  safe: one creates, the other updates.
+- `fields` are `name`, `kind`, `status`, `starts_at`, `ends_at`, `etr`, `tenant`, `raw_notification`,
+  `change_freeze`, `description`, `comments`. A new window needs `name` and `starts_at`; the model rules apply
+  (a maintenance window needs an end, and so on).
+- `impacts`, when not `None`, replaces the impacts the user can see: items are model instances, `(object, level)`
+  pairs or dicts (`object`, or `object_type` as `"app.model"` and `object_id`; `level`, `note`). `[]` removes all
+  visible impacts; `None` leaves them alone. Impacts on objects the user cannot see are kept and cannot be listed.
+- Needs `add` and `change` on maintenance windows, plus the impact permissions the replacement uses. A window with
+  this reference that the user may not change (or view) is refused with the same message as a duplicate:
+  `This provider already has a window with this reference.`
+- All or nothing in one transaction; queued events are discarded on rollback; changes are logged under `user`.
 
 ### Concurrency and transactions
 

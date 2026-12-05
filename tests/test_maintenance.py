@@ -20,6 +20,8 @@ from utilities.testing import APIViewTestCases, TestCase, ViewTestCases, create_
 from netbox_planning.models import Board, MaintenanceImpact, MaintenanceWindow, Task
 from netbox_planning.services import calendar, conflicts
 
+from .preferences import set_preference
+
 UTC = datetime.UTC
 CPH = zoneinfo.ZoneInfo("Europe/Copenhagen")
 FEED = "plugins-api:netbox_planning-api:calendar"
@@ -496,7 +498,7 @@ class CalendarMaintenanceTest(Base):
         self.assertEqual(self.feed()["maintenance"], [])
 
     def test_feed_times_follow_calendar_time_zone(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen")
         upgrade = self.feed()["maintenance"][0]
         self.assertEqual(upgrade["starts_at"], "2026-03-10T10:00:00+01:00")
         events = {e["id"]: e for e in self.feed(format="fullcalendar")}
@@ -513,7 +515,7 @@ class CalendarMaintenanceTest(Base):
         self.assertEqual(events[f"maintenance-{self.cut.pk}"]["end"], "2026-03-10T12:00:00")
 
     def test_dst_change_converted_to_wall_clock(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen")
         # 00:30-01:30 UTC on 2026-03-29 spans the spring-forward change in Copenhagen: 01:30 CET - 03:30 CEST.
         dst = window("DST", at(29, 0, 30), at(29, 1, 30))
         ev = {e["id"]: e for e in self.feed(format="fullcalendar")}[f"maintenance-{dst.pk}"]
@@ -524,13 +526,13 @@ class CalendarMaintenanceTest(Base):
         )
 
     def test_range_boundaries_use_calendar_time_zone(self):
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "Europe/Copenhagen")
         # 23:30 UTC on the 20th is 00:30 on the 21st in Copenhagen.
         late = window("Late", at(20, 23, 30), at(21, 0, 15))
         ids = lambda **p: [m["id"] for m in self.feed(**p)["maintenance"]]  # noqa: E731
         self.assertIn(late.pk, ids(start="2026-03-21", end="2026-03-22"))
         self.assertNotIn(late.pk, ids(start="2026-03-20", end="2026-03-21"))
-        self.user.config.set(calendar.TIMEZONE_PREFERENCE, "UTC", commit=True)
+        set_preference(self.user, calendar.TIMEZONE_PREFERENCE, "UTC")
         self.assertIn(late.pk, ids(start="2026-03-20", end="2026-03-21"))
 
     def test_filters_on_missing_fields_hide_windows(self):

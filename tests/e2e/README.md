@@ -1,6 +1,6 @@
 # Browser tests (Playwright)
 
-Six suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
+Nine suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
 
 | Suite | Covers |
 |---|---|
@@ -11,6 +11,9 @@ Six suites exercise the plugin in a real Chromium against an **isolated** NetBox
 | `e2e_m3.py` | The kanban board and task drawer: columns, colours and counts; hidden tasks, objects, users and other boards never shown to restricted users (viewer, constrained editor, tenant); mouse drag and keyboard moves that persist or are refused (constrained user, stale ETag, revoked permission); quick-add; "Show more" on a 250-task column; URL filters; the drawer (focus, Escape, autosave, validation, unsaved changes, conflict); the calendar round trip; markup in titles; en/tr × light/dark screenshots |
 | `e2e_m5.py` | My work (scope tabs, the five buckets and their totals, drawer from a row and `?task=` deep link, empty state, 50 rows and the "more" link for 55 tasks, links), the *My tasks* dashboard widget (added through NetBox's own dashboard view for the synthetic user), calendar feed tokens (create, URL shown once, the feed fetched without a session as `text/calendar`, revoke, 401), the overdue alert on a device page (*Dismiss*, gone after reload), a hidden task (another board, same assignee, same device) never shown anywhere, menu and *Subscribe* entries, en/tr × light/dark with contrast checks |
 | `e2e_m6.py` | Planned changes: plan from a device page (field picker, task, diff on the detail page, device untouched), the tab badge, alert and tab list, four-eyes approval, apply through the confirmation page with the keyboard only (device value and change log), a stale target (overwrite checkbox, HTTP 409 page, apply with overwrite), cancel with a reason and delete, a user without change permission on the target (no Apply), a viewer who may not see the target (nowhere: list, tab, REST, calendar, detail 404, task page), the calendar event on its effective date (not draggable), en/tr × light/dark and a 390 px viewport, menu entries |
+| `e2e_m7.py` | Review of keyboard, accessibility and mobile use: Tab order and focus indicators, the card "Move to" menu, the drawer's focus trap and Escape, accessible names, headings, live regions, computed text contrast (en/tr × light/dark), 768x1024 and 375x812 layouts of the board, drawer, calendar, My work, task, board, maintenance window and planned change pages, the plan form and the feed-token pages |
+| `e2e_mail.py` | E-mail delivery to a local SMTP sink (no browser): assignment e-mails through the queued RQ job, the reminder job, recipients, language, links from `base_url`, no secrets, opt-outs, no repeat on a second run |
+| `e2e_rc2.py` | The task page's Planned changes panel (own rows, hidden without permission), the plan form's *Create a new task* modal (keyboard, focus, validation, markup as text, viewable boards, no button without add_task) and the planned-change list's Stale column and effective-date filters |
 
 The unit and integration tests (`tests/test_*.py`, run by `just test`) remain the main gate; these suites check
 what only a browser shows.
@@ -82,6 +85,8 @@ tests/e2e/e2e.sh start      # preflight, then serve http://127.0.0.1:8010 in the
 ~/pw/bin/python tests/e2e/e2e_m3.py            # kanban board and drawer (a 250-task board; screenshots in output/m3, account names masked)
 ~/pw/bin/python tests/e2e/e2e_m5.py            # My work, widget, feed tokens and the iCalendar feed, overdue alert (output/m5)
 ~/pw/bin/python tests/e2e/e2e_m6.py            # planned changes: plan, approve, apply, stale, cancel, visibility, calendar (output/m6)
+~/pw/bin/python tests/e2e/e2e_m7.py            # accessibility, keyboard and mobile review (output/m7)
+~/pw/bin/python tests/e2e/e2e_mail.py          # e-mail through a local SMTP sink (starts and stops tools/lab/smtp_sink.py; output/mail)
 
 tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
@@ -124,3 +129,14 @@ To test a built wheel instead of the source tree, unpack it and point `NBP_PKG` 
 | `NBP_E2E_BASE_CONFIGURATION` | `netbox.configuration` | Configuration module the overlay starts from |
 | `NBP_E2E_OUT` | `tests/e2e/output` | Screenshots and results |
 | `NBP_E2E_CHROMIUM` | Playwright's | Chromium executable |
+
+## E-mail test procedure
+
+`tools/lab/smtp_sink.py --dir DIR` listens on a free loopback port (printed as `PORT n`), keeps every message as
+`DIR/NNNN.eml` and relays nothing; it refuses a non-loopback `--host`. `e2e_mail.py` starts it, exports
+`NBP_E2E_EMAIL_PORT` (read by `e2e_configuration.py`, which then sets `EMAIL` to the sink and the plugin's `base_url`
+to this server; without the variable `EMAIL` is empty), seeds the synthetic users of `seed_m7.py` (addresses
+`...@example.invalid`: English, Turkish, opted out, no address, no permission), and drives the real path: a task
+save queues `EmailNotificationJob` on the `low` queue, `e2e.sh rqworker` (burst) runs it, and the plugin's
+`PlanningReminderJob` is enqueued and run the same way. Then it reads the `.eml` files. To read them by hand, run
+the suite and open `output/mail/inbox/`.

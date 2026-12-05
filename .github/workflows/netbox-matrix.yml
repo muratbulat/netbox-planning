@@ -18,10 +18,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { netbox: v4.7.0, python: "3.12", experimental: false }
-          - { netbox: v4.7.6, python: "3.14", experimental: false }
+          # query_counts: the exact per-view baselines (netbox_planning/tests/query_counts.json) are calibrated on
+          # the target release. NetBox 4.7.0's list views make one more query than 4.7.6 (M2M table columns, NetBox
+          # #23349/#23361), so that row records the counts and a later step allows at most that one extra query.
+          - { netbox: v4.7.0, python: "3.12", experimental: false, query_counts: record }
+          - { netbox: v4.7.6, python: "3.14", experimental: false, query_counts: assert }
           # Early warning for the next NetBox release; never blocks a merge.
-          - { netbox: main, python: "3.14", experimental: true }
+          - { netbox: main, python: "3.14", experimental: true, query_counts: assert }
     services:
       postgres:
         image: postgres:17
@@ -79,6 +82,14 @@ jobs:
         env:
           DJANGO_SETTINGS_MODULE: netbox.settings
           PYTHONPATH: .
+          UPDATE_QUERY_COUNTS: ${{ matrix.query_counts == 'record' && '1' || '' }}
         run: |
           python -m coverage run --source=netbox_planning "$GITHUB_WORKSPACE/tools/run_tests.py" "$GITHUB_WORKSPACE/tests"
           python -m coverage report -m
+      - name: Recorded query counts within one query of the target baselines
+        if: matrix.query_counts == 'record'
+        working-directory: /tmp
+        run: |
+          # The installed wheel's copy (find_spec does not import the plugin, so no NetBox settings are needed).
+          recorded=$(python -c "import importlib.util as u, os; print(os.path.join(os.path.dirname(u.find_spec('netbox_planning').origin), 'tests', 'query_counts.json'))")
+          python "$GITHUB_WORKSPACE/tools/compare_query_counts.py" "$GITHUB_WORKSPACE/netbox_planning/tests/query_counts.json" "$recorded" --allow 1

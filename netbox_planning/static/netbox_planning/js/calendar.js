@@ -301,6 +301,18 @@
     addButton.dataset.date = dateStr;
   }
 
+  // Milestones use the record's colour (or the calendar's default) as an opaque background: black or white text, whichever reads better (4.5:1).
+  function readableText(el) {
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(window.getComputedStyle(el).backgroundColor);
+    if (!m) return;
+    const [r, g, b] = [m[1], m[2], m[3]].map((n) => {
+      const v = Number(n) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    const color = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
+    el.style.setProperty("--nbp-event-fg", color);
+  }
+
   // ---------------------------------------------------------------- calendar
   const nowOffset = Date.parse(`${config.now}Z`) - Date.now();
   const calendar = new FullCalendar.Calendar(document.getElementById("nbp-calendar"), {
@@ -355,6 +367,7 @@
         info.el.setAttribute("title", parts.filter(Boolean).join(" · "));
       }
       decorate(info.el, p);
+      if (info.el.classList.contains("nbp-milestone")) readableText(info.el);
       info.el.dataset.kind = p.kind;
       info.el.dataset.pk = p.id;
       info.el.dataset.editable = p.editable ? "true" : "false";

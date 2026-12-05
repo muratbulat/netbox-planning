@@ -67,7 +67,23 @@ class MyWorkScaleTest(TestCase):
         user = User.objects.get(pk=self.alice.pk)  # fresh permission cache, as in a request
         with CaptureQueriesContext(connection) as captured:
             work = my_work.collect(user, now=NOW)
+        self.captured = captured
         return len(captured), work
+
+    def plans(self):
+        """EXPLAIN (no ANALYZE: cheap even when slow) of the last collect()'s queries, for a failure message."""
+        lines = []
+        with connection.cursor() as cursor:
+            cursor.execute("select version()")
+            lines.append(cursor.fetchone()[0])
+            for query in self.captured.captured_queries:
+                sql = query["sql"]
+                if not sql.lstrip().upper().startswith("SELECT"):
+                    continue
+                cursor.execute(f"EXPLAIN {sql}")
+                lines.append(f"-- {query['time']} s: {sql[:300]}")
+                lines.extend(row[0] for row in cursor.fetchall())
+        return "\n".join(lines)
 
     def test_query_count_does_not_depend_on_the_number_of_tasks(self):
         self.add_tasks(5)
@@ -99,6 +115,18 @@ class MyWorkScaleTest(TestCase):
 
     def test_2000_tasks(self):
         self.add_tasks(2000)
+        # As autovacuum does in production: statistics for the rows just inserted. Without this, PostgreSQL plans
+        # with whatever it last sampled; in CI an earlier test can leave "empty" statistics for these tables, and
+        # a plan built for empty tables took over 300 s on 2000 rows (seen twice on GitHub runners, PostgreSQL 17).
+        with connection.cursor() as cursor:
+            for table in (
+                "netbox_planning_task",
+                "netbox_planning_task_assignees",
+                "netbox_planning_taskstatus",
+                "netbox_planning_board",
+                "users_user_groups",
+            ):
+                cursor.execute(f'ANALYZE "{table}"')
         # Best of three: a single stall of a shared machine (parallel test runs) must not fail the test; a real
         # slowdown is slow every time. The query count is bounded by the test above.
         timings = []
@@ -111,4 +139,5 @@ class MyWorkScaleTest(TestCase):
             print(f"\nmy_work.collect with 2000 tasks: {elapsed:.3f} s, {count} queries")
         self.assertEqual(work.total, 2000)
         self.assertEqual(sum(len(bucket.tasks) for bucket in work.buckets), 5 * my_work.BUCKET_LIMIT)
-        self.assertLess(elapsed, 3.0)
+        # On failure, the plans show which query regressed (seen once in CI: NetBox main with PostgreSQL 17).
+        self.assertLess(elapsed, 3.0, f"timings {timings}\n{self.plans() if elapsed >= 3.0 else ''}")

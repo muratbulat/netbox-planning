@@ -33,7 +33,7 @@
   min-height: 6rem;
 }
 .nbp-drawer .nbp-tone-danger {
-  color: var(--tblr-danger);
+  color: var(--tblr-danger-text-emphasis, var(--tblr-danger));
   font-weight: 600;
 }
 .nbp-drawer .nbp-tone-warning {
@@ -73,4 +73,8 @@
 .nbp-drawer :focus-visible {
   outline: 2px solid var(--tblr-primary);
   outline-offset: 2px;
+}
+.nbp-chip,
+.nbp-team {
+  color: var(--tblr-body-color) !important;
 }

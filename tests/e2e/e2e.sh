@@ -8,6 +8,7 @@
 #                      connection of the role is closed and prints the summary
 #   e2e.sh serve       run the server in the foreground
 #   e2e.sh status      show what would be used and whether the server is up
+#   e2e.sh rqworker    process the queued background jobs once (RQ burst mode: low, default) and exit
 #   e2e.sh shell       manage.py shell on the isolated database (code on stdin)
 #   e2e.sh sessions    print the browser session file (isolated users only)
 #   e2e.sh teardown    stop the server, drop the database, remove the state directory
@@ -68,6 +69,7 @@ case ${1:-} in
     ;;
   seed) NBP_E2E_SEED_DIR=$HERE manage shell < "$HERE/seed.py" 2>/dev/null | grep -E '^SEED ' ;;
   shell) manage shell 2>/dev/null ;;
+  rqworker) manage rqworker --burst low high default 2>&1 ;;
   sessions) cat "$NBP_E2E_STATE/sessions.json" ;;
   serve) exec "$PY" manage.py runserver --noreload --insecure "127.0.0.1:$NBP_E2E_PORT" ;;
   start)
