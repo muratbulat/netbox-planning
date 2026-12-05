@@ -11,6 +11,7 @@ so no credentials are stored here, then moves every stateful resource away from 
 - other Redis database numbers for tasks and caching;
 - its own session and CSRF cookie names and a secret key derived from (not equal to) the base one, so sessions
   of the two instances are never interchangeable;
+- no mail server of the installation (``EMAIL`` is emptied; ``NBP_E2E_EMAIL_PORT`` selects a loopback test sink);
 - only this plugin enabled, ``DEBUG`` off (production-like), served by ``runserver`` on 127.0.0.1 only.
 
 Any violation raises at import, before Django opens a connection.
@@ -70,5 +71,16 @@ SESSION_COOKIE_NAME = "nbp_e2e_sessionid"
 CSRF_COOKIE_NAME = "nbp_e2e_csrftoken"
 PLUGINS = ["netbox_planning"]
 PLUGINS_CONFIG = {}
+# Mail: never the installation's mail server. Without NBP_E2E_EMAIL_PORT nothing is configured (no mail is sent);
+# with it, mail goes to the local sink (tools/lab/smtp_sink.py) on 127.0.0.1 only and links use this server's address.
+EMAIL = {}
+_email_port = os.environ.get("NBP_E2E_EMAIL_PORT")
+if _email_port:
+    if not _email_port.isdigit() or not 1024 <= int(_email_port) <= 65535:
+        raise E2EConfigurationError(
+            f"Refusing NBP_E2E_EMAIL_PORT {_email_port!r}: a local port 1024-65535 is expected."
+        )
+    EMAIL = {"SERVER": "127.0.0.1", "PORT": int(_email_port), "FROM_EMAIL": "planning@example.invalid", "TIMEOUT": 10}
+    PLUGINS_CONFIG = {"netbox_planning": {"email_notifications": True, "base_url": f"http://127.0.0.1:{_port}"}}
 DEBUG = False
 LOGGING = {}
