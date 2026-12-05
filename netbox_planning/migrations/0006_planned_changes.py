@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('contenttypes', '0002_remove_content_type_name'),
-        ('extras', '0145_taggeditem_object_id_bigint'),
+        ('extras', '0144_customfield_status'),
         ('netbox_planning', '0005_feed_token_all_boards'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

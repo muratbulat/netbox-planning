@@ -16,8 +16,8 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('contenttypes', '0002_remove_content_type_name'),
-        ('extras', '0145_taggeditem_object_id_bigint'),
-        ('tenancy', '0027_fix_ltree_cascade_triggers'),
+        ('extras', '0144_customfield_status'),
+        ('tenancy', '0026_consolidate_unique_constraints'),
         ('users', '0016_default_ordering_indexes'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

@@ -146,8 +146,11 @@ elif MODE == "smoke":
             urls.append(f"NOREVERSE:{name}")
     ct_ids = list(planning_cts.values_list("pk", flat=True))
     change = ObjectChange.objects.filter(changed_object_type_id__in=ct_ids).order_by("pk").first()
-    if change:
+    if change and installed:
         urls.append(change.get_absolute_url())
+    # Without the plugin NetBox hides change records of models that are no longer installed
+    # (ObjectChangeQuerySet.valid_models): the list answers 200 without them, the detail page 404.
+    hidden_change_url = change.get_absolute_url() if change and not installed else None
     journal = JournalEntry.objects.filter(assigned_object_type_id__in=ct_ids).order_by("pk").first()
     if journal:
         urls.append(journal.get_absolute_url())
@@ -163,5 +166,9 @@ elif MODE == "smoke":
             continue
         if response.status_code != 200:
             failures.append(f"{url}={response.status_code}")
+    if hidden_change_url:
+        status = client.get(hidden_change_url, HTTP_HOST="127.0.0.1").status_code
+        if status != 404:
+            failures.append(f"{hidden_change_url}={status} (expected 404)")
     verdict = "FAIL " + " ".join(failures) if failures else "OK"
     print(f"SMOKE {verdict} {len(urls)} pages (plugin installed: {installed})")
