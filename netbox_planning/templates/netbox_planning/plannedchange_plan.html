@@ -48,6 +48,7 @@
           </div>
         </div>
         <div class="col-12 col-md-9">
+          <label class="visually-hidden" for="{{ row.field.id_for_label }}">{{ row.label }}</label>
           {{ row.field }}
           {# help_text is safe as in NetBox render_field: literal or render_markdown() (sanitized) #}
           {% if row.field.help_text %}<div class="form-text">{{ row.field.help_text|safe }}</div>{% endif %}

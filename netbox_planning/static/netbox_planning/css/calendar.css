@@ -31,6 +31,42 @@
 .nbp-calendar .fc-button-primary:not(:disabled):active {
   color: #fff;
 }
+[data-bs-theme="dark"] .nbp-calendar .fc-button-primary:not(:disabled).fc-button-active,
+[data-bs-theme="dark"] .nbp-calendar .fc-button-primary:not(:disabled):active {
+  color: var(--tblr-primary-fg, #000);
+}
+/* Days of the neighbouring months: dimmed by colour (4.5:1), not by opacity. */
+.nbp-calendar .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}
+.nbp-calendar .fc-day-other .fc-daygrid-day-number {
+  color: var(--tblr-secondary-color);
+}
+/* Tap targets of at least 24px (WCAG 2.5.8). */
+.nbp-calendar .fc-event {
+  min-height: 24px;
+}
+.nbp-calendar .fc-daygrid-event {
+  display: flex;
+  align-items: center;
+}
+/* Small screens: the toolbar wraps instead of widening the page. */
+.nbp-calendar .fc-header-toolbar {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+@media (max-width: 575.98px) {
+  .nbp-calendar .fc-header-toolbar {
+    justify-content: center;
+  }
+  .nbp-calendar .fc-toolbar-chunk {
+    max-width: 100%;
+  }
+  .nbp-calendar .fc-toolbar-chunk .fc-button-group {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
 .nbp-calendar .fc-toolbar-title {
   font-size: 1.25rem;
 }
@@ -40,7 +76,7 @@
 }
 .nbp-calendar .fc-event.nbp-milestone,
 .nbp-calendar .fc-event.nbp-milestone .fc-event-title {
-  color: #fff;
+  color: var(--nbp-event-fg, #fff);
   font-weight: 600;
 }
 .nbp-calendar .fc-event.nbp-closed .fc-event-title {

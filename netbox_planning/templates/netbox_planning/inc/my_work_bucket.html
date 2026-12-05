@@ -9,7 +9,7 @@
       {% elif bucket.key == "undated" %}<i class="mdi mdi-calendar-blank-outline text-secondary" aria-hidden="true"></i>
       {% else %}<i class="mdi mdi-calendar text-secondary" aria-hidden="true"></i>{% endif %}
       <span>{{ bucket.label }}</span>
-      <span class="badge {% if bucket.key == 'overdue' and bucket.total %}text-bg-danger{% else %}text-bg-secondary{% endif %}">
+      <span class="badge {% if bucket.key == 'overdue' and bucket.total %}bg-danger text-white{% else %}text-bg-secondary{% endif %}">
         <span data-testid="my-work-count">{{ bucket.total }}</span>
         <span class="visually-hidden">{% blocktrans count counter=bucket.total context "my work count" trimmed %}task{% plural %}tasks{% endblocktrans %}</span>
       </span>

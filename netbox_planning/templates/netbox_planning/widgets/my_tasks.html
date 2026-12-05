@@ -22,7 +22,7 @@
               <td><a href="{{ task.get_absolute_url }}">{{ task.title }}</a></td>
               <td>{% if task.board_visible %}<a href="{{ task.board.get_absolute_url }}">{{ task.board }}</a>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
               <td>{% if task.status_visible %}<span class="badge" style="background-color: #{{ task.status.color }}; color: {{ task.status.color|nbp_fgcolor }}">{{ task.status }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
-              <td>{% if card.priority_icon %}<span class="badge {% if task.priority == 'high' %}bg-orange text-black{% else %}text-bg-{{ task.get_priority_color }}{% endif %}">{{ task.get_priority_display }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+              <td>{% if card.priority_icon %}<span class="badge text-bg-{{ task.get_priority_color }}">{{ task.get_priority_display }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
               <td class="text-nowrap">
                 {% if card.schedule %}
                   <span class="{% if card.schedule.tone == 'danger' %}text-danger fw-semibold{% elif card.schedule.tone == 'warning' %}text-warning-emphasis fw-semibold{% else %}text-secondary{% endif %}">

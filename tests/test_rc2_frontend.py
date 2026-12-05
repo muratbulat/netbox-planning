@@ -149,3 +149,29 @@ class FrontendTest(m6.Fixture):
         self.assertIn(change.get_absolute_url(), inside.content.decode())
         outside = self.client.get(url + "?effective_date_after=2030-02-01")
         self.assertNotIn(change.get_absolute_url(), outside.content.decode())
+
+    # Impact detail page: a deleted target shows the placeholder, never a name
+
+    def test_impact_page_of_a_deleted_target(self):
+        from core.models import ObjectType
+        from django.utils import timezone
+
+        from netbox_planning.models import MaintenanceImpact, MaintenanceWindow
+
+        admin = m6.User.objects.create_superuser(username="rc2-impact-admin")
+        self.client.force_login(admin)
+        now = timezone.now()
+        window = MaintenanceWindow.objects.create(
+            name="Gone window", starts_at=now, ends_at=now + datetime.timedelta(hours=1)
+        )
+        impact = MaintenanceImpact.objects.create(window=window, object=self.site)
+        m6.Site.objects.filter(pk=self.site.pk).delete()
+        MaintenanceImpact.objects.filter(pk=impact.pk).update(
+            object_type=ObjectType.objects.get_for_model(m6.Site), object_id=self.site.pk
+        )
+        response = self.client.get(impact.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        body = response.content.decode()
+        self.assertIn("Deleted object (", body)
+        self.assertIn(f"#{self.site.pk})", body)
+        self.assertNotIn("PC Site A", body)

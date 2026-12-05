@@ -1,6 +1,6 @@
 /* netbox-planning My work page. NetBox (Tabler/Bootstrap) variables only, so light and dark follow NetBox. */
 .nbp-my-work .nbp-tone-danger {
-  color: var(--tblr-danger);
+  color: var(--tblr-danger-text-emphasis, var(--tblr-danger));
   font-weight: 600;
 }
 .nbp-my-work .nbp-tone-warning {
@@ -57,4 +57,8 @@
   .nbp-my-work-meta {
     width: 100%;
   }
+}
+.nbp-chip,
+.nbp-team {
+  color: var(--tblr-body-color) !important;
 }
