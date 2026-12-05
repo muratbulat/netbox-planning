@@ -19,8 +19,12 @@ and dark themes.
 
 No other plugin is required.
 
-- **netbox-branching** 1.2.x: planning data lives in the main schema;
-  applying a planned change is refused while a branch is active.
+- **netbox-branching** 1.2.x (checked with 1.2.4): planning data lives in
+  the main schema, so tasks, windows and approvals are the same in every
+  branch and edits made while a branch is active are written to main (run
+  `manage.py migrate` after installing either plugin so new branches do not
+  copy planning tables); applying a planned change is refused while a branch
+  is active.
 - Other plugins can create and link tasks through the
   [integration API](integration.md).
 
