@@ -557,7 +557,7 @@ default `graphql.schema` resource). Read-only, like NetBox core GraphQL.
 
 ## 9. Python integration API
 
-Module `netbox_planning.integration`, versioned by `API_VERSION = "1.0"`
+Module `netbox_planning.integration`, versioned by `API_VERSION = "1.1"`
 (implemented in M2; usage and semantics in
 [docs/integration.md](../integration.md)). Functions are keyword-only, take
 an explicit, active `user` (permission checks and change-log attribution;
@@ -588,8 +588,7 @@ planning.find_tasks(reference="CVE-2026-1234", open=True, user=request.user)
 | `add_reference(*, task, scheme, identifier, user, url="", note="")` → `(reference, created)` | Normalised identifier; existing reference returned unchanged |
 | `find_tasks(*, user, source, external_id, reference, scheme, linked_to, board, open)` → `QuerySet` | Visible tasks only; hidden links and references never match |
 
-Planned, not in 1.0 yet: `schedule_maintenance` (the REST `ingest`
-action covers provider notices today).
+| `schedule_maintenance(*, provider, external_ref, user, impacts=None, update=True, **fields)` → `(window, created)` | Since 1.1. The Python counterpart of REST `ingest` (one shared service, `services.maintenance.ingest_window`): idempotent by (`provider`, `external_ref`), concurrent create resolved, add and change permission, `impacts` (instances, `(object, level)`, dicts) replace the visible impacts, a window the user may not change → `ValidationError` "This provider already has a window with this reference.", one transaction, events discarded on rollback |
 
 Outgoing signals (M5, `netbox_planning.signals`), sent with `send_robust`
 after the change commits: a failing receiver is logged and affects neither
