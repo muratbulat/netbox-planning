@@ -180,8 +180,31 @@ plain ES modules, loaded only by the plugin's own templates.
 
 1. Update `version` in `pyproject.toml`, `__version__` in
    `netbox_planning/__init__.py`, and add a `## [X.Y.Z] - YYYY-MM-DD`
-   entry to `CHANGELOG.md`.
+   entry to `CHANGELOG.md` and `docs/release-notes/X.Y.Z.md`.
 2. `just verify`.
+
+Release checklist (the evidence goes into the release report):
+
+- [ ] `tools/lab/release.sh <commit>`: versions, contents, `twine --strict`,
+      offline install.
+- [ ] `tools/lab/gates.sh wheel`: no migration drift, OpenAPI valid, full
+      unit suite on the wheel; `tools/lab/i18n.sh check` (Turkish 100 %).
+- [ ] `tools/lab/e2e_suites.sh --wheel`: every browser suite, including the
+      review suite `m7` (keyboard, accessibility, mobile, light/dark,
+      English/Turkish) and `mail` (SMTP delivery to a loopback sink).
+- [ ] `tools/lab/ops_test.sh <wheel> <previous wheel> <migration>`: roll
+      back past a migration, roll forward, removal (`planning_uninstall`,
+      `migrate netbox_planning zero`), `pip uninstall`.
+- [ ] `tools/lab/branching_check.sh <wheel> <netbox-branching wheel>` when
+      netbox-branching or the planned-change code changed.
+- [ ] A new migration depends only on core migrations of `min_version`
+      (`tests/test_compat_gfk.py`).
+- [ ] GitHub: CI, Security and NetBox compatibility workflows green on the
+      release commit (the `main` row is advisory).
+- [ ] Lab deployment: `backup.sh` (restore-tested), `deploy.sh`,
+      `verify_live.sh`.
+- [ ] Screenshots in `docs/images/` still match the interface
+      (`tools/lab/screenshots.py`).
 3. Merge to `main`; create a GitHub release with tag `vX.Y.Z` from `main`.
 4. The *Publish PyPI package* workflow verifies versions, builds, tests the
    wheel inside NetBox, then publishes through PyPI trusted publishing
