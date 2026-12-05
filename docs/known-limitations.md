@@ -14,7 +14,6 @@
   them directly.
 - While a netbox-branching branch is active, applying is refused ("Switch to
   main to apply planned changes."); planned changes always live in main.
-- The plan page does not offer to create a new task; the task must exist.
 - Warnings (overlap, past date, windows, freezes) never block an apply.
 
 ## Security
@@ -32,7 +31,6 @@
   works.
 - Interface languages: English and Turkish.
 - NetBox 4.7.x only ([compatibility](compatibility.md)).
-- No screenshots in the documentation of this release candidate.
 
 ## Not yet done (M7 backlog)
 

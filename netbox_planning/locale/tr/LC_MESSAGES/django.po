@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 03:01+0000\n"
+"POT-Creation-Date: 2026-12-05 01:02+0000\n"
 "PO-Revision-Date: 2026-12-04 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -143,6 +143,34 @@ msgstr "Planlı değişiklik uygulandı."
 
 msgid "Planned change recorded on the task."
 msgstr "Planlı değişiklik göreve kaydedildi."
+
+msgid "Creating the task…"
+msgstr "Görev oluşturuluyor…"
+
+msgid "The server could not be reached. The task was not created."
+msgstr "Sunucuya ulaşılamadı. Görev oluşturulmadı."
+
+msgid ""
+"Your session has ended or the server answered unexpectedly. Reload the page."
+msgstr ""
+"Oturumunuz sona erdi veya sunucu beklenmedik bir yanıt verdi. Sayfayı "
+"yenileyin."
+
+msgid "You don't have permission to create this task."
+msgstr "Bu görevi oluşturma izniniz yok."
+
+msgid "The task was not created."
+msgstr "Görev oluşturulmadı."
+
+#, python-brace-format
+msgid "Created the task “{title}” and selected it."
+msgstr "“{title}” görevi oluşturuldu ve seçildi."
+
+msgid "You don't have permission to create tasks."
+msgstr "Görev oluşturma izniniz yok."
+
+msgid "This board has no columns yet."
+msgstr "Bu panoda henüz sütun yok."
 
 msgid "No planned changes on this object."
 msgstr "Bu nesnede planlı değişiklik yok."
@@ -367,6 +395,12 @@ msgstr "Onaylayan (ID)"
 
 msgid "Applied by (ID)"
 msgstr "Uygulayan (ID)"
+
+msgid "Effective date from"
+msgstr "Geçerlilik tarihi (başlangıç)"
+
+msgid "Effective date until"
+msgstr "Geçerlilik tarihi (bitiş)"
 
 msgid "Tenant"
 msgstr "Kiracı"
@@ -621,11 +655,17 @@ msgstr "Değişecek alanlar"
 msgid "Tick at least one field to change."
 msgstr "Değiştirmek için en az bir alan işaretleyin."
 
+msgid "Title"
+msgstr "Başlık"
+
 msgid "Changing the date of an approved change revokes its approval."
 msgstr "Onaylanmış bir değişikliğin tarihini değiştirmek onayını geri alır."
 
 msgid "Planned change"
 msgstr "Planlı değişiklik"
+
+msgid "Dates and checks"
+msgstr "Tarihler ve denetimler"
 
 msgctxt "planned change"
 msgid "State"
@@ -636,6 +676,12 @@ msgstr "Evet"
 
 msgid "No"
 msgstr "Hayır"
+
+msgid "Show stale warnings"
+msgstr "Eskime uyarılarını göster"
+
+msgid "Checks every row on the page against the live object (slower)."
+msgstr "Sayfadaki her satırı güncel nesneyle karşılaştırır (daha yavaş)."
 
 msgid "An active user is required."
 msgstr "Etkin bir kullanıcı gereklidir."
@@ -692,12 +738,6 @@ msgstr "Bu görev artık mevcut değil veya sizin için görünür değil."
 
 msgid "The server could not be reached. Nothing was saved."
 msgstr "Sunucuya ulaşılamadı. Hiçbir şey kaydedilmedi."
-
-msgid ""
-"Your session has ended or the server answered unexpectedly. Reload the page."
-msgstr ""
-"Oturumunuz sona erdi veya sunucu beklenmedik bir yanıt verdi. Sayfayı "
-"yenileyin."
 
 msgid "Discard unsaved changes?"
 msgstr "Kaydedilmemiş değişiklikler silinsin mi?"
@@ -1602,9 +1642,6 @@ msgstr "Açık görevler"
 msgid "Default (template)"
 msgstr "Varsayılan (şablon)"
 
-msgid "Title"
-msgstr "Başlık"
-
 msgctxt "netbox_planning"
 msgid "Start"
 msgstr "Başlangıç"
@@ -1650,6 +1687,9 @@ msgstr "Onaylayan"
 
 msgid "Applied by"
 msgstr "Uygulayan"
+
+msgid "Stale"
+msgstr "Güncel değil"
 
 msgid "New object"
 msgstr "Yeni nesne"
@@ -2232,12 +2272,18 @@ msgstr ""
 "Kaydetmek, değiştirdiklerinizi göreve kaydeder. Bu nesneye şimdi hiçbir şey "
 "yazılmaz — iş bittiğinde biri bunu uygular."
 
+msgid "Create a new task"
+msgstr "Yeni görev oluştur"
+
 msgid "Tick the fields this change sets; only those are recorded."
 msgstr ""
 "Bu değişikliğin ayarladığı alanları işaretleyin; yalnızca onlar kaydedilir."
 
 msgid "Record planned change"
 msgstr "Planlı değişikliği kaydet"
+
+msgid "Create task"
+msgstr "Görev oluştur"
 
 msgid "Open My work"
 msgstr "İşlerim sayfasını aç"

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Planned changes: *Planned changes* panel on the task page; *Create a new
+  task* dialog on the plan form (`planned-changes/plan/new-task/`, needs
+  `add_task` and a visible board); *Stale* column on the list (computed only
+  with `?with_checks=1`) and an effective-date range filter.
+- Turkish translations of the new strings.
+
+### Fixed
+- The planned-change list no longer nests a link inside the object link.
+
 ## [0.1.0rc1] - 2026-12-04
 
 ### Added
