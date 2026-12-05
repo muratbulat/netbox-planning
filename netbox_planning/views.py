@@ -10,6 +10,7 @@ from django.shortcuts import render
 from django.template import loader
 from django.urls import reverse
 from django.utils import translation
+from django.utils.html import escape
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
@@ -35,6 +36,7 @@ from . import filtersets, forms, kanban_views, tables
 from .choices import TaskStatusGroupChoices
 from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from .services import calendar, conflicts, visibility
+from .services import maintenance as maintenance_service
 from .utils.object_types import is_linkable
 from .utils.permissions import restricted_count
 
@@ -130,10 +132,19 @@ class MaintenanceProviderPanel(panels.ObjectAttributesPanel):
     external_ref = attrs.TextAttr("external_ref", label=_("Provider reference"))
 
 
+class ImpactObjectAttr(attrs.GenericForeignKeyAttr):
+    """The impacted object; a deleted target shows the placeholder (type and ID, never a name)."""
+
+    def render(self, obj, context):
+        if obj.object is None:
+            return escape(maintenance_service.deleted_object_label(obj))
+        return super().render(obj, context)
+
+
 class MaintenanceImpactPanel(panels.ObjectAttributesPanel):
     window = attrs.RelatedObjectAttr("window", linkify=True)
     object_type = attrs.TextAttr("object_type", label=_("Object type"))
-    object = attrs.GenericForeignKeyAttr("object", linkify=True, label=_("Object"))
+    object = ImpactObjectAttr("object", linkify=True, label=_("Object"))
     level = attrs.ChoiceAttr("level")
     note = attrs.TextAttr("note")
 

@@ -85,7 +85,7 @@ body.nbp-dragging .nbp-column-cards {
   font-size: 0.625rem;
 }
 .nbp-tone-danger {
-  color: var(--tblr-danger);
+  color: var(--tblr-danger-text-emphasis, var(--tblr-danger));
   font-weight: 600;
 }
 .nbp-tone-warning {
@@ -116,4 +116,13 @@ body.nbp-dragging .nbp-column-cards {
     flex-basis: 85vw;
     max-width: 85vw;
   }
+}
+/* Text colours with enough contrast on the light-tinted badges in both colour modes. */
+.nbp-chip,
+.nbp-team {
+  color: var(--tblr-body-color) !important;
+}
+.nbp-columns a.small.d-inline-block {
+  color: var(--tblr-primary-text-emphasis, var(--tblr-link-color));
+  text-decoration: underline;
 }

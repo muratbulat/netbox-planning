@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 01:02+0000\n"
+"POT-Creation-Date: 2026-12-05 01:46+0000\n"
 "PO-Revision-Date: 2026-12-04 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: Turkish\n"
@@ -78,25 +78,6 @@ msgstr "object_type ve object_id birlikte kullanılmalıdır."
 
 msgid "Select a valid board."
 msgstr "Geçerli bir pano seçin."
-
-msgid ""
-"Ingesting notices needs permission to add and change maintenance windows."
-msgstr ""
-"Bildirimleri içe almak için bakım pencerelerini ekleme ve değiştirme izni "
-"gerekir."
-
-msgid "A provider notice needs its reference."
-msgstr "Bir sağlayıcı bildiriminin referansı olmalıdır."
-
-msgid "This provider already has a window with this reference."
-msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
-
-msgid "A provider notice needs its provider."
-msgstr "Bir sağlayıcı bildiriminin sağlayıcısı olmalıdır."
-
-#, python-brace-format
-msgid "Unknown provider: {value}."
-msgstr "Bilinmeyen sağlayıcı: {value}."
 
 msgid "Create planned changes one at a time."
 msgstr "Planlı değişiklikleri tek tek oluşturun."
@@ -710,6 +691,10 @@ msgstr "Bu alan zorunludur."
 msgid "Ensure this value has at most {count} characters."
 msgstr "Bu değerin en fazla {count} karakter olduğundan emin olun."
 
+#, python-brace-format
+msgid "Unknown maintenance window fields: {names}."
+msgstr "Bilinmeyen bakım penceresi alanları: {names}."
+
 msgid "Loading…"
 msgstr "Yükleniyor…"
 
@@ -1022,6 +1007,9 @@ msgstr "bakım penceresi"
 
 msgid "maintenance windows"
 msgstr "bakım pencereleri"
+
+msgid "This provider already has a window with this reference."
+msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
 
 msgid "A maintenance window needs an end."
 msgstr "Bir bakım penceresinin bitişi olmalıdır."
@@ -1399,6 +1387,43 @@ msgstr "Etkileri silmek için izniniz olmalıdır."
 
 msgid "An object is listed more than once."
 msgstr "Bir nesne birden fazla kez listelenmiş."
+
+msgid ""
+"Ingesting notices needs permission to add and change maintenance windows."
+msgstr ""
+"Bildirimleri içe almak için bakım pencerelerini ekleme ve değiştirme izni "
+"gerekir."
+
+msgid "A provider notice needs its provider."
+msgstr "Bir sağlayıcı bildiriminin sağlayıcısı olmalıdır."
+
+msgid "A provider notice needs its reference."
+msgstr "Bir sağlayıcı bildiriminin referansı olmalıdır."
+
+#, python-brace-format
+msgid "Unknown provider: {value}."
+msgstr "Bilinmeyen sağlayıcı: {value}."
+
+msgid ""
+"An impact is an object, an (object, level) pair or a dict with object, level "
+"and note."
+msgstr ""
+"Bir etki; bir nesne, bir (nesne, düzey) çifti ya da nesne, düzey ve not içeren bir sözlük olabilir."
+
+msgid "Ensure this value has at most 120 characters."
+msgstr "Bu değerin en fazla 120 karakter olduğundan emin olun."
+
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr ""
+"Geçerli bir seçenek belirleyin. %(value)s mevcut seçeneklerden biri değil."
+
+msgid "Ensure this value has at most 200 characters."
+msgstr "Bu değerin en fazla 200 karakter olduğundan emin olun."
+
+#, python-brace-format
+msgid "Deleted object ({type} #{id})"
+msgstr "Silinmiş nesne ({type} #{id})"
 
 msgid "Due today"
 msgstr "Bugün bitiyor"

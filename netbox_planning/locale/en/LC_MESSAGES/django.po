@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 01:02+0000\n"
+"POT-Creation-Date: 2026-12-05 01:46+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -74,23 +74,6 @@ msgid "object_type and object_id go together."
 msgstr ""
 
 msgid "Select a valid board."
-msgstr ""
-
-msgid ""
-"Ingesting notices needs permission to add and change maintenance windows."
-msgstr ""
-
-msgid "A provider notice needs its reference."
-msgstr ""
-
-msgid "This provider already has a window with this reference."
-msgstr ""
-
-msgid "A provider notice needs its provider."
-msgstr ""
-
-#, python-brace-format
-msgid "Unknown provider: {value}."
 msgstr ""
 
 msgid "Create planned changes one at a time."
@@ -694,6 +677,10 @@ msgstr ""
 msgid "Ensure this value has at most {count} characters."
 msgstr ""
 
+#, python-brace-format
+msgid "Unknown maintenance window fields: {names}."
+msgstr ""
+
 msgid "Loading…"
 msgstr ""
 
@@ -998,6 +985,9 @@ msgid "maintenance window"
 msgstr ""
 
 msgid "maintenance windows"
+msgstr ""
+
+msgid "This provider already has a window with this reference."
 msgstr ""
 
 msgid "A maintenance window needs an end."
@@ -1364,6 +1354,39 @@ msgid "You need permission to delete impacts."
 msgstr ""
 
 msgid "An object is listed more than once."
+msgstr ""
+
+msgid ""
+"Ingesting notices needs permission to add and change maintenance windows."
+msgstr ""
+
+msgid "A provider notice needs its provider."
+msgstr ""
+
+msgid "A provider notice needs its reference."
+msgstr ""
+
+#, python-brace-format
+msgid "Unknown provider: {value}."
+msgstr ""
+
+msgid ""
+"An impact is an object, an (object, level) pair or a dict with object, level "
+"and note."
+msgstr ""
+
+msgid "Ensure this value has at most 120 characters."
+msgstr ""
+
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr ""
+
+msgid "Ensure this value has at most 200 characters."
+msgstr ""
+
+#, python-brace-format
+msgid "Deleted object ({type} #{id})"
 msgstr ""
 
 msgid "Due today"
