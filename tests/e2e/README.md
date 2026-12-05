@@ -1,6 +1,6 @@
 # Browser tests (Playwright)
 
-Eight suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
+Nine suites exercise the plugin in a real Chromium against an **isolated** NetBox server:
 
 | Suite | Covers |
 |---|---|
@@ -13,6 +13,7 @@ Eight suites exercise the plugin in a real Chromium against an **isolated** NetB
 | `e2e_m6.py` | Planned changes: plan from a device page (field picker, task, diff on the detail page, device untouched), the tab badge, alert and tab list, four-eyes approval, apply through the confirmation page with the keyboard only (device value and change log), a stale target (overwrite checkbox, HTTP 409 page, apply with overwrite), cancel with a reason and delete, a user without change permission on the target (no Apply), a viewer who may not see the target (nowhere: list, tab, REST, calendar, detail 404, task page), the calendar event on its effective date (not draggable), en/tr × light/dark and a 390 px viewport, menu entries |
 | `e2e_m7.py` | Review of keyboard, accessibility and mobile use: Tab order and focus indicators, the card "Move to" menu, the drawer's focus trap and Escape, accessible names, headings, live regions, computed text contrast (en/tr × light/dark), 768x1024 and 375x812 layouts of the board, drawer, calendar, My work, task, board, maintenance window and planned change pages, the plan form and the feed-token pages |
 | `e2e_mail.py` | E-mail delivery to a local SMTP sink (no browser): assignment e-mails through the queued RQ job, the reminder job, recipients, language, links from `base_url`, no secrets, opt-outs, no repeat on a second run |
+| `e2e_rc2.py` | The task page's Planned changes panel (own rows, hidden without permission), the plan form's *Create a new task* modal (keyboard, focus, validation, markup as text, viewable boards, no button without add_task) and the planned-change list's Stale column and effective-date filters |
 
 The unit and integration tests (`tests/test_*.py`, run by `just test`) remain the main gate; these suites check
 what only a browser shows.

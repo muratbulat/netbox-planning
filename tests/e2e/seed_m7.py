@@ -34,3 +34,18 @@ for _name in _m7_names[:4]:
         {"board__slug": "ops"},
         {"task__board__slug": "ops"},
     )
+
+# RC2 plan-form fixtures (tests/e2e/e2e_rc2.py).
+#   e2e-rc2-adder  may plan changes and create tasks on "Ops" only (the new-task modal lists Ops alone).
+rc2_adder = make_user("e2e-rc2-adder")
+board_perms(rc2_adder, "rc2 adder", "ops", ["view", "add"], {"board__slug": "ops"}, {"task__board__slug": "ops"})
+grant(rc2_adder, "e2e rc2 adder changes", ["add", "view"], ["netbox_planning.plannedchange"], None)
+grant(rc2_adder, "e2e rc2 adder devices", ["view"], ["dcim.device"], None)
+grant(
+    rc2_adder,
+    "e2e rc2 adder lookups",
+    ["view"],
+    ["dcim.site", "dcim.devicerole", "dcim.devicetype", "dcim.manufacturer", "dcim.rack", "dcim.location"],
+    None,
+)
+extra_sessions.update(rc2_adder=rc2_adder)
