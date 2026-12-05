@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netbox-planning"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 description = "NetBox plugin for planning boards, tasks, milestones, maintenance windows, planned changes and a calendar."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12"

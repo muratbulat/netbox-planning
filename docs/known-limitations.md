@@ -1,4 +1,4 @@
-# Known limitations (0.1.0rc1)
+# Known limitations (0.1.0rc2)
 
 ## Planned changes
 
@@ -13,7 +13,8 @@
 - Secret-named fields are never recorded, so they cannot be planned; change
   them directly.
 - While a netbox-branching branch is active, applying is refused ("Switch to
-  main to apply planned changes."); planned changes always live in main.
+  main to apply planned changes."); planning data always lives in main
+  (edits made while a branch is active are written to main).
 - Warnings (overlap, past date, windows, freezes) never block an apply.
 
 ## Security
@@ -31,13 +32,17 @@
   works.
 - Interface languages: English and Turkish.
 - NetBox 4.7.x only ([compatibility](compatibility.md)).
+- Right after a bulk import of thousands of tasks, *My work* and the overdue
+  alert can be slow until PostgreSQL has fresh statistics for the planning
+  tables (autovacuum analyzes them shortly after; `ANALYZE` them yourself after
+  a large import). Measured: 0.06 s for 2 000 tasks with current statistics,
+  250 s with statistics of empty tables.
+- Removing the plugin needs `manage.py planning_uninstall` before
+  `migrate netbox_planning zero` ([install](install.md#roll-back)).
 
-## Not yet done (M7 backlog)
+## Maintenance windows
 
-Still open according to the
-[roadmap](architecture/IMPLEMENTATION_ROADMAP.md):
-
-- A dedicated accessibility pass and a mobile layout review.
-- Impacts whose target was deleted are kept (no automatic cleanup) and hidden
-  from non-superusers; superusers see a "Deleted object" placeholder. Remove them
-  with `manage.py planning_prune_impacts` (`--dry-run` first).
+- Impacts whose target object was deleted are kept, so a window's record is
+  not rewritten after the fact (no automatic cleanup). They are hidden from
+  non-superusers; superusers see a "Deleted object" placeholder. Remove them
+  with `manage.py planning_prune_impacts --user <name>` (`--dry-run` first).
