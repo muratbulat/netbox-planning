@@ -83,6 +83,8 @@ class ReferenceAccessMixin:
     # (A comment, not a docstring: drf-spectacular would publish a docstring as every component's description.)
 
     def validate(self, data):
+        if getattr(self, "nested", False):  # NetBox < 4.7.4 also validates a nested reference (data is the object)
+            return data
         user = getattr(self.context.get("request"), "user", None)
         if user is not None:
             for name, value in data.items():
@@ -315,6 +317,8 @@ class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
         return _request_user(self.context)
 
     def validate(self, data):
+        if getattr(self, "nested", False):  # NetBox < 4.7.4 also validates a nested reference (data is the object)
+            return data
         impacts = data.pop("impacts", None)
         if impacts is not None and self.instance is not None:
             raise serializers.ValidationError(
@@ -617,6 +621,8 @@ class TaskObjectSerializer(ChangeLogMessageSerializer, ValidatedModelSerializer)
         return fields
 
     def validate(self, data):
+        if getattr(self, "nested", False):  # NetBox < 4.7.4 also validates a nested reference (data is the object)
+            return data
         user = getattr(self.context.get("request"), "user", None)
         task = data.get("task")
         if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
@@ -722,6 +728,8 @@ class MaintenanceImpactSerializer(ReferenceAccessMixin, ChangeLogMessageSerializ
         return fields
 
     def validate(self, data):
+        if getattr(self, "nested", False):  # NetBox < 4.7.4 also validates a nested reference (data is the object)
+            return data
         user = getattr(self.context.get("request"), "user", None)
         object_type, object_id = data.get("object_type"), data.get("object_id")
         if object_type is not None and object_id is not None:

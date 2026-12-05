@@ -115,6 +115,18 @@ class MyWorkScaleTest(TestCase):
 
     def test_2000_tasks(self):
         self.add_tasks(2000)
+        # As autovacuum does in production: statistics for the rows just inserted. Without this, PostgreSQL plans
+        # with whatever it last sampled; in CI an earlier test can leave "empty" statistics for these tables, and
+        # a plan built for empty tables took over 300 s on 2000 rows (seen twice on GitHub runners, PostgreSQL 17).
+        with connection.cursor() as cursor:
+            for table in (
+                "netbox_planning_task",
+                "netbox_planning_task_assignees",
+                "netbox_planning_taskstatus",
+                "netbox_planning_board",
+                "users_user_groups",
+            ):
+                cursor.execute(f'ANALYZE "{table}"')
         # Best of three: a single stall of a shared machine (parallel test runs) must not fail the test; a real
         # slowdown is slow every time. The query count is bounded by the test above.
         timings = []
