@@ -7,7 +7,8 @@ lines and "BRANCHING OK" or "BRANCHING FAILED".
 - planning pages and API lists answer 200 on main and inside the branch (``?_branch=<schema id>``)
 - a planned change cannot be applied while the branch is active, in the service and through the apply page
   (the branch guard, M6), and is applied normally on main
-- a task edited inside the branch leaves the main schema unchanged
+- planning models are not branched (ARCHITECTURE AD-15): a task edited inside the branch is written to main
+  and the branch schema has no planning tables
 """
 
 import uuid
@@ -16,11 +17,12 @@ from dcim.models import Site
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import Client
 from django.urls import reverse
 from netbox.context_managers import event_tracking
 from netbox_branching.models import Branch
-from netbox_branching.utilities import activate_branch
+from netbox_branching.utilities import activate_branch, deactivate_branch
 from users.models import User
 
 from netbox_planning.choices import PlannedChangeStateChoices
@@ -125,15 +127,20 @@ title = task.title
 with activate_branch(branch), event_tracking(_Request(admin)):
     branched = Task.objects.get(pk=task.pk)
     branched.snapshot()
-    branched.title = f"{title} (branch)"
+    branched.title = f"{title} (edited in a branch)"
     branched.full_clean()
     branched.save()
-    in_branch = Task.objects.get(pk=task.pk).title
-check(
-    "task edit isolated to the branch",
-    in_branch.endswith("(branch)") and Task.objects.get(pk=task.pk).title == title,
-    f"branch={in_branch!r}",
-)
+with deactivate_branch():
+    on_main = Task.objects.get(pk=task.pk).title
+check("task edit in a branch is written to main (AD-15)", on_main.endswith("(edited in a branch)"), repr(on_main))
+
+with connection.cursor() as cursor:
+    cursor.execute(
+        "select count(*) from information_schema.tables where table_schema = %s and table_name like %s",
+        [branch.schema_name, "netbox_planning%"],
+    )
+    copied = cursor.fetchone()[0]
+check("no planning tables in the branch schema (AD-15)", copied == 0, f"{copied} table(s) in {branch.schema_name}")
 check("planned changes on main", PlannedChange.objects.filter(pk=change.pk).exists())
 
 print("BRANCHING OK" if all(results) else "BRANCHING FAILED")
