@@ -9,7 +9,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 lab_require_netbox_lab
 if [[ ${1:-} == --wheel ]]; then export NBP_PKG=$LAB_DEV/site; shift; fi
 suites=("$@")
-[[ ${#suites[@]} -gt 0 ]] || suites=(m1 calendar maintenance m2 m3 m5 m6)
+[[ ${#suites[@]} -gt 0 ]] || suites=(m1 calendar maintenance m2 m3 m5 m6 m7 mail)
 py=${NBP_PW_PYTHON:-$HOME/pw/bin/python}
 export PYTHONUTF8=1 NBP_E2E_OUT=${NBP_E2E_OUT:-$LAB_DEV/e2e-out}
 mkdir -p "$NBP_E2E_OUT"
