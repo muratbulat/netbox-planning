@@ -2,6 +2,7 @@ import django_filters
 from circuits.models import Provider
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils.translation import gettext_lazy as _
 from netbox.filtersets import ChangeLoggedModelFilterSet, NetBoxModelFilterSet, PrimaryModelFilterSet
 from tenancy.models import Tenant
@@ -416,10 +417,26 @@ class PlannedChangeFilterSet(NetBoxModelFilterSet):
     created_by_id = MultiValueNumberFilter(field_name="created_by_id", label=_("Planned by (ID)"))
     approved_by_id = MultiValueNumberFilter(field_name="approved_by_id", label=_("Approved by (ID)"))
     applied_by_id = MultiValueNumberFilter(field_name="applied_by_id", label=_("Applied by (ID)"))
+    # Date range on the effective date (planned for, else the task's due date; UI_UX 6 "date range"). A change
+    # with neither date has no effective date and matches no bound.
+    effective_date_after = django_filters.DateFilter(
+        method="filter_effective_date", label=_("Effective date from"), lookup_expr="gte"
+    )
+    effective_date_before = django_filters.DateFilter(
+        method="filter_effective_date", label=_("Effective date until"), lookup_expr="lte"
+    )
 
     class Meta:
         model = PlannedChange
         fields = ("id", "object_id", "planned_for", "note", "request_id", "created_object_id")
+
+    def filter_effective_date(self, queryset, name, value):
+        if value is None:
+            return queryset
+        lookup = "gte" if name == "effective_date_after" else "lte"
+        return queryset.annotate(_effective_date=Coalesce("planned_for", "task__due_date")).filter(
+            **{f"_effective_date__{lookup}": value}
+        )
 
     def filter_open(self, queryset, name, value):
         if value is None:
