@@ -61,7 +61,7 @@ class IntegrationAPITest(TestCase):
         return integration.ensure_task(source=SOURCE, external_id=external_id, **kwargs)
 
     def test_version(self):
-        self.assertEqual(integration.API_VERSION, "1.0")
+        self.assertEqual(integration.API_VERSION, "1.1")
 
     def test_actor_is_required(self):
         inactive = User.objects.create_user(username="gone", is_active=False)

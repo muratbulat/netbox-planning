@@ -21,6 +21,7 @@ from .models import (
     TaskStatus,
 )
 from .services import visibility
+from .services.maintenance import deleted_object_label
 
 __all__ = (
     "BoardTable",
@@ -391,7 +392,7 @@ class MaintenanceImpactTable(NetBoxTable):
     window = tables.Column(verbose_name=_("Window"), linkify=True)
     object_type = columns.ContentTypeColumn(verbose_name=_("Object type"))
     # Only impacts whose target the viewer may see reach this table (MaintenanceImpactQuerySet.restrict).
-    object = tables.Column(verbose_name=_("Object"), linkify=True, orderable=False)
+    object = tables.Column(verbose_name=_("Object"), linkify=True, orderable=False, empty_values=())
     level = columns.ChoiceFieldColumn(verbose_name=_("Level"))
     actions = columns.ActionsColumn(actions=("edit", "delete"))
 
@@ -399,6 +400,12 @@ class MaintenanceImpactTable(NetBoxTable):
         model = MaintenanceImpact
         fields = ("pk", "id", "window", "object_type", "object", "level", "note", "created", "last_updated", "actions")
         default_columns = ("pk", "window", "object_type", "object", "level", "note")
+
+    def render_object(self, record, value):
+        # Only superusers get here without a target (restrict() hides the row from everyone else): the type and
+        # ID of the deleted object, never a name.
+        # The column links the value (the target, else the impact itself).
+        return deleted_object_label(record) if value is None else str(value)
 
 
 class PlannedChangeTable(NetBoxTable):

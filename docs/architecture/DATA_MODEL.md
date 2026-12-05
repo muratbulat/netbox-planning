@@ -318,8 +318,12 @@ An impact whose target no longer exists is hidden from every user except
 superusers (`MaintenanceImpactQuerySet.restrict()` needs view permission
 on an existing target), so it is not shown, counted or exported for them;
 superusers, whose querysets are not restricted, see it without an object.
-It is removed with its window. A cleanup or a "deleted object" placeholder is an M7
-candidate.
+It is removed with its window. Superusers see such rows with the placeholder
+"Deleted object (type #id)" (never a name) in the impact table and the window page.
+`services.maintenance.orphan_impacts(window=None)` lists them (one query per target
+type) and `manage.py planning_prune_impacts [--dry-run] [--window ID] --user NAME`
+deletes them with change logging (attributed to the user; `--user` is needed unless
+`--dry-run`) and prints a summary. Nothing deletes them automatically.
 
 ### 4.10 PlannedChange (`NetBoxModel`)
 

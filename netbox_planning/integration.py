@@ -24,14 +24,14 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
 
 from .models import Board, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
-from .services import linking
+from .services import linking, maintenance
 from .services.tasks import default_status, lock_source_key
 from .utils.context import change_logging
 from .utils.object_types import linkable_object_types
 
-__all__ = ("API_VERSION", "add_reference", "ensure_task", "find_tasks", "link_objects")
+__all__ = ("API_VERSION", "add_reference", "ensure_task", "find_tasks", "link_objects", "schedule_maintenance")
 
-API_VERSION = "1.0"
+API_VERSION = "1.1"
 
 NO_USER = gettext_noop("An active user is required.")
 NOT_FOUND = gettext_noop("Related object not found using the provided attributes: {id}")
@@ -55,6 +55,22 @@ TASK_FIELDS = (
     "start_time",
     "due_date",
     "due_time",
+)
+
+
+#: Maintenance window fields ``schedule_maintenance`` accepts.
+WINDOW_FIELDS = (
+    "name",
+    "kind",
+    "status",
+    "starts_at",
+    "ends_at",
+    "etr",
+    "tenant",
+    "raw_notification",
+    "change_freeze",
+    "description",
+    "comments",
 )
 
 
@@ -283,3 +299,44 @@ def find_tasks(
     elif open is False:
         tasks = tasks.closed()
     return tasks
+
+
+def schedule_maintenance(*, provider, external_ref, user, impacts=None, update=True, **fields):
+    """
+    Return ``(window, created)`` for the provider notice (``provider``, ``external_ref``): the Python counterpart
+    of REST ``maintenance-windows/ingest/`` with the same rules.
+
+    ``provider`` is a Provider, its ID or slug (visible to the user); ``fields`` are from WINDOW_FIELDS
+    (``tenant`` is a Tenant or ID visible to the user). A new window needs ``name`` and ``starts_at``; an existing
+    one is updated with the fields given (the others are kept) unless ``update=False``, which returns it as it is.
+    ``impacts``, when not None, replaces the impacts the user can see: each item is a model instance, an
+    ``(object, level)`` pair or a dict with ``object`` (or ``object_type`` and ``object_id``), ``level`` and
+    ``note``; impacts the user cannot see are kept. Needs ``add`` and ``change`` on maintenance windows (and the
+    impact permissions the replacement needs). A window with this reference that the user may not change is
+    refused with ``This provider already has a window with this reference.`` Concurrent calls for one pair are
+    safe: one creates, the other updates.
+    """
+    from tenancy.models import Tenant
+
+    user = _require_user(user)
+    unknown = sorted(set(fields) - set(WINDOW_FIELDS))
+    if unknown:
+        raise ValidationError(_("Unknown maintenance window fields: {names}.").format(names=", ".join(unknown)))
+    with change_logging(user):
+        maintenance.require_ingest_permission(user)
+        provider = maintenance.resolve_provider(user, provider)
+        external_ref = maintenance.clean_reference(external_ref)
+        values = dict(fields)
+        if values.get("tenant") is not None:
+            values["tenant"] = _resolve(Tenant, values["tenant"], user, "tenant")
+        specs = None if impacts is None else [maintenance.impact_spec(item) for item in impacts]
+
+        def save(existing):
+            window = existing or MaintenanceWindow(provider=provider, external_ref=external_ref, created_by=user)
+            for name, value in values.items():
+                setattr(window, name, value)
+            window.full_clean()
+            window.save()
+            return window
+
+        return maintenance.ingest_window(user, provider, external_ref, save=save, specs=specs, update=update)

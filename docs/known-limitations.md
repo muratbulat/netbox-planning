@@ -39,8 +39,7 @@
 Still open according to the
 [roadmap](architecture/IMPLEMENTATION_ROADMAP.md):
 
-- `schedule_maintenance` is not in the Python integration API yet (the REST
-  `ingest` action covers provider notices).
 - A dedicated accessibility pass and a mobile layout review.
-- Impacts whose target was deleted are kept and hidden from non-superusers;
-  no cleanup or placeholder yet.
+- Impacts whose target was deleted are kept (no automatic cleanup) and hidden
+  from non-superusers; superusers see a "Deleted object" placeholder. Remove them
+  with `manage.py planning_prune_impacts` (`--dry-run` first).
