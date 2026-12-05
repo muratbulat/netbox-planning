@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
+from netbox.api.exceptions import SerializerNotFound
 from netbox.api.fields import ChoiceField, ContentTypeField, SerializedPKRelatedField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import (
@@ -568,11 +569,26 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
         return data
 
 
+class OptionalGFKSerializerField(GFKSerializerField):
+    """A GFK field that renders null for a model without a REST API serializer.
+
+    Newer NetBox releases offer the ``allow_missing_serializer`` option of ``GFKSerializerField`` for this
+    (NetBox #23280), but NetBox 4.7.0 rejects that keyword, so the plugin handles ``SerializerNotFound`` itself
+    on every supported release.
+    """
+
+    def to_representation(self, instance, **kwargs):
+        try:
+            return super().to_representation(instance, **kwargs)
+        except SerializerNotFound:
+            return None
+
+
 class TaskObjectSerializer(ChangeLogMessageSerializer, ValidatedModelSerializer):
     task = TaskSerializer(nested=True)
     object_type = ContentTypeField(queryset=ContentType.objects.all())
     # Only links whose target the requester may view are ever serialized (TaskObjectQuerySet.restrict).
-    object = GFKSerializerField(read_only=True, allow_missing_serializer=True)
+    object = OptionalGFKSerializerField(read_only=True)
 
     class Meta:
         model = TaskObject
@@ -675,7 +691,7 @@ class MaintenanceImpactSerializer(ReferenceAccessMixin, ChangeLogMessageSerializ
     window = MaintenanceWindowSerializer(nested=True)
     object_type = ContentTypeField(queryset=ContentType.objects.all())
     # Only impacts whose target the requester may view are ever serialized (MaintenanceImpactQuerySet.restrict).
-    object = GFKSerializerField(read_only=True, allow_missing_serializer=True)
+    object = OptionalGFKSerializerField(read_only=True)
     level = ChoiceField(choices=ImpactLevelChoices, required=False)
 
     class Meta:
