@@ -119,6 +119,20 @@ on `127.0.0.1:8010` with its own `*_e2e` database and synthetic data. They refus
   Chromium executable instead of Playwright's default download.
 - **Waits** are condition-based and fail at once (`wait_js`, `wait_new` raise `WaitTimeout`); `probe_js` is only
   for a wait whose timeout is an expected outcome.
+- **Accessibility, keyboard and mobile review** (`tests/e2e/e2e_m7.py`, suite `m7`): Tab order and focus
+  indicators, the card "Move to" menu, the drawer's focus trap and Escape, accessible names, headings, live regions,
+  text contrast computed in the page (light and dark, English and Turkish) and 768x1024 / 375x812 layouts. Known
+  NetBox core issues are excluded in the suite with a comment each; every other failing check is a plugin defect.
+- **E-mail delivery** (`tests/e2e/e2e_mail.py`, suite `mail`): `tools/lab/smtp_sink.py` (stdlib only, binds
+  127.0.0.1 on a free port, stores each message as an `.eml` file, refuses a non-loopback `--host`) receives the
+  instance's mail. The instance sends to it when `NBP_E2E_EMAIL_PORT` is set (`e2e_configuration.py`; without it no
+  mail server is configured, the installation's is never used). The suite saves a change, lets `e2e.sh rqworker`
+  (a burst worker on the instance's own Redis database) run the queued e-mail job and the hourly reminder job, then
+  checks recipients (`@example.invalid` only), subject and body language, `base_url` links, and the absence of secrets.
+- **Screenshots** (`tools/lab/screenshots.py`): 1440x900 shots of a sanitized demo data set into `docs/images/`
+  (Kanban light, dark and Turkish, drawer, calendar, My work, planned change, maintenance window), the user menu's
+  name replaced in the page, palette-reduced with Pillow from the NetBox environment. It deletes the instance's
+  other fixtures (re-seeded by every suite), so run it on an e2e instance only.
 
 ### NetBox-Lab tooling (`tools/lab/`)
 
