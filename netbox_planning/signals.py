@@ -30,6 +30,7 @@ reported.
 
 import logging
 
+from django.apps import apps as global_apps
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.db.models.signals import m2m_changed, post_save, pre_delete, pre_save
@@ -65,6 +66,11 @@ _SKIPPED_MODELS = frozenset(DENIED_LINK_MODELS)
 def remove_links_to_deleted_object(sender, instance, using=None, **kwargs):
     meta = sender._meta
     if meta.app_label in _SKIPPED_APPS or meta.label_lower in _SKIPPED_MODELS or instance.pk is None:
+        return
+    # Only models of the project's app registry can be linked. Others are Django's migration recorder (whose rows
+    # `migrate` deletes while unapplying, when the plugin's own tables may already be half rolled back) and the
+    # historical models of migration code: querying TaskObject for them broke `migrate netbox_planning zero`.
+    if meta.apps is not global_apps:
         return
     from extras.choices import JournalEntryKindChoices
     from extras.models import JournalEntry
