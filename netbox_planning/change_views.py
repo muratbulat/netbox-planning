@@ -16,7 +16,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -30,14 +30,17 @@ from utilities.views import ViewTab, register_model_view
 from . import filtersets, forms_m6, tables
 from .choices import PlannedChangeStateChoices
 from .constants import PLAN_SECRET_FIELD_RE
-from .models import PlannedChange
+from .kanban_views import error_messages, guarded_write
+from .models import PlannedChange, Task
 from .services import planned_changes as service
+from .services import tasks as task_service
 from .utils.object_types import is_plannable
 
 logger = logging.getLogger("netbox_planning")
 
 __all__ = (
     "ObjectPlannedChangesView",
+    "NewTaskView",
     "PlanChangeView",
     "PlannedChangeActionView",
     "PlannedChangeApplyView",
@@ -276,6 +279,7 @@ class PlanChangeView(LoginRequiredMixin, View):
 
     def _render(self, request, content_type, target, target_form, form, status=200):
         picked = set(form.data.getlist("plan_fields")) if form.is_bound else set()
+        can_add_task = request.user.has_perm("netbox_planning.add_task")
         rows = [
             {"field": target_form[name], "name": name, "label": label, "picked": name in picked}
             for name, label in form.fields["plan_fields"].choices
@@ -289,6 +293,10 @@ class PlanChangeView(LoginRequiredMixin, View):
                 "target_form": target_form,
                 "form": form,
                 "rows": rows,
+                "new_task_form": forms_m6.NewTaskForm(user=request.user, auto_id="nbp-new-task-%s")
+                if can_add_task
+                else None,
+                "new_task_strings": _new_task_strings() if can_add_task else None,
                 "return_url": _safe_next(request, target.get_absolute_url() if target is not None else ""),
             },
             status=status,
@@ -334,6 +342,63 @@ class PlanChangeView(LoginRequiredMixin, View):
             return self._render(request, content_type, target, target_form, form, status=400)
         messages.success(request, gettext("Planned change recorded on the task."))
         return redirect(change.get_absolute_url())
+
+
+def _new_task_strings():
+    """Strings of the *Create a new task* script (plan_change.js), translated in the active language."""
+    return {
+        "saving": gettext("Creating the task…"),
+        "network": gettext("The server could not be reached. The task was not created."),
+        "session": gettext("Your session has ended or the server answered unexpectedly. Reload the page."),
+        "forbidden": gettext("You don't have permission to create this task."),
+        "failed": gettext("The task was not created."),
+        "created": gettext("Created the task “{title}” and selected it."),
+    }
+
+
+class NewTaskView(LoginRequiredMixin, View):
+    """
+    *Create a new task* from the plan form (UI_UX 6.2). POST ``board``, ``title``, ``due_date`` (optional); needs
+    ``add_task`` and a board the user may view; the new task must pass the user's ``add`` constraints (else the
+    transaction is rolled back). 201 ``{"id", "display"}``, 400 ``{"errors": {field: [message]}}``, 403.
+    """
+
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        user = request.user
+        if not user.has_perm("netbox_planning.add_task"):
+            return JsonResponse(
+                {"errors": {"__all__": [gettext("You don't have permission to create tasks.")]}}, status=403
+            )
+        form = forms_m6.NewTaskForm(request.POST, user=user)
+        if not form.is_valid():
+            errors = {field: [str(m) for m in msgs] for field, msgs in form.errors.items()}
+            return JsonResponse({"errors": errors}, status=400)
+        board = form.cleaned_data["board"]
+        status = task_service.default_status(board)
+        if status is None:
+            return JsonResponse({"errors": {"board": [gettext("This board has no columns yet.")]}}, status=400)
+        try:
+            with guarded_write(self, Task):
+                task = Task(
+                    board=board,
+                    status=status,
+                    title=form.cleaned_data["title"],
+                    due_date=form.cleaned_data["due_date"],
+                    created_by=user,
+                )
+                task.full_clean()
+                task.save()
+                if not Task.objects.restrict(user, "add").filter(pk=task.pk).exists():
+                    raise PermissionDenied()
+        except PermissionDenied:
+            return JsonResponse(
+                {"errors": {"__all__": [gettext("You don't have permission to create this task.")]}}, status=403
+            )
+        except ValidationError as exc:
+            return JsonResponse({"errors": error_messages(exc)}, status=400)
+        return JsonResponse({"id": task.pk, "display": str(task)}, status=201)
 
 
 def _password_widgets():

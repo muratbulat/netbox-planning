@@ -89,14 +89,22 @@ plannable:
 
 1. Click **Plan change** in the page's button bar.
 2. Choose the **task** (you can only pick tasks you may view), an optional
-   **planned for** date and a note.
+   **planned for** date and a note. If the task does not exist yet and you
+   hold `add_task`, click **Create a new task**: a small dialog asks for the
+   board (only boards you may view), a title and an optional due date, creates
+   the task in the board's default column (the first *unstarted* one) and selects it, without losing
+   what you already entered on the page.
 3. The page shows the object's own NetBox edit form. **Tick the fields to
    change** and enter their new values; only ticked fields are recorded.
 4. **Record planned change.** The object is not touched; the change appears
    on the task, the object's *Planned changes* tab and the calendar.
 
 *Planned changes* in the **Planning** menu lists every change you may see,
-with filters for state, kind, object type, board and task. A plan for a new
+with filters for state, kind, object type, board, task and an
+effective-date range (*Effective date from* / *until*). The **Stale** column
+is empty by default; it is filled (and shown) only when the list is opened
+with *Show stale warnings* set in the filter, or `?with_checks=1`, because it
+compares every row of the page with its live object. A plan for a new
 object starts from the same page without an object (`/plugins/planning/planned-changes/plan/?object_type=dcim.site`).
 
 ## Lifecycle
@@ -159,6 +167,8 @@ never block, and only mention other changes and windows you may view.
   the open ones.
 - **Alert** at the top of the object page: "N planned changes · next
   YYYY-MM-DD · task". Shown only when you may see at least one open change.
+- **Task page**: a *Planned changes* panel at the bottom lists the changes of
+  the task you may see (shown when you may view planned changes).
 - **Planned changes list**: filter by task to see the changes of one task.
 - **Calendar**: each change with an effective date is an all-day item (kind
   *Planned change*, with its state); applied changes appear greyed, cancelled

@@ -107,6 +107,28 @@ class PlanChangeForm(forms.Form):
         self.fields["plan_fields"].choices = list(field_choices)
 
 
+class NewTaskForm(forms.Form):
+    """The compact *Create a new task* modal of the plan page (change_views.NewTaskView): board, title, due date."""
+
+    board = forms.ModelChoiceField(
+        label=_("Board"), queryset=Board.objects.none(), widget=forms.Select(attrs={"class": "form-select"})
+    )
+    title = forms.CharField(
+        label=_("Title"), max_length=255, strip=True, widget=forms.TextInput(attrs={"class": "form-control"})
+    )
+    due_date = forms.DateField(
+        label=_("Due date"),
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Only boards the user may view; the view checks the add constraints after creating the task.
+        self.fields["board"].queryset = Board.objects.restrict(user, "view") if user else Board.objects.none()
+        self.fields["board"].error_messages["invalid_choice"] = _("Select a valid board.")
+
+
 class PlannedChangeEditForm(forms.ModelForm):
     """Only the note and the date can change after planning (API_SPECIFICATION 4.3)."""
 
@@ -122,6 +144,7 @@ class PlannedChangeFilterForm(NetBoxModelFilterSetForm):
     fieldsets = (
         FieldSet("q", "filter_id", "tag"),
         FieldSet("state", "open", "kind", "object_type_id", "board_id", "task_id", name=_("Planned change")),
+        FieldSet("effective_date_after", "effective_date_before", "with_checks", name=_("Dates and checks")),
     )
     state = forms.MultipleChoiceField(
         choices=PlannedChangeStateChoices, required=False, label=pgettext_lazy("planned change", "State")
@@ -138,6 +161,14 @@ class PlannedChangeFilterForm(NetBoxModelFilterSetForm):
     )
     board_id = DynamicModelChoiceField(queryset=Board.objects.all(), required=False, label=_("Board"))
     task_id = DynamicModelChoiceField(queryset=Task.objects.all(), required=False, label=_("Task"))
+    effective_date_after = forms.DateField(required=False, label=_("Effective date from"), widget=DatePicker())
+    effective_date_before = forms.DateField(required=False, label=_("Effective date until"), widget=DatePicker())
+    with_checks = forms.ChoiceField(
+        required=False,
+        choices=(("", "---------"), ("1", _("Yes"))),
+        label=_("Show stale warnings"),
+        help_text=_("Checks every row on the page against the live object (slower)."),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

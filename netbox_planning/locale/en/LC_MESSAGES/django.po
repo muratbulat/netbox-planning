@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 03:01+0000\n"
+"POT-Creation-Date: 2026-12-05 01:02+0000\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -137,6 +137,32 @@ msgid "Planned change applied."
 msgstr ""
 
 msgid "Planned change recorded on the task."
+msgstr ""
+
+msgid "Creating the task…"
+msgstr ""
+
+msgid "The server could not be reached. The task was not created."
+msgstr ""
+
+msgid ""
+"Your session has ended or the server answered unexpectedly. Reload the page."
+msgstr ""
+
+msgid "You don't have permission to create this task."
+msgstr ""
+
+msgid "The task was not created."
+msgstr ""
+
+#, python-brace-format
+msgid "Created the task “{title}” and selected it."
+msgstr ""
+
+msgid "You don't have permission to create tasks."
+msgstr ""
+
+msgid "This board has no columns yet."
 msgstr ""
 
 msgid "No planned changes on this object."
@@ -359,6 +385,12 @@ msgid "Approved by (ID)"
 msgstr ""
 
 msgid "Applied by (ID)"
+msgstr ""
+
+msgid "Effective date from"
+msgstr ""
+
+msgid "Effective date until"
 msgstr ""
 
 msgid "Tenant"
@@ -608,10 +640,16 @@ msgstr ""
 msgid "Tick at least one field to change."
 msgstr ""
 
+msgid "Title"
+msgstr ""
+
 msgid "Changing the date of an approved change revokes its approval."
 msgstr ""
 
 msgid "Planned change"
+msgstr ""
+
+msgid "Dates and checks"
 msgstr ""
 
 msgctxt "planned change"
@@ -622,6 +660,12 @@ msgid "Yes"
 msgstr ""
 
 msgid "No"
+msgstr ""
+
+msgid "Show stale warnings"
+msgstr ""
+
+msgid "Checks every row on the page against the live object (slower)."
 msgstr ""
 
 msgid "An active user is required."
@@ -675,10 +719,6 @@ msgid "This task no longer exists or is no longer visible to you."
 msgstr ""
 
 msgid "The server could not be reached. Nothing was saved."
-msgstr ""
-
-msgid ""
-"Your session has ended or the server answered unexpectedly. Reload the page."
 msgstr ""
 
 msgid "Discard unsaved changes?"
@@ -1562,9 +1602,6 @@ msgstr ""
 msgid "Default (template)"
 msgstr ""
 
-msgid "Title"
-msgstr ""
-
 msgctxt "netbox_planning"
 msgid "Start"
 msgstr ""
@@ -1609,6 +1646,9 @@ msgid "Approved by"
 msgstr ""
 
 msgid "Applied by"
+msgstr ""
+
+msgid "Stale"
 msgstr ""
 
 msgid "New object"
@@ -2153,10 +2193,16 @@ msgid ""
 "object now — someone applies it when the work is done."
 msgstr ""
 
+msgid "Create a new task"
+msgstr ""
+
 msgid "Tick the fields this change sets; only those are recorded."
 msgstr ""
 
 msgid "Record planned change"
+msgstr ""
+
+msgid "Create task"
 msgstr ""
 
 msgid "Open My work"

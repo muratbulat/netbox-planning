@@ -275,14 +275,20 @@ planned-change summary, maintenance window panel, tags, custom fields.
 - **List** columns: ID, Task, Kind, Object type, Object, Fields, Planned
   for, Effective date, State, Planned by, Approved by, Applied by (note and
   more via the table configuration). Filters: search, state, open, kind,
-  object type, board, task; no date-range filter and no *Stale* column (the
-  stale check is on the change page, the preview and the apply
-  confirmation). No *Add* button: changes are planned from an object page.
+  object type, board, task, effective-date range (*Effective date from* /
+  *until*). The *Stale* column is computed (services.planned_changes.checks,
+  for the rows of the page only) when the request has `with_checks=1`
+  (filter form: *Show stale warnings*), which also shows the column;
+  otherwise it is empty and nothing is computed. No *Add* button: changes
+  are planned from an object page.
 - **Plan form** (`/planned-changes/plan/?object_type=&object_id=&task=`):
   task selector (only tasks the user may view), *Planned for*, *Note*, and the
   target's own edit form with a *Fields to change* checklist; only ticked
-  fields are recorded. There is no *Create a new task* modal: the task must
-  exist. Banner: "Saving records what you changed on the task. Nothing is
+  fields are recorded. *Create a new task* (users with `add_task`) opens a
+  Bootstrap modal (board among the boards the user may view, title, optional
+  due date) that POSTs to `planned-changes/plan/new-task/` (201
+  `{id, display}` / 400 `{errors}` / 403); `plan_change.js` adds the task to
+  the selector and selects it. Banner: "Saving records what you changed on the task. Nothing is
   written to this object now - someone applies it when the work is done."
   (with an em dash).
 - **Detail page**: *Changes* table (*Field | Planned from | Live now | Planned
@@ -295,6 +301,8 @@ planned-change summary, maintenance window panel, tags, custom fields.
 - **Apply confirmation**: the same diff, an *Overwrite the current values*
   checkbox (a refused stale apply re-renders the page with status 409) and a
   *confirm* checkbox.
+- **Task page**: a bottom *Planned changes* table panel (task column
+  excluded) listing the task's visible changes.
 - **Object pages** (models of `object_tab_models`): a *Plan change* button
   (needs `add_plannedchange` and a plannable type), a *Planned changes* tab
   with an open/all switch and a badge counting open changes, and an alert

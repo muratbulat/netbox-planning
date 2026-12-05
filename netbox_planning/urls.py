@@ -30,6 +30,7 @@ urlpatterns = [
     path("calendar.ics", feed_views.CalendarFeedView.as_view(), name="calendar_ics"),
     # M6: planned changes (list and detail are registered model views, below)
     path("planned-changes/plan/", change_views.PlanChangeView.as_view(), name="plannedchange_plan"),
+    path("planned-changes/plan/new-task/", change_views.NewTaskView.as_view(), name="plannedchange_new_task"),
     path("planned-changes/<int:pk>/edit/", change_views.PlannedChangeEditView.as_view(), name="plannedchange_edit"),
     path(
         "planned-changes/<int:pk>/delete/", change_views.PlannedChangeDeleteView.as_view(), name="plannedchange_delete"

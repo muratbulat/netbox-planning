@@ -545,6 +545,14 @@ class TaskView(GetRelatedModelsMixin, generic.ObjectView):
                     )
                 ],
             ),
+            # Restricted by the table panel to the changes (and targets) the user may view; no row, no panel content
+            # for a user without view_plannedchange.
+            panels.ObjectsTablePanel(
+                "netbox_planning.plannedchange",
+                filters={"task_id": _pk},
+                title=_("Planned changes"),
+                exclude_columns=["task"],
+            ),
         ],
     )
 

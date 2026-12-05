@@ -20,6 +20,7 @@ from .models import (
     TaskReference,
     TaskStatus,
 )
+from .services import planned_changes as planned_change_service
 from .services import visibility
 
 __all__ = (
@@ -408,7 +409,8 @@ class PlannedChangeTable(NetBoxTable):
     task = tables.Column(verbose_name=_("Task"), linkify=True)
     kind = columns.ChoiceFieldColumn(verbose_name=_("Kind"))
     object_type = columns.ContentTypeColumn(verbose_name=_("Object type"))
-    object = tables.Column(verbose_name=_("Object"), linkify=True, orderable=False, empty_values=())
+    # render_object builds the link itself (the target may be the object an applied create made).
+    object = tables.Column(verbose_name=_("Object"), orderable=False, empty_values=())
     fields = tables.Column(verbose_name=_("Fields"), accessor="display", orderable=False)
     planned_for = tables.DateColumn(verbose_name=_("Planned for"))
     effective_date = tables.DateColumn(verbose_name=_("Effective date"), orderable=False)
@@ -417,6 +419,12 @@ class PlannedChangeTable(NetBoxTable):
     created_by = tables.Column(verbose_name=_("Planned by"), orderable=False)
     approved_by = tables.Column(verbose_name=_("Approved by"), orderable=False)
     applied_by = tables.Column(verbose_name=_("Applied by"), orderable=False)
+    stale = tables.Column(
+        verbose_name=_("Stale"),
+        orderable=False,
+        empty_values=(),
+        accessor="pk",
+    )
     actions = columns.ActionsColumn(actions=())
 
     class Meta(NetBoxTable.Meta):
@@ -432,6 +440,7 @@ class PlannedChangeTable(NetBoxTable):
             "planned_for",
             "effective_date",
             "state",
+            "stale",
             "note",
             "created_by",
             "approved_by",
@@ -442,6 +451,33 @@ class PlannedChangeTable(NetBoxTable):
             "last_updated",
         )
         default_columns = ("pk", "id", "task", "object_type", "object", "fields", "effective_date", "state")
+
+    def configure(self, request):
+        super().configure(request)
+        # Asking for the checks shows the column that carries them, whatever the user's column selection.
+        if request.GET.get("with_checks") == "1" and "stale" in self.columns.names():
+            self.columns.show("stale")
+
+    def _checks(self):
+        """Stale checks for the rows of the current page, only when the request asks for them (``?with_checks=1``)."""
+        if hasattr(self, "_nbp_checks"):
+            return self._nbp_checks
+        self._nbp_checks = {}
+        request = current_request.get()
+        user = getattr(request, "user", None)
+        if request is not None and user is not None and request.GET.get("with_checks") == "1":
+            page = getattr(self, "page", None)
+            rows = [row.record for row in page.object_list] if page is not None else [r.record for r in self.rows]
+            self._nbp_checks = planned_change_service.checks(user, rows)
+        return self._nbp_checks
+
+    def render_stale(self, record):
+        info = self._checks().get(record.pk)
+        if info is None:
+            return ""
+        if info["stale"]:
+            return format_html('<span class="badge text-bg-warning">{}</span>', _("Stale"))
+        return "—"
 
     def render_object(self, record):
         target = record.object if record.object_id else None
