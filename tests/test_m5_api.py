@@ -124,10 +124,10 @@ class OverdueApiTest(TestCase):
         self.assertNotIn("Overdue", self.titles(self.overdue_list()))
         response = self.dismiss(self.taken)
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()["detail"], "Only the task's assignees can dismiss this.")
+        self.assertEqual(response.json()["detail"], "Only assignees of this task can dismiss the warning.")
         response = self.dismiss(self.undated)
         self.assertEqual(response.status_code, 400)
-        self.assertIn("This task has no due date.", str(response.json()))
+        self.assertIn("There is no due date on this task.", str(response.json()))
         self.assertEqual(self.dismiss(self.hidden).status_code, 404)
         self.assertEqual(self.api.post(reverse(f"{API}:task-dismiss-overdue", args=[999999])).status_code, 404)
         # Someone who may not view the task gets 404; a read-only token cannot dismiss.

@@ -99,7 +99,7 @@ class MyWorkPageTest(WorkFixture, TestCase):
         collect.assert_not_called()
         content = response.content.decode()
         self.assertIn('data-testid="my-work-empty"', content)
-        self.assertIn("Nothing assigned to you. Enjoy it.", content)
+        self.assertIn("You have no assigned tasks.", content)
         self.assertNotIn("Mine but invisible", content)
         self.assertNotIn('data-testid="my-work-calendar-link"', content)  # the calendar needs view_task
         self.assertIn('data-testid="my-work-feeds-link"', content)
@@ -256,7 +256,7 @@ class MyTasksWidgetTest(WorkFixture, TestCase):
         self.task("Invisible", due_date=self.days(-1))
         html = self.render()
         self.assertIn('data-testid="my-tasks-widget-empty"', html)
-        self.assertIn("Nothing assigned to you. Enjoy it.", html)
+        self.assertIn("You have no assigned tasks.", html)
         self.assertNotIn("Invisible", html)
 
     def test_rows_sorted_like_my_work_and_limited(self):

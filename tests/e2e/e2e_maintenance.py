@@ -93,7 +93,7 @@ with sync_playwright() as pw:
     submit(page)  # no end yet: the server refuses and re-renders the bound form
     check(
         "form: server validation (missing end) shown",
-        lambda: (page.locator("text=A maintenance window needs an end.").count() >= 1, page.url),
+        lambda: (page.locator("text=Maintenance windows require an end time.").count() >= 1, page.url),
     )
     check(
         "form: affected objects kept after a validation error",

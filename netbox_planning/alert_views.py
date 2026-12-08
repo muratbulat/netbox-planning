@@ -35,7 +35,8 @@ class TaskDismissOverdueView(LoginRequiredMixin, GetReturnURLMixin, View):
         try:
             my_work.dismiss_overdue(request.user, task)
         except PermissionDenied as error:
-            return self._error(request, task, json, str(error) or _("Only the task's assignees can dismiss this."), 403)
+            message = str(error) or _("Only assignees of this task can dismiss the warning.")
+            return self._error(request, task, json, message, 403)
         except ValidationError as error:
             return self._error(request, task, json, " ".join(error.messages), 400)
         if json:

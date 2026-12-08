@@ -91,7 +91,7 @@
         <tr><th scope="row">{% trans "Object type" %}</th><td>{{ object.object_type.name|bettertitle }}</td></tr>
         <tr>
           <th scope="row">{% trans "Object" %}</th>
-          <td data-testid="pc-target">{% if target %}{{ target|linkify }}{% elif object.kind == "create" %}<span class="text-secondary">{% trans "Created when applied" %}</span>{% else %}<span class="text-secondary">{% trans "The target object no longer exists." %}</span>{% endif %}</td>
+          <td data-testid="pc-target">{% if target %}{{ target|linkify }}{% elif object.kind == "create" %}<span class="text-secondary">{% trans "Created when applied" %}</span>{% else %}<span class="text-secondary">{% trans "The object this change targets has been deleted." %}</span>{% endif %}</td>
         </tr>
         <tr><th scope="row">{% trans "Effective date" %}</th><td>{{ object.effective_date|isodate|placeholder }}{% if not object.planned_for and object.effective_date %} <span class="text-secondary small">({% trans "task due date" %})</span>{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Note" %}</th><td>{{ object.note|placeholder }}</td></tr>

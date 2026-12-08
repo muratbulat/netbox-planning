@@ -10,4 +10,4 @@ Describe the user-visible and operational impact.
 - [ ] Permissions: every new queryset uses `.restrict(user, action)`.
 - [ ] Vendored assets: lock file and THIRD_PARTY_NOTICES updated, if applicable.
 - [ ] Security and secret handling reviewed.
-- [ ] Parity matrix / architecture docs updated if behaviour changed.
+- [ ] Architecture docs updated if behaviour changed.

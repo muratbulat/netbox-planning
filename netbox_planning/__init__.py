@@ -3,7 +3,7 @@
 from django.utils.translation import gettext_lazy as _
 from netbox.plugins import PluginConfig
 
-__version__ = "0.1.0rc2"
+__version__ = "0.1.0rc3"
 
 
 class NetBoxPlanningConfig(PluginConfig):

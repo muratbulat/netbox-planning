@@ -118,7 +118,7 @@
             <input type="hidden" name="return_url" value="{{ return_url }}">
             <label class="visually-hidden" for="nbp-quick-add-{{ status.pk }}">{% blocktrans with name=status.name %}New task in {{ name }}{% endblocktrans %}</label>
             <input type="text" name="title" maxlength="255" class="form-control form-control-sm" id="nbp-quick-add-{{ status.pk }}"
-                   placeholder="{% trans 'Task title — Enter to add' %}" autocomplete="off">
+                   placeholder="{% trans 'New task title, then press Enter' %}" autocomplete="off">
             <div class="invalid-feedback nbp-quick-add-error" role="alert"></div>
           </form>
         {% endif %}

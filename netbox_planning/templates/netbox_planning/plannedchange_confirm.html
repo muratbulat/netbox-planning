@@ -12,7 +12,7 @@
       {% if action == "apply" %}
         <div class="card-body">
           <p>{% blocktrans with task=object.task %}Applying writes these values to the object now, under your name, and records it on the task “{{ task }}”.{% endblocktrans %}</p>
-          {% if stale_refused %}<div class="alert alert-warning" role="alert" data-testid="pc-stale-refused">{% trans "The object changed since this was planned. Tick “Overwrite” to apply anyway." %}</div>{% endif %}
+          {% if stale_refused %}<div class="alert alert-warning" role="alert" data-testid="pc-stale-refused">{% trans "The object was modified after this change was planned. Tick “Overwrite” to apply anyway." %}</div>{% endif %}
           <div class="table-responsive">
             <table class="table table-sm">
               <thead><tr><th scope="col">{% trans "Field" %}</th><th scope="col">{% trans "Live now" %}</th><th scope="col">{% trans "Planned to" %}</th></tr></thead>

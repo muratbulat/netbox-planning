@@ -40,7 +40,7 @@ __all__ = (
     "normalise_identifier",
 )
 
-CANNOT_LINK = gettext_noop("You can't link an object you can't view.")
+CANNOT_LINK = gettext_noop("You do not have permission to view this object, so it cannot be linked.")
 NO_LINK_PERMISSION = gettext_noop("You need permission to add linked objects.")
 NO_REFERENCE_PERMISSION = gettext_noop("You need permission to add references.")
 NO_TASK_CHANGE = gettext_noop("You need permission to change this task.")

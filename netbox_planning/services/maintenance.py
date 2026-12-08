@@ -46,7 +46,7 @@ __all__ = (
     "resolve_targets",
 )
 
-CANNOT_VIEW = gettext_noop("Impact on an object this token cannot view.")
+CANNOT_VIEW = gettext_noop("This token has no view access to an affected object.")
 NO_ADD = gettext_noop("You need permission to add impacts.")
 NO_CHANGE = gettext_noop("You need permission to change impacts.")
 NO_DELETE = gettext_noop("You need permission to delete impacts.")

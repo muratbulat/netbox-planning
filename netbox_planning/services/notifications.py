@@ -1,5 +1,5 @@
 """
-Planning notifications (M5; ARCHITECTURE 4.4, USER_WORKFLOWS W15, NETBOX_EXTENSION_POINTS 7-8, A8).
+Planning notifications (M5; ARCHITECTURE 4.4, NETBOX_EXTENSION_POINTS 7-8, A8).
 
 Triggers (receivers in ``signals.py``; the reminder job in ``jobs.py``):
 

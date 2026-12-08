@@ -20,7 +20,7 @@ from .test_maintenance import Base
 
 WINDOWS = "plugins-api:netbox_planning-api:maintenancewindow-list"
 INGEST = "plugins-api:netbox_planning-api:maintenancewindow-ingest"
-HIDDEN_TARGET = "Impact on an object this token cannot view."
+HIDDEN_TARGET = "This token has no view access to an affected object."
 
 
 def soon(hours, minutes=0):
@@ -312,7 +312,7 @@ class IngestTest(IngestBase):
     def test_validation_messages_from_model(self):
         response = self.ingest(self.notice(ends_at=None))
         self.assertEqual(response.status_code, 400)
-        self.assertIn("A maintenance window needs an end.", str(response.json()))
+        self.assertIn("Maintenance windows require an end time.", str(response.json()))
 
 
 #

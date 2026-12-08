@@ -90,7 +90,7 @@ These findings changed or confirmed the architecture:
     gets at most one reminder per local day.
 14. **Version bounds `4.7.0`–`4.7.99`.** GraphQL type extension points,
     pluggable event-rule actions and ltree models are 4.7-only; the
-    competing plugins (branching, change-control, maintenance-device) use
+    related plugins (branching, change-control, maintenance-device) use
     the same bounds.
 
 ---

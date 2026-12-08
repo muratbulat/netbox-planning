@@ -61,11 +61,11 @@ class Base(TestCase):
 class MaintenanceModelTest(TestCase):
     def test_validation_messages(self):
         cases = (
-            ({"kind": "maintenance", "ends_at": None}, "ends_at", "A maintenance window needs an end."),
+            ({"kind": "maintenance", "ends_at": None}, "ends_at", "Maintenance windows require an end time."),
             (
                 {"kind": "maintenance", "ends_at": at(2, 12), "etr": at(2, 13)},
                 "etr",
-                "ETR belongs to outages; maintenance has ends_at.",
+                "Estimated restoration applies only to outages; set an end time for maintenance.",
             ),
             ({"kind": "outage", "ends_at": at(1, 12)}, "ends_at", "Ends before it starts."),
         )
@@ -106,7 +106,8 @@ class MaintenanceModelTest(TestCase):
         s1, s2 = Site.objects.create(name="S1", slug="s1"), Site.objects.create(name="S2", slug="s2")
         impact = MaintenanceImpact.objects.create(window=w, object=s1)
         impact.object = s2
-        with self.assertRaisesMessage(ValidationError, "An impact can't be retargeted - remove and re-add."):
+        fixed = "The object of an impact is fixed; delete the impact and add a new one."
+        with self.assertRaisesMessage(ValidationError, fixed):
             impact.full_clean()
 
     def test_provider_reference_unique(self):
@@ -287,7 +288,8 @@ class ImpactPermissionTest(Base):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["object_id"], ["You can't record an impact on an object you can't view."])
+        no_view = "You do not have permission to view this object, so no impact can be recorded on it."
+        self.assertEqual(response.json()["object_id"], [no_view])
 
     def test_impacted_object_filter_does_not_reveal_hidden_impacts(self):
         url = reverse("plugins-api:netbox_planning-api:maintenancewindow-list")

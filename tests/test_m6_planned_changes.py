@@ -103,7 +103,7 @@ class PlanTest(Fixture):
 
     def test_secret_and_read_only_keys_are_stripped(self):
         self.planner()
-        with self.assertRaisesMessage(ValidationError, "Nothing here can be planned."):
+        with self.assertRaisesMessage(ValidationError, "None of the submitted fields can be planned."):
             svc.plan(self.user, self.task, object_type="dcim.site", object_id=self.site.pk, payload={"api_token": "x"})
         change = svc.plan(
             self.user,
@@ -116,24 +116,26 @@ class PlanTest(Fixture):
 
     def test_refusals(self):
         self.planner()
-        with self.assertRaisesMessage(ValidationError, "Nothing changed - no plan was recorded."):
+        nothing_changed = "No field differs from its current value, so no change was planned."
+        with self.assertRaisesMessage(ValidationError, nothing_changed):
             self.plan(description="old")
-        with self.assertRaisesMessage(ValidationError, "Users, groups and permissions are changed directly"):
+        with self.assertRaisesMessage(ValidationError, "Users, groups and permissions cannot be changed"):
             svc.plan(self.user, self.task, object_type="users.user", object_id=self.user.pk, payload={"x": 1})
         for denied in ("extras.script", "core.job", "netbox_planning.task", "extras.eventrule"):
             with self.assertRaises(ValidationError, msg=denied):
                 svc.plan(self.user, self.task, object_type=denied, object_id=1, payload={"name": "x"})
         with self.assertRaisesMessage(ValidationError, "Unknown object type."):
             svc.plan(self.user, self.task, object_type="nope.nothing", object_id=1, payload={"name": "x"})
-        with self.assertRaisesMessage(ValidationError, "An edit needs the object it edits."):
+        with self.assertRaisesMessage(ValidationError, "Choose the object this change edits."):
             svc.plan(self.user, self.task, object_type="dcim.site", kind="update", payload={"name": "x"})
-        with self.assertRaisesMessage(ValidationError, "Provide the form's field values."):
+        with self.assertRaisesMessage(ValidationError, "Enter at least one field value."):
             svc.plan(self.user, self.task, object_type="dcim.site", object_id=self.site.pk, payload={})
 
     def test_hidden_and_missing_targets_get_the_same_answer(self):
         self.planner()
         for object_id in (self.hidden_site.pk, 999999):
-            with self.assertRaisesMessage(PermissionDenied, "You can't plan a change on an object you can't view."):
+            no_view = "You do not have permission to view this object, so no change can be planned for it."
+            with self.assertRaisesMessage(PermissionDenied, no_view):
                 svc.plan(self.user, self.task, object_type="dcim.site", object_id=object_id, payload={"name": "x"})
 
     def test_hidden_related_object_reads_like_a_missing_one(self):
@@ -255,7 +257,7 @@ class LifecycleTest(Fixture):
         TaskObject.objects.filter(object_id=self.site.pk).delete()
         Site.objects.filter(pk=self.site.pk).delete()
         change = svc.apply(self.user, self.change, confirm=True)
-        self.assertEqual((change.state, change.failure), (S.FAILED, "The target object no longer exists."))
+        self.assertEqual((change.state, change.failure), (S.FAILED, "The object this change targets has been deleted."))
 
     def test_revoke_cancel_update_delete(self):
         svc.approve(self.approver, self.change)
@@ -264,11 +266,11 @@ class LifecycleTest(Fixture):
         svc.approve(self.approver, change)
         change = svc.revoke(self.approver, change)
         self.assertEqual(change.state, S.PLANNED)
-        with self.assertRaisesMessage(ValidationError, "can't be retargeted or rewritten"):
+        with self.assertRaisesMessage(ValidationError, "target and payload of a planned change are fixed"):
             svc.update(self.user, change, payload={"x": 1})
         change = svc.cancel(self.user, change, "not needed")
         self.assertEqual(change.state, S.CANCELLED)
-        with self.assertRaisesMessage(ValidationError, "history"):
+        with self.assertRaisesMessage(ValidationError, "kept as a record"):
             svc.delete(self.user, change)
 
     def test_create_apply_creates_the_object(self):
@@ -429,7 +431,7 @@ class UITest(Fixture):
         response = self.client.get(self.plan_url(self.site))
         self.assertEqual(response.status_code, 200)
         body = response.content.decode()
-        self.assertIn("Nothing is written to this object now", body)
+        self.assertIn("This object is not modified now", body)
         self.assertIn('data-field="description"', body)
         self.assertNotIn("PC Hidden tenant", body)  # the target form's selectors are API-driven
         data = {

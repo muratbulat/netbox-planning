@@ -33,7 +33,7 @@ objects can never be planned, whatever the settings say; change them
 directly. Fields that hold secrets (names containing `password`, `secret`,
 `token`, `passphrase`, `credential` or `private_key`, and write-only fields)
 are never recorded. If a change would consist only of such fields it is
-refused ("Nothing here can be planned."). Payloads are never written to logs.
+refused ("None of the submitted fields can be planned."). Payloads are never written to logs.
 
 ## Permissions
 
@@ -131,8 +131,8 @@ planned / approved / failed ──cancel──▶ cancelled
   the problem is fixed; fix the plan by cancelling and planning again if the
   values themselves are wrong.
 - **Cancel** is possible while the change is open (planned, approved or
-  failed). **Applied** and **Cancelled** changes are history and cannot be
-  edited or deleted.
+  failed). **Applied** and **Cancelled** changes are kept as a record and
+  cannot be edited or deleted.
 - Applying inside a netbox-branching branch is refused ("Switch to main to
   apply planned changes."); planned changes always live in main.
 
@@ -144,7 +144,7 @@ from*, *Live now* and *Planned to*. If a live value differs from *Planned
 from* the field is marked **changed since planning**. Apply then refuses
 until you tick **Overwrite the current values** (REST: `overwrite: true`);
 the overwritten values are recorded on the change. If the object was deleted
-the apply fails closed ("The target object no longer exists.").
+the apply fails closed ("The object this change targets has been deleted.").
 
 ### Warnings
 
@@ -210,7 +210,7 @@ planning and `overwrite` is not set, nothing is written and the answer is
 `409`:
 
 ```json
-{"detail": "The object changed since this was planned.", "stale": true,
+{"detail": "The object was modified after this change was planned.", "stale": true,
  "stale_fields": ["status"], "current_display": {"status": "active"}}
 ```
 

@@ -25,7 +25,7 @@ from netbox_planning.services import linking
 P = "plugins:netbox_planning"
 API = "plugins-api:netbox_planning-api"
 ACME = {"board__tenant__slug": "acme"}
-CANNOT_LINK = "You can't link an object you can't view."
+CANNOT_LINK = "You do not have permission to view this object, so it cannot be linked."
 
 
 def url(name, *args):

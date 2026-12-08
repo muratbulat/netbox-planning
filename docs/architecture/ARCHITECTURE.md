@@ -5,9 +5,8 @@ Status: design, for review before implementation. Target NetBox v4.7.6.
 `netbox-planning` is a NetBox plugin providing planning boards, tasks,
 milestones, a calendar, maintenance windows and outages, and planned
 changes to NetBox objects with preview, conflict detection, approval and
-audited application. Its behaviour is modelled on Danbyte's Planning and
-Calendar (v0.20.0); its implementation uses only NetBox's supported plugin
-API.
+audited application. Its implementation uses only NetBox's supported
+plugin API.
 
 Companion documents:
 
@@ -21,14 +20,14 @@ Companion documents:
 | Tests | [TEST_STRATEGY.md](TEST_STRATEGY.md) |
 | Supported versions | [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md) |
 | Milestones | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) |
-| Behavioural reference | [`docs/research/`](../research/) |
 
 ## 1. Goals and non-goals
 
 Goals:
 
-1. Feature parity with Danbyte Planning & Calendar where NetBox can carry it
-   (see the [parity matrix](../research/FEATURE_PARITY_MATRIX.md)).
+1. Complete planning and calendar features (boards, tasks, milestones,
+   calendar, maintenance windows, planned changes) wherever NetBox can carry
+   them.
 2. Feel like NetBox: generic list/detail/edit views, tables, filters,
    permissions, change log, journal, tags, custom fields, event rules,
    REST and GraphQL all behave as they do for core models.
@@ -43,7 +42,7 @@ Goals:
 
 Non-goals:
 
-- A monitoring or alerting system (Danbyte's alert silencing is omitted).
+- A monitoring or alerting system (no alert silencing).
 - A general ITSM/ticketing system (SLAs, customer portals, e-mail intake
   of tickets).
 - Replacing netbox-branching. Planned changes are field-level edits tied
@@ -183,8 +182,8 @@ midpoint; when no gap remains the column is renumbered in one transaction.
   target's REST serializer, which is the authority. There is no *Create a
   new task* option in the plan form yet: the task must exist.
 - `plan()` also requires `view` on the task; an unknown, hidden or
-  non-numeric target gives the same "You can't plan a change on an object you
-  can't view." Related objects named in the payload must be visible to the
+  non-numeric target gives the same "You do not have permission to view this
+  object, so no change can be planned for it." Related objects named in the payload must be visible to the
   planner (NetBox's own "Related object not found" message otherwise).
   Nothing is validated by writing: the serializer runs on a copy.
 - Lifecycle writes (`approve`, `revoke`, `cancel`, `update`, `delete`,
@@ -205,7 +204,7 @@ midpoint; when no gap remains the column is renumbered in one transaction.
 ### 4.3 Calendar
 
 `services.calendar.parse_query(params)` validates the request and
-`services.calendar.collect(user, query)` returns the Danbyte sources, each
+`services.calendar.collect(user, query)` returns the calendar sources, each
 queryset restricted with `.restrict(user, "view")` (constraints included),
 plus the subset the user may `change` (per-event `editable`). The REST
 endpoint renders it as the documented JSON or as FullCalendar events; the
@@ -254,7 +253,7 @@ Receivers and services emit planning events (assigned, queued, mention,
 comment, due). Delivery creates NetBox `extras.Notification` rows for the
 bell and, if enabled, e-mails rendered from plugin templates. Deliveries
 run in a background job on the `low` queue; if the queue is unavailable
-they run inline (Danbyte behaviour). A daily system job sends due
+they run inline. A daily system job sends due
 reminders.
 
 ## 5. Frontend
@@ -320,10 +319,10 @@ reminders.
 
 | Check | When | Result |
 |---|---|---|
-| **Stale target** (Danbyte parity) | Preview and apply | Fields whose live value differs from `before`. Apply refuses unless *overwrite* is confirmed; overwritten values are recorded in `before`. |
-| **Overlapping plans** (extension) | Plan, preview, approve | Other `planned`/`approved` changes on the same object touching the same keys; listed with their tasks. Warning, not a block. |
-| **Schedule** (extension) | Preview, calendar | Effective date outside the task's maintenance window; target object impacted by another open window overlapping the date; effective date inside a `change_freeze` window; effective date in the past. Warning. |
-| **Gone target** | Apply | Target deleted → apply fails closed ("The target object no longer exists."). |
+| **Stale target** | Preview and apply | Fields whose live value differs from `before`. Apply refuses unless *overwrite* is confirmed; overwritten values are recorded in `before`. |
+| **Overlapping plans** | Plan, preview, approve | Other `planned`/`approved` changes on the same object touching the same keys; listed with their tasks. Warning, not a block. |
+| **Schedule** | Preview, calendar | Effective date outside the task's maintenance window; target object impacted by another open window overlapping the date; effective date inside a `change_freeze` window; effective date in the past. Warning. |
+| **Gone target** | Apply | Target deleted → apply fails closed ("The object this change targets has been deleted."). |
 
 **As implemented (M4).** `services/conflicts.py` computes the maintenance
 part of the schedule checks, used by the calendar feed and the window page
@@ -365,7 +364,7 @@ warning appears on the change's page).
 | `require_approval` | `True` | Changes must be approved before apply. |
 | `allow_self_approval` | `False` | Four-eyes rule. |
 | `column_page_size` | `100` | Cards rendered per column before "show more". |
-| `calendar_max_days` | `800` | Maximum feed range (Danbyte limit). |
+| `calendar_max_days` | `800` | Maximum feed range in days. |
 | `email_notifications` | `True` | Send e-mail when NetBox `EMAIL` is configured and the user opted in. |
 | `reminder_lookahead_days` | `7` | Due-reminder window. |
 
@@ -376,15 +375,12 @@ warning appears on the change's page).
 | netbox-branching (NetBox Labs; *Limited Use* licence, not open source) | Branching stages every change-logged plugin model by default. Planning data (boards, tasks, windows, planned changes) is coordination data and must stay in **main**: when branching is installed, `ready()` registers a branching resolver (guarded by `apps.is_installed`, called through its public API, no code copied) that excludes `netbox_planning` models; the docs also give the `exempt_models` setting. v1 refuses to apply a planned change while a branch is active ("Switch to main to apply planned changes."). A later "branch mode" may link a change to a branch and gate its merge. |
 | netbox-change-control, netbox-change-approval | Overlapping approval workflows. When installed, document how to exempt `netbox_planning.*` from their gates (avoid double approval). Deferring our approval to them is a post-1.0 option. |
 | netbox-notices (jsenecal) | Overlaps on provider maintenance (its events require a provider). netbox-planning keeps its own `MaintenanceWindow` for internal work and impacts on any object; a later read-only calendar adapter shows netbox-notices events when installed. GraphQL names are prefixed to avoid its `maintenance`/`impact` fields. |
-| netbox-calendar (mattivaisanen) | Closest calendar competitor; its `calendar` URL prefix is avoided (we use `planning`). |
+| netbox-calendar (mattivaisanen) | Its `calendar` URL prefix is avoided (we use `planning`). |
 | netbox-vulnerabilities (planned) | Consumer of the integration API (§9). |
 
 Calendar adapters for other plugins (post-1.0) use an import-free registry:
 an adapter is registered only if `apps.is_installed(<app>)` and reads the
 other plugin's models through `apps.get_model()`.
-
-Competing-plugin findings are in
-[`docs/research/COMPETING_PLUGINS.md`](../research/COMPETING_PLUGINS.md).
 
 ## 9. Integration API for other plugins
 
@@ -414,16 +410,16 @@ netbox-planning never imports a consumer.
 |---|---|---|---|
 | AD-1 | Server-rendered NetBox views + HTMX; JS only for kanban and calendar | React SPA embedded in a page | Consistency with NetBox, permissions in templates, no build chain, smaller attack surface |
 | AD-2 | SortableJS for drag-and-drop | Native HTML5 DnD; dragula | Touch support, small, MIT, maintained, no deps |
-| AD-3 | FullCalendar standard (MIT) | Hand-written grid (Danbyte) | Month/week/day, drag, timezones and accessibility in one MIT bundle; ~6× less code to own |
-| AD-4 | Tags as labels | Separate `TaskLabel` model | Danbyte labels have no UI; NetBox tags already do colour, weight, filtering, API |
+| AD-3 | FullCalendar standard (MIT) | Hand-written grid | Month/week/day, drag, timezones and accessibility in one MIT bundle; ~6× less code to own |
+| AD-4 | Tags as labels | Separate `TaskLabel` model | NetBox tags already do colour, weight, filtering, API |
 | AD-5 | `users.Group` as team | Plugin `Team` model | NetBox groups already drive permissions and membership |
 | AD-6 | Template statuses = `TaskStatus` with `board=NULL` | `is_default` flag on board columns | One concept, no dedupe pass, clear UI ("Default columns") |
 | AD-7 | Planned changes validated and applied through the target's REST serializer | Model form; raw `setattr` | Same validation as API writes, works for plugin models, handles M2M and tags |
 | AD-8 | Approval as a custom ObjectPermission action `approve` | Separate approver group setting | Native permission model, constraints apply, auditable |
-| AD-9 | Plugin-owned, hashed, read-only feed tokens for iCal | NetBox API token in the URL (Danbyte) | Calendar URLs leak (sync services, logs); a leaked feed token exposes read-only calendar data and is revocable separately |
+| AD-9 | Plugin-owned, hashed, read-only feed tokens for iCal | NetBox API token in the URL | Calendar URLs leak (sync services, logs); a leaked feed token exposes read-only calendar data and is revocable separately |
 | AD-10 | NetBox core notifications + optional e-mail | Plugin bell | Bell, read state and subscriptions already exist in core |
-| AD-11 | Daily reminders as a NetBox system job | cron / systemd timer (Danbyte) | No host configuration; visible in *Jobs* |
-| AD-12 | Generic FK to `core.ObjectType` with integer ids | String labels + UUID (Danbyte) | NetBox convention; joins and permission checks work |
+| AD-11 | Daily reminders as a NetBox system job | cron / systemd timer | No host configuration; visible in *Jobs* |
+| AD-12 | Generic FK to `core.ObjectType` with integer ids | String labels + UUID | NetBox convention; joins and permission checks work |
 | AD-13 | Integration via `source`/`external_id` + `TaskReference` | Plugin-specific FKs | Keeps netbox-planning unaware of consumers |
 | AD-14 | FullCalendar **6.1.x** standard bundle (pinned, currently 6.1.22) | 7.1.x | 6.1 ships one ~285 kB file with CSS and no Temporal polyfill; 7.x is ~957 kB with separate theme CSS. Revisit when 6.1 stops receiving fixes. |
 | AD-15 | Planning models excluded from netbox-branching; apply refused inside a branch | Let tasks branch | Tasks and approvals must be visible to everyone regardless of branch; avoids merge conflicts on coordination data |

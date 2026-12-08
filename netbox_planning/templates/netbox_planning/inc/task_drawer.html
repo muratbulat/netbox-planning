@@ -202,7 +202,7 @@
           {% csrf_token %}{{ rows.description.etag }}
           <label class="visually-hidden" for="nbp-drawer-description">{% trans "Description" %}</label>
           <textarea name="description" id="nbp-drawer-description" rows="6" class="form-control nbp-description-input"
-                    placeholder="{% trans 'What needs to happen? Markdown works.' %}" data-initial="{{ task.description }}">{{ rows.description.description.value|default:'' }}</textarea>
+                    placeholder="{% trans 'Describe the work (Markdown supported).' %}" data-initial="{{ task.description }}">{{ rows.description.description.value|default:'' }}</textarea>
           {% for error in rows.description.description.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
           <div class="d-flex gap-2 mt-1">
             <button type="submit" class="btn btn-sm btn-primary">{% trans "Save description" %}</button>

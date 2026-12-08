@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0rc3] - 2026-12-09
+
+### Removed
+
+- Third-party product research, comparisons and reference screenshots
+  (`docs/research/`) and every reference to them. Validation and permission
+  messages were reworded; the Turkish catalogue is updated to match.
+
+### Changed
+
+- 28 user-facing texts are reworded (validation and permission errors, the
+  *My work* empty state, the quick-add and description placeholders, the
+  column weight help text and the plan-form banner). Meaning, HTTP status
+  codes and behaviour are unchanged; clients that match on message text must
+  be updated (see `docs/release-notes/0.1.0rc3.md`).
+
 ## [0.1.0rc2] - 2026-12-05
 
 ### Added
@@ -62,7 +78,6 @@ All notable changes to this project are documented here. The format follows
   used in the kanban view while it stays visible, opens the only visible board
   directly, or lists the visible boards; *Switch board* on the kanban view
   returns to the list (`docs/kanban.md`).
-- Research on Danbyte Planning & Calendar (v0.20.0) and competing NetBox plugins.
 - Architecture and implementation specification under `docs/architecture/`.
 - Development scaffold: packaging, plugin configuration without models, test runner,
   CI, PyPI publishing workflow and pre-commit configuration.

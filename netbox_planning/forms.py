@@ -335,7 +335,7 @@ class TaskForm(NetBoxModelForm):
         target = self._resolve_link_target()
         if target is None:
             # Missing, unlinkable and hidden objects get the same answer.
-            raise ValidationError(_("You can't link an object you can't view."))
+            raise ValidationError(_("You do not have permission to view this object, so it cannot be linked."))
         if user is None or not (
             user.has_perm("netbox_planning.add_taskobject") and user.has_perm("netbox_planning.change_task")
         ):
@@ -517,9 +517,11 @@ class TaskObjectForm(ChangelogMessageMixin, GenericObjectFormMixin, forms.ModelF
         if self.instance.pk:
             return self.cleaned_data
         if target is not None:
-            # Danbyte wording; also reported for objects that do not exist so nothing is disclosed.
+            # Also reported for objects that do not exist, so nothing is disclosed.
             if user is None or not can_view_object(user, target):
-                raise ValidationError({"object": _("You can't link an object you can't view.")})
+                raise ValidationError(
+                    {"object": _("You do not have permission to view this object, so it cannot be linked.")}
+                )
             self.instance.object = target
         if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
             raise ValidationError({"task": _("You need permission to change this task to link objects to it.")})
@@ -592,8 +594,10 @@ class TaskObjectLinkForm(ChangelogMessageMixin, forms.ModelForm):
         if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
             raise ValidationError({"task": _("You need permission to change this task to link objects to it.")})
         if objects and (user is None or any(not can_view_object(user, obj) for obj in objects)):
-            # Danbyte wording; also reported for objects that do not exist so nothing is disclosed.
-            raise ValidationError({"objects": _("You can't link an object you can't view.")})
+            # Also reported for objects that do not exist, so nothing is disclosed.
+            raise ValidationError(
+                {"objects": _("You do not have permission to view this object, so it cannot be linked.")}
+            )
         return self.cleaned_data
 
     def _post_clean(self):
@@ -799,7 +803,7 @@ class MaintenanceWindowForm(PrimaryModelForm):
                     getattr(self.instance, "_planning_user", None),
                     window,
                     specs,
-                    message="You can't record an impact on an object you can't view.",
+                    message="You do not have permission to view this object, so no impact can be recorded on it.",
                 )
             except (PermissionDenied, ValidationError) as e:
                 messages = e.messages if isinstance(e, ValidationError) else [str(e)]
@@ -916,7 +920,9 @@ class MaintenanceImpactForm(ChangelogMessageMixin, GenericObjectFormMixin, forms
         if target is not None:
             # SECURITY_AND_PERMISSIONS 1.2: recording an impact needs view on the target.
             if user is None or not can_view_object(user, target):
-                raise ValidationError({"object": _("You can't record an impact on an object you can't view.")})
+                raise ValidationError(
+                    {"object": _("You do not have permission to view this object, so no impact can be recorded on it.")}
+                )
             self.instance.object = target
         return self.cleaned_data
 
@@ -1049,7 +1055,7 @@ class QuickAddForm(forms.Form):
 
 
 class AddColumnForm(forms.Form):
-    """Add a column (status) from the board's rail; the group defaults to *unstarted* (Danbyte W10)."""
+    """Add a column (status) from the board's rail; the group defaults to *unstarted*."""
 
     name = forms.CharField(label=_("Column name"), max_length=64, strip=True)
 
@@ -1068,7 +1074,7 @@ class TaskFieldForm(forms.ModelForm):
     """
     One property of a task, edited inline in the drawer (UI_UX_SPECIFICATION 4.6). The form keeps only the fields
     of ``group`` (see GROUPS); validation is the model's (``Task.clean()`` runs on every save, so the cross-field
-    rules of the full form apply: status and milestone of the board, due after start, a time needs its date).
+    rules of the full form apply: status and milestone of the board, due after start, a time requires a date).
     Choices are limited to what the editor may view. Values of many-to-many fields that the editor cannot see
     (assignees, tags) are kept when the field is saved, so an edit never removes what the editor could not see.
     """
@@ -1174,7 +1180,7 @@ class TaskFieldForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        # Clearing a date clears its time (Danbyte drawer behaviour), instead of failing "A time needs its date".
+        # Clearing a date clears its time, instead of failing with "Set a date before setting a time."
         for date_name, time_name in (("start_date", "start_time"), ("due_date", "due_time")):
             if date_name in self.fields and not data.get(date_name):
                 data[time_name] = None

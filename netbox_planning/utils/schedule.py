@@ -1,9 +1,9 @@
 """
-Schedule label of a task card (UI_UX_SPECIFICATION 4.3, after Danbyte ``task-card.tsx:76-109``).
+Schedule label of a task card (UI_UX_SPECIFICATION 4.3).
 
 Computed on the server in the viewer's calendar time zone (``today``/``now_time`` come from
 services.calendar.local_now). Dates are ISO 8601 (language-independent); the words are translated. A closed task
-never reads as overdue: it shows when it was closed (fixes Danbyte's "4 days overdue" on a Done card).
+never reads as overdue: it shows when it was closed (never "4 days overdue" on a Done card).
 """
 
 from dataclasses import dataclass

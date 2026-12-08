@@ -17,7 +17,7 @@ __all__ = (
 
 
 class TaskObject(ChangeLoggedModel):
-    """Links a task to any NetBox object (Danbyte planning.TaskLink)."""
+    """Links a task to any NetBox object."""
 
     task = models.ForeignKey(
         to="netbox_planning.Task", on_delete=models.CASCADE, related_name="object_links", verbose_name=_("task")
@@ -65,8 +65,7 @@ class TaskObject(ChangeLoggedModel):
                 or original["object_type_id"] != self.object_type_id
                 or original["object_id"] != self.object_id
             ):
-                # Danbyte: "Links cannot be retargeted; delete and re-add."
-                raise ValidationError(_("Links cannot be retargeted; delete and re-add."))
+                raise ValidationError(_("A link's object is fixed; delete the link and create a new one."))
         # Validates that the target exists (BaseModel.clean).
         super().clean()
 

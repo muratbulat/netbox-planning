@@ -2,11 +2,8 @@
 
 Status: design, for review before implementation. Target NetBox v4.7.6.
 
-The UI follows NetBox's own patterns first and Danbyte's interaction design
-second. Component-level mapping from Danbyte is in
-[UI_COMPONENT_INVENTORY.md](../research/UI_COMPONENT_INVENTORY.md);
-screenshots of the reference are in
-[`docs/research/references/screenshots/`](../research/references/screenshots/).
+The UI follows NetBox's own patterns. Screenshots of the built plugin are in
+[`docs/images/`](../images/).
 
 ## 1. Principles
 
@@ -24,8 +21,7 @@ screenshots of the reference are in
    cannot use (`perms` / `{% if request.user|can_change:obj %}`); the server
    re-checks every write.
 5. **Confirmation for consequential actions.** Deleting, approving and
-   applying go through confirmation views. Danbyte applies a planned change
-   with no confirmation (live-observed); the port does not.
+   applying go through confirmation views.
 
 ## 2. Navigation
 
@@ -63,7 +59,7 @@ M5 (`navigation.py`):
 - Row: title (opens the M3 task drawer; `?task=<pk>` deep link), board
   (only if `board_visible`), status badge (only if `status_visible`),
   priority, schedule label, team/assignees per the card rules (4.3).
-- Empty state "Nothing assigned to you. Enjoy it."; without `view_task` the
+- Empty state "You have no assigned tasks."; without `view_task` the
   empty state without any task query.
 - Links: Calendar (with `view_task`), Calendar feeds, notification
   preferences (`/user/preferences/`).
@@ -86,10 +82,8 @@ M5 (`navigation.py`):
 
 Generic `ObjectListView`. Columns: Name (link to kanban), Tenant,
 Description, Tasks, Open tasks, Tags, Last updated; default ordering by
-name. Filters: q, tenant, tag, owner. Empty state text adapted from Danbyte
-(`routes/planning.index.tsx`): "No boards yet. A board is a kanban surface
-for a team or a project — "DC migration", "Daily ops". Tasks on it can link
-straight to devices, prefixes, circuits and anything else in NetBox."
+name. Filters: q, tenant, tag, owner. Empty state: NetBox's standard empty
+table.
 
 Board edit form: Name, Slug (auto), Tenant, Description, Owner, Tags,
 Comments, custom fields. On create, a help text explains seeded columns:
@@ -145,8 +139,7 @@ the URL is shareable.
 - One column per status, ordered by weight then name; a coloured status
   badge, card count, and *+* (quick-add).
 - Column body: cards ordered by weight. When a column has more than
-  `column_page_size` cards, a "Show N more" button loads the rest
-  (Danbyte loads at most 500 tasks per board).
+  `column_page_size` cards, a "Show N more" button loads the rest.
 - Footer: dashed "+ Add task" (quick-add).
 - After the last column, with `add_taskstatus`: dashed *Add column* rail
   (inline name input, Enter creates with group *unstarted*) and a link
@@ -167,7 +160,7 @@ drawer:
 4. Footer: schedule label with tone; milestone flag + name; icons for
    description, open planned changes (count) and references (e.g. CVE).
 
-Schedule label (Danbyte `task-card.tsx:76-109`), computed server-side in
+Schedule label, computed server-side in
 the user's timezone:
 
 | Situation | Text | Tone |
@@ -195,8 +188,7 @@ The last row fixes the live-observed quirk where a Done card still reads
 - `onEnd` → `POST /api/plugins/planning/tasks/{id}/move/` with
   `{status, before, after}` (neighbour ids) and the CSRF token;
 - success: update counts; failure: move the card back to its origin index
-  and show a toast with the server's message (Danbyte shows "Failed to
-  fetch" and snaps back);
+  and show a toast with the server's message;
 - users without `change_task` get no Sortable instance (cards still open
   the drawer).
 
@@ -205,12 +197,12 @@ offer *Move to → <status>* and *Move up / Move down*.
 
 ### 4.5 Quick-add
 
-Inline input "Task title — Enter to add" at the bottom of the column
-(Danbyte places it at the top; bottom matches where the card lands).
+Inline input "New task title, then press Enter" at the bottom of the
+column, where the new card lands.
 Enter posts `tasks/quick-add/` via HTMX and inserts the returned card;
 the input stays open for the next title. Esc closes. Empty input does
 nothing. Default status for *Add task* outside a column: the leftmost
-non-closed column (Danbyte `use-create-task.ts:197-206`).
+non-closed column.
 
 ### 4.6 Task drawer
 
@@ -228,7 +220,7 @@ loading the board with it opens the drawer). Content:
   Milestone, Start (date + optional time), Due (date + optional time),
   Maintenance window, Tags, Schedule (read-only label).
 - Description: rendered markdown; *Edit* switches to a textarea
-  ("What needs to happen? Markdown works.").
+  ("Describe the work (Markdown supported).").
 - **Linked objects** grouped by type, with *Link objects* (type selector →
   multi-select) and per-row *Plan change* and remove.
 - **References** (CVE etc.) with add/remove.
@@ -257,9 +249,9 @@ planned-change summary, maintenance window panel, tags, custom fields.
   selector (with "Create a new task" option that opens a compact task form
   in a modal), a field picker listing the target model's editable fields,
   and for each picked field the target's own form widget pre-filled with
-  the live value. Help text adapted from Danbyte's plan-mode banner:
-  "Saving records what you changed on the task. Nothing is written to this
-  object now — someone applies it when the work is done."
+  the live value. Help text: "Saving stores your edits as a planned change
+  on the task. This object is not modified now; the change is applied later,
+  when the work is done."
 - **Detail page**: diff table *Field | Planned from | Live now | Planned
   to*; rows where live ≠ planned-from are highlighted *changed since
   planned*; conflicts panel (overlapping plans, schedule); state timeline
@@ -288,9 +280,9 @@ planned-change summary, maintenance window panel, tags, custom fields.
   Bootstrap modal (board among the boards the user may view, title, optional
   due date) that POSTs to `planned-changes/plan/new-task/` (201
   `{id, display}` / 400 `{errors}` / 403); `plan_change.js` adds the task to
-  the selector and selects it. Banner: "Saving records what you changed on the task. Nothing is
-  written to this object now - someone applies it when the work is done."
-  (with an em dash).
+  the selector and selects it. Banner: "Saving stores your edits as a planned change on the
+  task. This object is not modified now; the change is applied later, when
+  the work is done."
 - **Detail page**: *Changes* table (*Field | Planned from | Live now | Planned
   to*, stale rows badged *changed since planning*), *Warnings* panel, a
   *Planned change* summary, a *Timeline* (planned, approved, applied, failed,
@@ -310,7 +302,7 @@ planned-change summary, maintenance window panel, tags, custom fields.
 
 ## 7. Calendar (`/plugins/planning/calendar/`)
 
-FullCalendar standard bundle, configured to match Danbyte:
+FullCalendar standard bundle, configured as follows:
 
 | Option | Value |
 |---|---|
@@ -429,8 +421,8 @@ undated last, due time, priority, title); columns Task (link to the task
 page), Board, Status (each "—" when not visible), Priority, Due (schedule
 label, overdue highlighted). Config: max rows (1–50, default 10), include
 team-queued tasks (default yes; off = assigned only). Footer: "N open
-tasks" when more exist, and *Open My work*. Empty: "Nothing assigned to
-you. Enjoy it." Bootstrap classes only (the dashboard does not load the
+tasks" when more exist, and *Open My work*. Empty: "You have no assigned
+tasks." Bootstrap classes only (the dashboard does not load the
 plugin CSS).
 
 ## 11. Visual language

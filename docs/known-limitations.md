@@ -1,4 +1,4 @@
-# Known limitations (0.1.0rc2)
+# Known limitations (0.1.0rc3)
 
 ## Planned changes
 

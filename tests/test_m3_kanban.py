@@ -136,7 +136,7 @@ class MoveServiceTest(PermissionMixin, BoardFixture, TestCase):
         self.grant(TaskStatus, ["view"])
         with self.assertRaises(task_service.ValidationError) as ctx:
             task_service.move(self.user, a, self.other_todo)
-        self.assertIn("Status belongs to a different board.", str(ctx.exception))
+        self.assertIn("This status is on another board.", str(ctx.exception))
         a.refresh_from_db()
         self.assertEqual(a.status, self.todo)
 
@@ -605,7 +605,7 @@ class DrawerTest(PermissionMixin, BoardFixture, TestCase):
         response = self.field(task, "due", {"due_date": "2026-12-01"})
         self.assertEqual(response.status_code, 400)
         data = response.json()
-        self.assertIn("Due date is before the start date.", json.dumps(data["errors"]))
+        self.assertIn("The due date cannot be earlier than the start date.", json.dumps(data["errors"]))
         self.assertIn('value="2026-12-01"', data["drawer"])
         response = self.field(task, "title", {"title": ""})
         self.assertEqual(response.status_code, 400)
@@ -884,7 +884,7 @@ class ReviewFixesTest(PermissionMixin, BoardFixture, TestCase):
         Task.objects.filter(pk=task.pk).update(due_date=datetime.date(2026, 12, 1))
         response = self.field(task, "start", {"start_date": "2026-12-10"})
         self.assertEqual(response.status_code, 400)
-        self.assertIn("Due date is before the start date.", json.dumps(response.json()["errors"]))
+        self.assertIn("The due date cannot be earlier than the start date.", json.dumps(response.json()["errors"]))
         self.assertIn("drawer", response.json())
         # A task whose stored dates are already inconsistent: saving its title reports it instead of failing.
         Task.objects.filter(pk=task.pk).update(start_date=datetime.date(2026, 12, 10))

@@ -15,8 +15,6 @@ internet access. Versions and SHA-256 digests are pinned in
 FullCalendar premium plugins (e.g. resource timeline) are not used: they
 are not MIT-licensed.
 
-Danbyte (Apache-2.0) is credited in [`NOTICE`](NOTICE).
-
 ## FullCalendar
 
 Copied verbatim from `package/LICENSE.md` of `fullcalendar-6.1.22.tgz`

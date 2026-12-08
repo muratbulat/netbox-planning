@@ -53,7 +53,7 @@
       <div class="card" data-testid="my-work-empty">
         <div class="card-body text-center py-5">
           <i class="mdi mdi-check-circle-outline text-success nbp-my-work-empty-icon" aria-hidden="true"></i>
-          <p class="h3 mt-2 mb-1">{% trans "Nothing assigned to you. Enjoy it." %}</p>
+          <p class="h3 mt-2 mb-1">{% trans "You have no assigned tasks." %}</p>
           {% if not can_view %}
             <p class="text-secondary mb-0">{% trans "You don't have permission to view tasks." %}</p>
           {% elif scope == "team" %}

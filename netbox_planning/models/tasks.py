@@ -15,7 +15,7 @@ __all__ = ("Task",)
 
 
 class Task(NoModelDocsMixin, NetBoxModel):
-    """A unit of work on a board (Danbyte planning.Task). Labels are NetBox tags."""
+    """A unit of work on a board. Labels are NetBox tags."""
 
     board = models.ForeignKey(
         to="netbox_planning.Board", on_delete=models.CASCADE, related_name="tasks", verbose_name=_("board")
@@ -25,7 +25,7 @@ class Task(NoModelDocsMixin, NetBoxModel):
     )
     title = models.CharField(verbose_name=_("title"), max_length=255)
     description = models.TextField(
-        verbose_name=_("description"), blank=True, help_text=_("What needs to happen? Markdown works.")
+        verbose_name=_("description"), blank=True, help_text=_("Describe the work (Markdown supported).")
     )
     priority = models.CharField(
         verbose_name=_("priority"), max_length=10, choices=TaskPriorityChoices, default=TaskPriorityChoices.NONE
@@ -125,7 +125,7 @@ class Task(NoModelDocsMixin, NetBoxModel):
 
     @property
     def due_key(self):
-        """Identifies the current due moment; overdue dismissals re-arm when it changes (Danbyte task_due_key)."""
+        """Identifies the current due moment; overdue dismissals re-arm when it changes."""
         if not self.due_date:
             return ""
         if not self.due_time:
@@ -142,17 +142,16 @@ class Task(NoModelDocsMixin, NetBoxModel):
     def clean(self):
         super().clean()
         errors = {}
-        # Messages follow Danbyte planning/serializers.py:213-243.
         if self.board_id and self.status_id and self.status.board_id != self.board_id:
-            errors["status"] = _("Status belongs to a different board.")
+            errors["status"] = _("This status is on another board.")
         if self.board_id and self.milestone_id and self.milestone.board_id != self.board_id:
-            errors["milestone"] = _("Milestone belongs to a different board.")
+            errors["milestone"] = _("This milestone is on another board.")
         if self.start_date and self.due_date and self.due_date < self.start_date:
-            errors["due_date"] = _("Due date is before the start date.")
+            errors["due_date"] = _("The due date cannot be earlier than the start date.")
         if self.start_time and not self.start_date:
-            errors["start_time"] = _("A time needs its date.")
+            errors["start_time"] = _("Set a date before setting a time.")
         if self.due_time and not self.due_date:
-            errors["due_time"] = _("A time needs its date.")
+            errors["due_time"] = _("Set a date before setting a time.")
         if bool(self.source) != bool(self.external_id):
             errors["external_id" if self.source else "source"] = _("Source and external ID are set together.")
         if errors:

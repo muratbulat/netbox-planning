@@ -46,7 +46,7 @@ apply, so approval can be limited, e.g. to changes whose
 | Create a task on a board | `add_task` (constraints evaluated against the new task, e.g. `{"board__slug": "noc"}`) |
 | Move a task (drag) | `change_task` on the task, before and after the move |
 | Edit columns | `add/change/delete_taskstatus` |
-| Link an object to a task | `change_task` + `add_taskobject` + **`view` on the target object** (Danbyte: "You can't link an object you can't view.") |
+| Link an object to a task | `change_task` + `add_taskobject` + **`view` on the target object** ("You do not have permission to view this object, so it cannot be linked.") |
 | See a linked object | `view_taskobject` + **`view` on the target**; links to hidden targets are excluded by `restrict()` everywhere (M1) |
 | Link several objects at once (form, REST `link`, `upsert`, integration API) | as above for **every** object; one missing or hidden object refuses the whole request, nothing is linked (M2) |
 | Upsert a task by source and external ID (REST) | `add_task` + `change_task` and a write-enabled token; an existing task needs `change` on it (constraints included) (M2) |
@@ -73,8 +73,7 @@ directly. Approval is a separate gate, not a substitute.
 
 ### 1.3 Tenancy
 
-Danbyte isolates tenants by a mandatory column and session tenant.
-netbox-planning relies on ObjectPermission constraints instead, e.g.:
+netbox-planning isolates tenants with ObjectPermission constraints, e.g.:
 
 ```json
 {"board__tenant__slug": "acme"}           // on Task, Milestone, TaskStatus
@@ -94,9 +93,9 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | T2 | Editing a plan after approval | Payload immutable after creation; only `note`/`planned_for` editable while `planned` or `approved`; approval revoked automatically (and journaled) if `planned_for` changes after approval. |
 | T3 | Stale apply overwrites newer edits | Stale detection on `before` vs live; overwrite needs an explicit checkbox; overwritten values recorded. |
 | T4 | Planning changes to security-sensitive models (users, groups, permissions, tokens, config) | Hard deny-list independent of settings: `users.*`, `core.*` internals, `extras.configrevision`, `extras.script`-like executables, this plugin's models. |
-| T5 | Secrets captured in a payload | Write-only serializer fields and names matching `(?:^|_)(password|passwd|secret|token|passphrase|credential|private_key)(?:$|_|s$)` are stripped at plan time (Danbyte rule); payloads never logged. |
+| T5 | Secrets captured in a payload | Write-only serializer fields and names matching `(?:^|_)(password|passwd|secret|token|passphrase|credential|private_key)(?:$|_|s$)` are stripped at plan time; payloads never logged. |
 | T6 | Information disclosure through linked-object chips, calendar, feeds, notifications | Linked objects the viewer cannot `view` are shown as "Restricted object" without name; calendar and feed restrict every source; notifications created only for users who can view the task at send time. |
-| T7 | iCal URL leakage (calendar sync services, proxies, logs) | Plugin feed tokens: random 40-char, stored as SHA-256, revocable, optional expiry, read-only, scoped to calendar data; never a NetBox API token in a URL (Danbyte and netbox-notices do this). |
+| T7 | iCal URL leakage (calendar sync services, proxies, logs) | Plugin feed tokens: random 40-char, stored as SHA-256, revocable, optional expiry, read-only, scoped to calendar data; never a NetBox API token in a URL. |
 | T8 | CSRF on HTMX and drag endpoints | All writes are POST/PATCH with NetBox's CSRF token (HTMX `hx-headers`, fetch header); API token requests are CSRF-exempt per DRF rules. |
 | T9 | XSS via task title/description, status names, colours | Django autoescaping; markdown through NetBox's sanitising `markdown` filter; colours validated by `ColorField` (hex only); JSON for FullCalendar emitted with `json_script`/DRF, titles inserted as text, never HTML. |
 | T10 | Stored XSS / injection in ICS | RFC 5545 TEXT escaping and line folding; no user HTML in feeds. |
@@ -230,7 +229,7 @@ Changes from the M6 security review and the M7 backlog (commits `5bc7128`,
 | Any create/update/delete of plugin models | `core.ObjectChange` (NetBox change log), with user, request id, pre/post data; integration API calls outside a request get their own request id |
 | Link removed because its object was deleted | ObjectChange (delete) on the link, attributed to the deleting user; *info* journal entry on the task without the object's name |
 | Approve, revoke, apply, cancel, fail | ObjectChange on the PlannedChange (state fields) + journal entry on the task |
-| Apply writing to a target object | ObjectChange on the **target** by the applying user, same `request_id` stored on the PlannedChange; journal entry on the target "Applied planned change #N: Field: from → to". **Deviation (M6, deliberate):** the target's journal names the change number, not the task title as Danbyte does, so a reader of the object's journal (who may not view the task) learns nothing about the task. The task's journal entry ("Planned change #N applied to <object>") is visible only to readers of the task. |
+| Apply writing to a target object | ObjectChange on the **target** by the applying user, same `request_id` stored on the PlannedChange; journal entry on the target "Applied planned change #N: Field: from → to". **Deviation (M6, deliberate):** the target's journal names the change number, not the task title, so a reader of the object's journal (who may not view the task) learns nothing about the task. The task's journal entry ("Planned change #N applied to <object>") is visible only to readers of the task. |
 | Feed token create/change/enable/disable/revoke | ObjectChange is not used (token model is not change-logged); a log line on the `netbox_planning.security` logger with user pk, token pk and prefix (changes: field names only), never the secret; unusable tokens at DEBUG. The *Created* and *Last used* columns of the user's token list serve as the journal-style record |
 | Background jobs | NetBox `core.Job` records with logs |
 

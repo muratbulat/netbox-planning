@@ -159,17 +159,17 @@ class DismissViewTest(IntegrationBase):
         bobs = self.task("Bob's", due=self.today - DAY, assignees=[bob])
         response = self.client.post(self.url(bobs), **headers)
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()["detail"], "Only the task's assignees can dismiss this.")
+        self.assertEqual(response.json()["detail"], "Only assignees of this task can dismiss the warning.")
         undated = self.task("Undated")
         response = self.client.post(self.url(undated), HTTP_X_REQUESTED_WITH="fetch")
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["detail"], "This task has no due date.")
+        self.assertEqual(response.json()["detail"], "There is no due date on this task.")
         self.assertEqual(TaskOverdueDismissal.objects.count(), 1)
 
     def test_form_errors_become_messages(self):
         undated = self.task("Undated")
         response = self.client.post(self.url(undated), {"return_url": self.site.get_absolute_url()}, follow=True)
-        self.assertContains(response, "This task has no due date.")
+        self.assertContains(response, "There is no due date on this task.")
 
     def test_hidden_or_unknown_task_is_404(self):
         hidden = self.task("Hidden", board=self.hidden_board, due=self.today - DAY)

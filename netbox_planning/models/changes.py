@@ -17,7 +17,8 @@ class PlannedChange(NoModelDocsMixin, NetBoxModel):
     """
     A field-level edit (or a new object) recorded on a task now and applied later, after approval (DATA_MODEL
     4.10, ARCHITECTURE 4.2). Lifecycle and every write go through ``services.planned_changes``: once created only
-    ``note`` and ``planned_for`` may change, and only while ``planned``; applied and cancelled rows are history.
+    ``note`` and ``planned_for`` may change, and only while ``planned``; applied and cancelled rows are kept as a
+    record.
     """
 
     task = models.ForeignKey(

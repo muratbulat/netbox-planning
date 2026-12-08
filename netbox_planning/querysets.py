@@ -23,7 +23,7 @@ class TaskQuerySet(RestrictedQuerySet):
 
     def for_user(self, user):
         """
-        "My work" (Danbyte planning/viewsets.py _mine_q): tasks assigned to the user, or queued on
+        "My work": tasks assigned to the user, or queued on
         one of the user's teams with nobody assigned yet.
         """
         if user is None or not user.is_authenticated:
@@ -37,7 +37,7 @@ class TaskQuerySet(RestrictedQuerySet):
     def overdue(self, today, now_time=None):
         """
         Open tasks past due. A date-only task due today is not overdue; a task due today with a
-        due time is overdue once that time has passed (Danbyte viewsets.py:180-187).
+        due time is overdue once that time has passed.
         """
         query = Q(due_date__lt=today)
         if now_time is not None:
@@ -50,8 +50,8 @@ class TaskQuerySet(RestrictedQuerySet):
 
     def in_range(self, start, end):
         """
-        Tasks whose scheduled span overlaps the half-open date range [start, end) (Danbyte calendar
-        overlap rule). The span runs from the start date to the due date, both inclusive; a task with
+        Tasks whose scheduled span overlaps the half-open date range [start, end).
+        The span runs from the start date to the due date, both inclusive; a task with
         only one of the two dates occupies that single day.
         """
         span_start = Coalesce("start_date", "due_date")

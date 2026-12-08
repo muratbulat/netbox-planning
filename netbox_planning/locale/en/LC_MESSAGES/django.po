@@ -23,7 +23,7 @@ msgid ""
 "a calendar"
 msgstr ""
 
-msgid "Only the task's assignees can dismiss this."
+msgid "Only assignees of this task can dismiss the warning."
 msgstr ""
 
 #, python-brace-format
@@ -43,10 +43,10 @@ msgstr ""
 msgid "Related object not found using the provided attributes: {id}"
 msgstr ""
 
-msgid "You can't link an object you can't view."
+msgid "You do not have permission to view this object, so it cannot be linked."
 msgstr ""
 
-msgid "You can't record an impact on an object you can't view."
+msgid "You do not have permission to view this object, so no impact can be recorded on it."
 msgstr ""
 
 msgid "Impacts are given on create; change them through maintenance-impacts/."
@@ -818,7 +818,7 @@ msgstr ""
 msgid "weight"
 msgstr ""
 
-msgid "Lower weights order columns left to right."
+msgid "Columns are ordered by weight, lowest on the left."
 msgstr ""
 
 msgid "description"
@@ -923,7 +923,7 @@ msgstr ""
 msgid "Objects of this type cannot be linked to tasks."
 msgstr ""
 
-msgid "Links cannot be retargeted; delete and re-add."
+msgid "A link's object is fixed; delete the link and create a new one."
 msgstr ""
 
 msgid "scheme"
@@ -990,10 +990,10 @@ msgstr ""
 msgid "This provider already has a window with this reference."
 msgstr ""
 
-msgid "A maintenance window needs an end."
+msgid "Maintenance windows require an end time."
 msgstr ""
 
-msgid "ETR belongs to outages; maintenance has ends_at."
+msgid "Estimated restoration applies only to outages; set an end time for maintenance."
 msgstr ""
 
 msgid "Ends before it starts."
@@ -1017,7 +1017,7 @@ msgstr ""
 msgid "Objects of this type cannot be impacted."
 msgstr ""
 
-msgid "An impact can't be retargeted - remove and re-add."
+msgid "The object of an impact is fixed; delete the impact and add a new one."
 msgstr ""
 
 msgid "user"
@@ -1083,7 +1083,7 @@ msgstr ""
 msgid "title"
 msgstr ""
 
-msgid "What needs to happen? Markdown works."
+msgid "Describe the work (Markdown supported)."
 msgstr ""
 
 msgid "priority"
@@ -1133,16 +1133,16 @@ msgstr ""
 msgid "tasks"
 msgstr ""
 
-msgid "Status belongs to a different board."
+msgid "This status is on another board."
 msgstr ""
 
-msgid "Milestone belongs to a different board."
+msgid "This milestone is on another board."
 msgstr ""
 
-msgid "Due date is before the start date."
+msgid "The due date cannot be earlier than the start date."
 msgstr ""
 
-msgid "A time needs its date."
+msgid "Set a date before setting a time."
 msgstr ""
 
 msgid "Source and external ID are set together."
@@ -1341,7 +1341,7 @@ msgstr ""
 msgid "At most {count} items can be given at once."
 msgstr ""
 
-msgid "Impact on an object this token cannot view."
+msgid "This token has no view access to an affected object."
 msgstr ""
 
 msgid "You need permission to add impacts."
@@ -1401,7 +1401,7 @@ msgstr ""
 msgid "No due date"
 msgstr ""
 
-msgid "This task has no due date."
+msgid "There is no due date on this task."
 msgstr ""
 
 #, python-brace-format
@@ -1439,38 +1439,37 @@ msgstr ""
 msgid "Unknown object type."
 msgstr ""
 
-msgid "Users, groups and permissions are changed directly, not planned."
+msgid "Users, groups and permissions cannot be changed through planned changes."
 msgstr ""
 
-msgid "Provide the form's field values."
+msgid "Enter at least one field value."
 msgstr ""
 
-msgid "An edit needs the object it edits."
+msgid "Choose the object this change edits."
 msgstr ""
 
-msgid "You can't plan a change on an object you can't view."
+msgid "You do not have permission to view this object, so no change can be planned for it."
 msgstr ""
 
-msgid "Nothing changed - no plan was recorded."
+msgid "No field differs from its current value, so no change was planned."
 msgstr ""
 
-msgid "Nothing here can be planned."
+msgid "None of the submitted fields can be planned."
 msgstr ""
 
 msgid "You don't have permission to plan changes on this task."
 msgstr ""
 
-msgid ""
-"A planned change can't be retargeted or rewritten; delete it and plan again."
+msgid "The target and payload of a planned change are fixed; delete it and plan a new change."
 msgstr ""
 
-msgid "Applied and cancelled changes are history - they can't be deleted."
+msgid "Applied and cancelled changes are kept as a record and cannot be deleted."
 msgstr ""
 
-msgid "The target object no longer exists."
+msgid "The object this change targets has been deleted."
 msgstr ""
 
-msgid "The object changed since this was planned."
+msgid "The object was modified after this change was planned."
 msgstr ""
 
 msgid "Switch to main to apply planned changes."
@@ -1744,7 +1743,7 @@ msgstr ""
 msgid "New task in %(name)s"
 msgstr ""
 
-msgid "Task title — Enter to add"
+msgid "New task title, then press Enter"
 msgstr ""
 
 msgid "Add column"
@@ -2091,7 +2090,7 @@ msgid_plural "%(counter)s open tasks"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Nothing assigned to you. Enjoy it."
+msgid "You have no assigned tasks."
 msgstr ""
 
 msgid "You don't have permission to view tasks."
@@ -2183,7 +2182,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The object changed since this was planned. Tick “Overwrite” to apply anyway."
+"The object was modified after this change was planned. Tick “Overwrite” to apply anyway."
 msgstr ""
 
 msgid "Apply this change now"
@@ -2211,9 +2210,7 @@ msgstr ""
 msgid "Plan a new %(type)s"
 msgstr ""
 
-msgid ""
-"Saving records what you changed on the task. Nothing is written to this "
-"object now — someone applies it when the work is done."
+msgid "Saving stores your edits as a planned change on the task. This object is not modified now; the change is applied later, when the work is done."
 msgstr ""
 
 msgid "Create a new task"

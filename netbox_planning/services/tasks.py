@@ -40,7 +40,7 @@ __all__ = (
 # Marked for extraction here, translated where raised (gettext at call time).
 NOT_ALLOWED_TO_MOVE = gettext_noop("You don't have permission to move this task.")
 NOT_ALLOWED_TO_ADD = gettext_noop("You don't have permission to add tasks to this board.")
-OTHER_BOARD = gettext_noop("Status belongs to a different board.")
+OTHER_BOARD = gettext_noop("This status is on another board.")
 MOVED_MEANWHILE = gettext_noop("The task was changed by someone else in the meantime. Reload and try again.")
 NEIGHBOUR_MOVED = gettext_noop(
     "The board changed in the meantime: the task next to the drop position is no longer there."

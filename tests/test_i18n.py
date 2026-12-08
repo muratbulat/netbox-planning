@@ -269,8 +269,8 @@ class PageLanguageTest(I18nTestBase):
     def test_validation_messages(self):
         other = Board.objects.create(name="Other", slug="other")
         data = {"board": self.board.pk, "status": other.statuses.first().pk, "title": "Mixed", "priority": "none"}
-        self.assertContains(self.post_in("en", url("task_add"), data), "Status belongs to a different board.")
-        self.assertContains(self.post_in("tr", url("task_add"), data), "Durum başka bir panoya ait.")
+        self.assertContains(self.post_in("en", url("task_add"), data), "This status is on another board.")
+        self.assertContains(self.post_in("tr", url("task_add"), data), "Bu durum başka bir panoda.")
 
     def test_detail_edit_and_delete_pages(self):
         reference = TaskReference.objects.create(task=self.task, scheme="ticket", identifier="INC-7")
@@ -330,8 +330,8 @@ class APILanguageTest(LanguageMixin, APITestCase):
         payload = {"board": board.pk, "status": other.statuses.first().pk, "title": "Mixed"}
         path = reverse("plugins-api:netbox_planning-api:task-list")
         for language, message in (
-            ("en", "Status belongs to a different board."),
-            ("tr", "Durum başka bir panoya ait."),
+            ("en", "This status is on another board."),
+            ("tr", "Bu durum başka bir panoda."),
         ):
             with self.subTest(language=language):
                 response = self.client.post(path, payload, format="json", HTTP_ACCEPT_LANGUAGE=language, **self.header)

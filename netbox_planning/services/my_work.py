@@ -3,7 +3,7 @@ My work (M5; UI_UX 2 and 10, API_SPECIFICATION 3.3): the user's open tasks group
 warning on object pages and its dismissal.
 
 "My work" is ``TaskQuerySet.for_user``: tasks assigned to the user, or queued on one of the user's teams with nobody
-assigned (Danbyte ``_mine_q``). Every query starts from ``Task.objects.restrict(user, "view")``, so a hidden task
+assigned. Every query starts from ``Task.objects.restrict(user, "view")``, so a hidden task
 is never listed, counted or warned about. "Today" and "now" are in the user's calendar time zone
 (``services.calendar.local_now``).
 
@@ -224,9 +224,9 @@ def dismiss_overdue(user, task):
     when the task is not the user's work and ``ValidationError`` when it has no due date.
     """
     if not task.due_date:
-        raise ValidationError(_("This task has no due date."))
+        raise ValidationError(_("There is no due date on this task."))
     if not is_users_work(user, task):
-        raise PermissionDenied(_("Only the task's assignees can dismiss this."))
+        raise PermissionDenied(_("Only assignees of this task can dismiss the warning."))
     dismissal, _created = TaskOverdueDismissal.objects.update_or_create(
         user=user, task=task, defaults={"due_key": task.due_key}
     )

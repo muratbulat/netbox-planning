@@ -4,9 +4,9 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: Release candidate 0.1.0rc2.** Milestones M1–M6 and the M7 security
+**Status: Release candidate 0.1.0rc3.** Milestones M1–M6 and the M7 security
 hardening are implemented and tested; see the
-[release notes](docs/release-notes/0.1.0rc1.md) and the
+[release notes](docs/release-notes/0.1.0rc3.md) and the
 [known limitations](docs/known-limitations.md). See the
 [roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
 
@@ -60,9 +60,8 @@ Synthetic data; account names are masked.
 - Security overview: [`docs/security.md`](docs/security.md)
 - Compatibility: [`docs/compatibility.md`](docs/compatibility.md)
 - Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
-- Release notes: [`docs/release-notes/0.1.0rc1.md`](docs/release-notes/0.1.0rc1.md)
+- Release notes: [`docs/release-notes/0.1.0rc3.md`](docs/release-notes/0.1.0rc3.md)
 - Architecture: [`docs/architecture/`](docs/architecture/)
-- Research: [`docs/research/`](docs/research/)
 - Using the Kanban board: [`docs/kanban.md`](docs/kanban.md)
 - My work, the My tasks widget and overdue alerts: [`docs/my-work.md`](docs/my-work.md)
 - Notifications and e-mail reminders: [`docs/notifications.md`](docs/notifications.md)
@@ -73,15 +72,11 @@ Synthetic data; account names are masked.
 
 ## Reference material
 
-- Behavioural reference: Danbyte Planning & Calendar research in
-  [`docs/research/`](docs/research/).
 - Platform reference: NetBox 4.7.6 plugin APIs, verified in
   [`docs/architecture/NETBOX_EXTENSION_POINTS.md`](docs/architecture/NETBOX_EXTENSION_POINTS.md).
 
-The plugin does not depend on Danbyte and requires no changes to NetBox core.
+The plugin requires no changes to NetBox core.
 
 ## Licence
 
 Apache License 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
-Danbyte (Apache-2.0, Copyright 2026 Danbyte contributors) is credited in
-`NOTICE` as the behavioural reference.

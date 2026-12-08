@@ -7,23 +7,6 @@ License. You may obtain a copy of the License in the LICENSE file, or at:
 
     http://www.apache.org/licenses/LICENSE-2.0
 
-Upstream attribution
---------------------
-
-The behaviour of the Planning and Calendar features is modelled on
-Danbyte (https://github.com/danbyte-net/danbyte), studied at v0.20.0
-(commit 0e091eb6f6de6dccf9076eff812fcb1ef47c02f6):
-
-    Danbyte
-    Copyright 2026 Danbyte contributors
-    Licensed under the Apache License, Version 2.0
-
-Research notes and screenshots of Danbyte's user interface under
-docs/research/ describe that software for interoperability and design
-reference. Where source code derived from Danbyte is included in this
-product, the file carries a header naming Danbyte as its origin and
-stating any modifications, as Section 4 of the License requires.
-
 This product is a plugin for NetBox (https://github.com/netbox-community/netbox),
 Copyright NetBox Labs, Inc. and NetBox contributors, licensed under the
 Apache License, Version 2.0. NetBox is not distributed with this product.

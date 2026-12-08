@@ -10,10 +10,7 @@ The plugin exposes four interfaces:
    token).
 4. **Python integration API** for other plugins.
 
-Danbyte's endpoints (`/api/planning/...`, see
-[LIVE_SANDBOX_ANALYSIS.md §7](../research/LIVE_SANDBOX_ANALYSIS.md#7-observed-api-surface-get-only))
-are the behavioural reference. Paths, ids and field names follow NetBox
-instead of Danbyte, so Danbyte API clients are not wire-compatible.
+Paths, ids and field names follow NetBox conventions.
 
 ## 1. REST conventions
 
@@ -74,7 +71,7 @@ them.
 `id, url, display, board (brief|null), name, group {value,label},
 color, weight, description, is_closed (ro), task_count (ro)`.
 Deleting a status with tasks → `409` with NetBox's protected-object error
-body; message "This status still has tasks - move them first."
+body; move the tasks to another column first.
 
 ### 2.3 Milestone
 
@@ -131,22 +128,22 @@ need dates.
 
 ### 3.2 Filters
 
-| Filter | Meaning | Danbyte equivalent |
-|---|---|---|
-| `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) | `board=`, `status=`, `milestone=` |
-| `status_group` | semantic group(s) | `status_group` field |
-| `open=true` | exclude closed groups | `open=1` |
-| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any. **M7:** `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (their own user and own teams always), so they cannot reveal hidden users' assignments; an integration that filtered by a user it may not view now gets an empty list | `assignee=` |
-| `unassigned=true` | no assignees and no team | — |
-| `priority` | multi-value | — |
-| `due_date__lt/gte/...`, `start_date__*` | ranges | — |
-| `overdue=true` | open and past due (time-aware, user timezone) | `overdue/` action |
-| `object_type` + `object_id` | tasks linked to an object (`object_type` alone: to any object of the type); malformed → empty list. Only links the requester may view count | same |
-| `reference` | e.g. `CVE-2026-1234` (any scheme, case-insensitive). Only references the requester may view count | — |
-| `reference_scheme` | e.g. `cve` (multi-value). Only references the requester may view count | — |
-| `source`, `external_id` | integration lookup | — |
-| `q` | title / description / reference contains | `q=` |
-| `tag` | NetBox tags (labels) | `label=` |
+| Filter | Meaning |
+|---|---|
+| `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) |
+| `status_group` | semantic group(s) |
+| `open=true` | exclude closed groups |
+| `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any. **M7:** `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (their own user and own teams always), so they cannot reveal hidden users' assignments; an integration that filtered by a user it may not view now gets an empty list |
+| `unassigned=true` | no assignees and no team |
+| `priority` | multi-value |
+| `due_date__lt/gte/...`, `start_date__*` | ranges |
+| `overdue=true` | open and past due (time-aware, user timezone) |
+| `object_type` + `object_id` | tasks linked to an object (`object_type` alone: to any object of the type); malformed → empty list. Only links the requester may view count |
+| `reference` | e.g. `CVE-2026-1234` (any scheme, case-insensitive). Only references the requester may view count |
+| `reference_scheme` | e.g. `cve` (multi-value). Only references the requester may view count |
+| `source`, `external_id` | integration lookup |
+| `q` | title / description / reference contains |
+| `tag` | NetBox tags (labels) |
 
 ### 3.3 Actions
 
@@ -157,7 +154,7 @@ need dates.
 | `POST tasks/upsert/` | `add_task` + `change_task` (write-enabled token) | `{source, external_id, board, status?, title, ..., object_links?: [{object_type, object_id, note?}], references?: [{scheme, identifier, link?, note?}]}` | 201 created / 200 updated (the task); links and references are **added** (never removed); 400 invalid; 403 not permitted (also an existing task of the pair the requester may not change) |
 | `POST tasks/{id}/link/` | `change_task` + `add_taskobject` + `view` on each target (write-enabled token) | `{objects: [{object_type, object_id, note?}]}` (1–1000) | 200 `{created: n, skipped: n, links: [...]}` (links of the requested objects in request order, new and existing); 404 task not visible; 403 any target missing or not visible (nothing is linked); 400 invalid |
 | `GET tasks/overdue/?object_type=<app.model or id>&object_id=` | `view_task` | — | 200 list (TaskSerializer, not paginated) of the caller's own overdue work (the "my work" rule, time-aware in the caller's calendar time zone) minus tasks dismissed for their current due moment; with `object_type`/`object_id` only tasks linked to that object through a link the caller may view Without `object_type`/`object_id`: all of the caller's overdue work; only one of the two → 400 "object_type and object_id go together."; a malformed, unknown or hidden object → empty list |
-| `POST tasks/{id}/dismiss-overdue/` | `view_task` + the task is the caller's work | — | 204; 400 "This task has no due date."; 403 "Only the task's assignees can dismiss this."; 404 task not visible |
+| `POST tasks/{id}/dismiss-overdue/` | `view_task` + the task is the caller's work | — | 204; 400 "There is no due date on this task."; 403 "Only assignees of this task can dismiss the warning."; 404 task not visible |
 
 `upsert` and `link` are all or nothing (one transaction). A task is
 identified by (`source`, `external_id`); concurrent upserts of one pair
@@ -229,18 +226,18 @@ on list requests with `?with_checks=true` (avoids N+1 on large lists).
 ### 4.2 Create
 
 `POST planned-changes/` with `{task, kind, object_type, object_id?,
-payload, planned_for?, note?}`. Rules (Danbyte parity unless marked):
+payload, planned_for?, note?}`. Rules:
 
 | Condition | Response |
 |---|---|
 | object type unknown or not plannable | 400 `{"object_type": "Unknown object type."}` |
-| object type deny-listed (users, permissions, tokens, ...) | 400 "Users, groups and permissions are changed directly, not planned." |
-| empty payload | 400 `{"payload": "Provide the form's field values."}` |
-| update without object | 400 "An edit needs the object it edits." |
-| no `view` on target | 403 "You can't plan a change on an object you can't view." |
+| object type deny-listed (users, permissions, tokens, ...) | 400 "Users, groups and permissions cannot be changed through planned changes." |
+| empty payload | 400 `{"payload": "Enter at least one field value."}` |
+| update without object | 400 "Choose the object this change edits." |
+| no `view` on target | 403 "You do not have permission to view this object, so no change can be planned for it." |
 | payload fails the target serializer | 400 with the serializer's field errors |
-| nothing differs from live values | 400 `{"payload": "Nothing changed - no plan was recorded."}` |
-| only secret fields | 400 "Nothing here can be planned." |
+| nothing differs from live values | 400 `{"payload": "No field differs from its current value, so no change was planned."}` |
+| only secret fields | 400 "None of the submitted fields can be planned." |
 
 On success the target is linked to the task (`TaskObject`) when not
 already linked.
@@ -264,10 +261,10 @@ ID: N", the same as a missing one.
 Only `note` and `planned_for` are writable, and only in state `planned`
 (M6 as built: also `approved`; a new date on an approved change revokes its
 approval, DATA_MODEL 4.10).
-Other fields → 400 "A planned change can't be retargeted or rewritten;
-delete it and plan again." Delete only in state `planned` (and `failed`);
-otherwise 400 "Applied and cancelled changes are history - they can't be
-deleted."
+Other fields → 400 "The target and payload of a planned change are fixed;
+delete it and plan a new change." Delete only in state `planned` (and
+`failed`); otherwise 400 "Applied and cancelled changes are kept as a record
+and cannot be deleted."
 
 ### 4.4 Actions
 
@@ -276,9 +273,9 @@ deleted."
 | `GET planned-changes/{id}/preview/` | `view_plannedchange` + `view` on target | — | `{live: {...}, diff: [...], stale_fields, conflicts}` |
 | `POST planned-changes/{id}/approve/` | custom action `approve` on the change | `{comment?}` | 200; 403 if self-approval disallowed; 400 if not `planned` |
 | `POST planned-changes/{id}/revoke/` | `approve` | — | approved → planned |
-| `POST planned-changes/{id}/apply/` | `change_plannedchange` + `change` (update) / `add` (create) on **target** | `{confirm: true, overwrite?: bool}` | 200 applied; **409** `{"detail": "The object changed since this was planned.", "stale": true, "stale_fields": [...], "current_display": {...}}` when stale and not `overwrite`; 400 when approval required and missing, or `confirm` absent |
+| `POST planned-changes/{id}/apply/` | `change_plannedchange` + `change` (update) / `add` (create) on **target** | `{confirm: true, overwrite?: bool}` | 200 applied; **409** `{"detail": "The object was modified after this change was planned.", "stale": true, "stale_fields": [...], "current_display": {...}}` when stale and not `overwrite`; 400 when approval required and missing, or `confirm` absent |
 | `POST planned-changes/{id}/cancel/` | `change_plannedchange` | `{reason?}` | 200 cancelled |
-| `GET planned-changes/map/` | `view_plannedchange` | `?object_type=` | `{targets: {"dcim.device:17": {count, tasks, task_id, task_title, next_due, samples[≤3]}}}` (Danbyte `map`) |
+| `GET planned-changes/map/` | `view_plannedchange` | `?object_type=` | `{targets: {"dcim.device:17": {count, tasks, task_id, task_title, next_due, samples[≤3]}}}` |
 
 `confirm: true` is required on apply so that a stray `POST` (or a client
 retry) cannot write; the UI sends it from the confirmation view.
@@ -302,8 +299,8 @@ last_updated`.
 
 Create accepts an optional `impacts: [{object_type, object_id, level?,
 note?}]` written in the same transaction; each requires `view` on its
-target or the whole create fails (403 "Impact on an object this token
-cannot view."). Validation messages as in DATA_MODEL §4.8.
+target or the whole create fails (403 "This token has no view access to an
+affected object."). Validation messages as in DATA_MODEL §4.8.
 
 Filters: `kind`, `status`, `open=true`, `provider_id`, `tenant_id`,
 `object_type`+`object_id` (windows impacting an object), `active_at=<iso>`,
@@ -321,8 +318,8 @@ Actions:
   NetBox CRUD and bulk operations). `impact_count` counts only impacts the
   caller may view; `created_by` is set from the request.
 - Impacts are created through `maintenance-impacts/`: the target must be a
-  linkable type the caller may view (400 `object_id`: "You can't record an
-  impact on an object you can't view.", also for missing objects). After
+  linkable type the caller may view (400 `object_id`: "You do not have
+  permission to view this object, so no impact can be recorded on it.", also for missing objects). After
   creation only `level` and `note` change. Impacts on objects the caller
   cannot view are never listed.
 - Filters as above plus `provider` (slug), `internal`, `change_freeze`;
@@ -336,8 +333,8 @@ Actions:
   create, update, ingest).
 - Nested `impacts` on create (single and bulk): needs
   `add_maintenanceimpact` (403 "You need permission to add impacts.") and
-  `view` on every target (403 "Impact on an object this token cannot
-  view.", also for missing objects); constraints are checked on the saved
+  `view` on every target (403 "This token has no view access to an
+  affected object.", also for missing objects); constraints are checked on the saved
   impacts. Any refusal rolls back the whole create. Duplicates or
   non-linkable types: 400 on `impacts`. `impacts` on update: 400 (use
   `maintenance-impacts/`).
@@ -479,12 +476,12 @@ User guide: [docs/calendar-feeds.md](../calendar-feeds.md).
   `METHOD:PUBLISH`, `X-WR-CALNAME` ("Planning: <token name>"),
   `X-WR-TIMEZONE`, `REFRESH-INTERVAL`/`X-PUBLISHED-TTL` one hour, and for
   each `VEVENT` `UID` (`task-<id>@<host>`, `milestone-<id>@<host>`,
-  `maintenance-<id>@<host>`), **`DTSTAMP`** (Danbyte omits it),
+  `maintenance-<id>@<host>`), **`DTSTAMP`**,
   `LAST-MODIFIED`, `SUMMARY`, `DESCRIPTION`, `URL`, `CATEGORIES`. Rendered in
   the owner's language.
 - Tasks (open and closed, dated only): all-day unless a start or due time is
   set, then timed in UTC (the task's wall-clock times in the owner's time
-  zone; Danbyte drops times). Description: board, status, priority,
+  zone). Description: board, status, priority,
   milestone, team, then the task description. Milestones: all-day.
   Maintenance: timed UTC (`starts_at` to the effective end),
   `STATUS:CONFIRMED|TENTATIVE|CANCELLED` (cancelled and rescheduled →

@@ -64,18 +64,18 @@ class TaskModelTest(TestCase):
 
     def test_status_from_other_board_rejected(self):
         task = self.make(status=self.other.statuses.first())
-        with self.assertRaisesMessage(ValidationError, "Status belongs to a different board."):
+        with self.assertRaisesMessage(ValidationError, "This status is on another board."):
             task.full_clean()
 
     def test_milestone_from_other_board_rejected(self):
         milestone = Milestone.objects.create(board=self.other, name="M1")
-        with self.assertRaisesMessage(ValidationError, "Milestone belongs to a different board."):
+        with self.assertRaisesMessage(ValidationError, "This milestone is on another board."):
             self.make(milestone=milestone).full_clean()
 
     def test_date_rules(self):
-        with self.assertRaisesMessage(ValidationError, "Due date is before the start date."):
+        with self.assertRaisesMessage(ValidationError, "The due date cannot be earlier than the start date."):
             self.make(start_date=datetime.date(2026, 5, 2), due_date=datetime.date(2026, 5, 1)).full_clean()
-        with self.assertRaisesMessage(ValidationError, "A time needs its date."):
+        with self.assertRaisesMessage(ValidationError, "Set a date before setting a time."):
             self.make(due_time=datetime.time(9)).full_clean()
 
     def test_source_requires_external_id(self):
@@ -162,7 +162,7 @@ class TaskLinkModelTest(TestCase):
     def test_links_cannot_be_retargeted(self):
         link = TaskObject.objects.create(task=self.task, object=self.site)
         link.object_id = Site.objects.create(name="Site 2", slug="site-2").pk
-        with self.assertRaisesMessage(ValidationError, "Links cannot be retargeted"):
+        with self.assertRaisesMessage(ValidationError, "A link's object is fixed"):
             link.full_clean()
 
     def test_reference_normalisation(self):

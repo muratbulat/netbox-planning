@@ -125,12 +125,11 @@ class MaintenanceWindow(NoModelDocsMixin, PrimaryModel):
     def clean(self):
         super().clean()
         errors = {}
-        # Messages follow Danbyte monitoring/maintenance_api.py.
         if self.kind == MaintenanceKindChoices.MAINTENANCE:
             if not self.ends_at:
-                errors["ends_at"] = _("A maintenance window needs an end.")
+                errors["ends_at"] = _("Maintenance windows require an end time.")
             if self.etr:
-                errors["etr"] = _("ETR belongs to outages; maintenance has ends_at.")
+                errors["etr"] = _("Estimated restoration applies only to outages; set an end time for maintenance.")
         if self.starts_at and self.ends_at and self.ends_at < self.starts_at:
             errors["ends_at"] = _("Ends before it starts.")
         if errors:
@@ -193,5 +192,5 @@ class MaintenanceImpact(ChangeLoggedModel):
                 or original["object_type_id"] != self.object_type_id
                 or original["object_id"] != self.object_id
             ):
-                raise ValidationError(_("An impact can't be retargeted - remove and re-add."))
+                raise ValidationError(_("The object of an impact is fixed; delete the impact and add a new one."))
         super().clean()

@@ -69,8 +69,8 @@ __all__ = (
 
 # Marked for extraction here and translated when raised, so the constants stay language-independent.
 NOT_FOUND = gettext_noop("Related object not found using the provided attributes: {id}")
-CANNOT_LINK = gettext_noop("You can't link an object you can't view.")
-CANNOT_IMPACT = gettext_noop("You can't record an impact on an object you can't view.")
+CANNOT_LINK = gettext_noop("You do not have permission to view this object, so it cannot be linked.")
+CANNOT_IMPACT = gettext_noop("You do not have permission to view this object, so no impact can be recorded on it.")
 
 
 class ReferenceAccessMixin:

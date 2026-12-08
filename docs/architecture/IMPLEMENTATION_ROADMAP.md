@@ -4,9 +4,8 @@ Status: plan, for review. Each milestone ends with green CI, updated docs
 and CHANGELOG, and a local commit series. Nothing is pushed or published
 until the maintainer authorises it.
 
-Milestone ids match the *MS* column of the
-[feature parity matrix](../research/FEATURE_PARITY_MATRIX.md), which also
-carries the per-feature implementation status.
+Each milestone below records its scope, exit criteria and implementation
+status.
 
 ## Status (reconciled 2026-12-03, after M2; M6 and M7 rows updated 2026-12-05 for 0.1.0rc2)
 
@@ -136,8 +135,8 @@ acceptance criterion (`tests/test_permissions.py`). Implementation notes:
 - Quick-add, add column, drawer with inline field editors (HTMX).
 - Column pagination.
 
-Exit: Danbyte workflows W2, W4, W5 reproduced (see
-[USER_WORKFLOWS.md](../research/USER_WORKFLOWS.md)).
+Exit: create and organise boards and tasks, move cards between columns,
+and work a task from its drawer, end to end.
 
 **Status (2026-12-04): tested and deployed.** Acceptance: 786 tests on
 the source tree and on the built wheel, 379 browser checks per
@@ -237,12 +236,12 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
 - CI row with netbox-branching installed (if its licence permits CI use;
   otherwise mocked).
 
-Exit: Danbyte workflows W7, W8 reproduced with explicit approval and
-confirmation.
+Exit: plan a change on an object, then approve and apply it, with explicit
+approval and confirmation.
 
 **Status (2026-12-04): tested, in 0.1.0rc1** (commits `4c9291b`, `5bc7128`,
-`61b2d2d`, `7f6b866`). W7 and W8 are reproduced with explicit approval and a
-confirmation step (`tests/test_m6_planned_changes.py`, browser suite
+`61b2d2d`, `7f6b866`). Planning and applying a change work end to end with
+explicit approval and a confirmation step (`tests/test_m6_planned_changes.py`, browser suite
 `e2e_m6`). Deviations from the specification are recorded as built in
 `docs/planned-changes.md` and `API_SPECIFICATION.md` §4. Not built: the
 "create a new task" modal in the plan form, the list's stale column and date
@@ -352,11 +351,12 @@ acceptance; none blocked the M5 release. All items are done for 0.1.0rc1:
 
 - Subtasks (single-level `parent`), bulk/scheduled apply jobs,
   netbox-branching "branch mode", calendar adapters for netbox-notices /
-  netbox-calendar / change-control, recurring tasks, Danbyte data import,
+  netbox-calendar / change-control, recurring tasks,
   inline milestone editing.
 
 ## Recommended next milestone
 
-0.1.0rc2 (M1–M7) is built and tested. Next: the maintainer's review of the
+0.1.0rc3 (M1–M7; rc2 plus the removal of third-party reference material) is
+built and tested. Next: the maintainer's review of the
 release candidate, then 0.1.0 and PyPI publication after explicit
 authorisation.

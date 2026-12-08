@@ -12,7 +12,7 @@ __all__ = (
 
 
 class TaskStatusGroupChoices(ChoiceSet):
-    """Semantic group of a board column (Danbyte planning/models.py:53-58). Fixed: logic depends on it."""
+    """Semantic group of a board column. Fixed: logic depends on it."""
 
     BACKLOG = "backlog"
     UNSTARTED = "unstarted"
@@ -32,7 +32,7 @@ class TaskStatusGroupChoices(ChoiceSet):
 
 
 class TaskPriorityChoices(ChoiceSet):
-    """Task priority (Danbyte planning/models.py:163-168). Fixed: drives sort rank."""
+    """Task priority. Fixed: drives sort rank."""
 
     NONE = "none"
     LOW = "low"
@@ -78,7 +78,7 @@ class TaskReferenceSchemeChoices(ChoiceSet):
 
 
 class MaintenanceKindChoices(ChoiceSet):
-    """Planned maintenance or an unplanned outage (Danbyte monitoring/models.py). Fixed: logic depends on it."""
+    """Planned maintenance or an unplanned outage. Fixed: logic depends on it."""
 
     MAINTENANCE = "maintenance"
     OUTAGE = "outage"
@@ -90,7 +90,7 @@ class MaintenanceKindChoices(ChoiceSet):
 
 
 class MaintenanceStatusChoices(ChoiceSet):
-    """Window status (Danbyte api/status_registry.py:198-227). Extendable; added statuses count as open."""
+    """Window status. Extendable; added statuses count as open."""
 
     key = "MaintenanceWindow.status"
 
@@ -125,7 +125,7 @@ class MaintenanceStatusChoices(ChoiceSet):
 
 
 class ImpactLevelChoices(ChoiceSet):
-    """How a window affects an object (Danbyte monitoring/models.py)."""
+    """How a window affects an object."""
 
     NO_IMPACT = "no_impact"
     REDUCED_REDUNDANCY = "reduced_redundancy"
@@ -141,7 +141,7 @@ class ImpactLevelChoices(ChoiceSet):
 
 
 class PlannedChangeKindChoices(ChoiceSet):
-    """What a planned change does (DATA_MODEL 4.10; Danbyte planning/models.py:302+). Fixed: logic depends on it."""
+    """What a planned change does (DATA_MODEL 4.10). Fixed: logic depends on it."""
 
     UPDATE = "update"
     CREATE = "create"
@@ -153,7 +153,10 @@ class PlannedChangeKindChoices(ChoiceSet):
 
 
 class PlannedChangeStateChoices(ChoiceSet):
-    """Lifecycle of a planned change (DATA_MODEL 4.10). ``approved`` and ``failed`` extend Danbyte. Fixed."""
+    """
+    Lifecycle of a planned change (DATA_MODEL 4.10). ``approved`` requires a separate approval step; ``failed``
+    records a refused apply. Fixed.
+    """
 
     PLANNED = "planned"
     APPROVED = "approved"

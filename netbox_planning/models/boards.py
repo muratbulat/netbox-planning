@@ -17,7 +17,7 @@ __all__ = (
 
 
 class Board(NoModelDocsMixin, PrimaryModel):
-    """A planning board: a kanban surface for a team or project (Danbyte planning.Board)."""
+    """A planning board: a kanban surface for a team or project."""
 
     name = models.CharField(verbose_name=_("name"), max_length=100, unique=True)
     slug = models.SlugField(verbose_name=_("slug"), max_length=100, unique=True)
@@ -50,7 +50,7 @@ class Board(NoModelDocsMixin, PrimaryModel):
     def seed_statuses(self):
         """
         Give a new board its columns: copies of the template statuses (board=NULL), or the
-        four built-in defaults when no template exists (Danbyte viewsets.py:72-98).
+        four built-in defaults when no template exists.
         """
         if self.statuses.exists():
             return []
@@ -70,8 +70,8 @@ class Board(NoModelDocsMixin, PrimaryModel):
 
 class TaskStatus(NoModelDocsMixin, NetBoxModel):
     """
-    A board column. Rows with board=NULL are templates copied to new boards (replaces
-    Danbyte's is_default flag; see docs/architecture/DATA_MODEL.md section 4.2).
+    A board column. Rows with board=NULL are templates copied to new boards
+    (see docs/architecture/DATA_MODEL.md section 4.2).
     """
 
     board = models.ForeignKey(
@@ -93,7 +93,7 @@ class TaskStatus(NoModelDocsMixin, NetBoxModel):
     )
     color = ColorField(verbose_name=_("color"), default="9e9e9e")
     weight = models.PositiveSmallIntegerField(
-        verbose_name=_("weight"), default=100, help_text=_("Lower weights order columns left to right.")
+        verbose_name=_("weight"), default=100, help_text=_("Columns are ordered by weight, lowest on the left.")
     )
     description = models.CharField(verbose_name=_("description"), max_length=200, blank=True)
 
@@ -141,7 +141,7 @@ class TaskStatus(NoModelDocsMixin, NetBoxModel):
 
 
 class Milestone(NoModelDocsMixin, NetBoxModel):
-    """A target on a board that tasks roll up to (Danbyte planning.Milestone)."""
+    """A target on a board that tasks roll up to."""
 
     board = models.ForeignKey(to=Board, on_delete=models.CASCADE, related_name="milestones", verbose_name=_("board"))
     name = models.CharField(verbose_name=_("name"), max_length=120)

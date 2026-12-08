@@ -67,17 +67,17 @@ NOT_FOUND = "Related object not found using the provided numeric ID: {id}"  # Ne
 
 # Messages (API_SPECIFICATION 4.2-4.4). Extracted with gettext_noop, translated where raised.
 UNKNOWN_TYPE = gettext_noop("Unknown object type.")
-DENIED_TYPE = gettext_noop("Users, groups and permissions are changed directly, not planned.")
-EMPTY_PAYLOAD = gettext_noop("Provide the form's field values.")
-NEED_OBJECT = gettext_noop("An edit needs the object it edits.")
-NO_VIEW_TARGET = gettext_noop("You can't plan a change on an object you can't view.")
-NOTHING_CHANGED = gettext_noop("Nothing changed - no plan was recorded.")
-ONLY_SECRETS = gettext_noop("Nothing here can be planned.")
+DENIED_TYPE = gettext_noop("Users, groups and permissions cannot be changed through planned changes.")
+EMPTY_PAYLOAD = gettext_noop("Enter at least one field value.")
+NEED_OBJECT = gettext_noop("Choose the object this change edits.")
+NO_VIEW_TARGET = gettext_noop("You do not have permission to view this object, so no change can be planned for it.")
+NOTHING_CHANGED = gettext_noop("No field differs from its current value, so no change was planned.")
+ONLY_SECRETS = gettext_noop("None of the submitted fields can be planned.")
 NO_PLAN_PERMISSION = gettext_noop("You don't have permission to plan changes on this task.")
-REWRITE = gettext_noop("A planned change can't be retargeted or rewritten; delete it and plan again.")
-HISTORY = gettext_noop("Applied and cancelled changes are history - they can't be deleted.")
-GONE = gettext_noop("The target object no longer exists.")
-STALE = gettext_noop("The object changed since this was planned.")
+REWRITE = gettext_noop("The target and payload of a planned change are fixed; delete it and plan a new change.")
+HISTORY = gettext_noop("Applied and cancelled changes are kept as a record and cannot be deleted.")
+GONE = gettext_noop("The object this change targets has been deleted.")
+STALE = gettext_noop("The object was modified after this change was planned.")
 BRANCH = gettext_noop("Switch to main to apply planned changes.")
 
 
@@ -939,7 +939,7 @@ def object_summary(user, obj):
 
 
 def target_map(user, content_type=None):
-    """REST ``map``: open changes per target (Danbyte ``map``), visible changes only."""
+    """REST ``map``: open changes per target, visible changes only."""
     queryset = (
         PlannedChange.objects.restrict(user, "view")
         .filter(state__in=S.OPEN, object_id__isnull=False)

@@ -25,7 +25,7 @@ def default_feed_include():
 
 
 class TaskOverdueDismissal(models.Model):
-    """The user dismissed the overdue warning of a task for its current due moment (Danbyte parity)."""
+    """The user dismissed the overdue warning of a task for its current due moment."""
 
     user = models.ForeignKey(
         to=settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+", verbose_name=_("user")

@@ -11,7 +11,7 @@
   {% if target %}<input type="hidden" name="object_id" value="{{ target.pk }}">{% endif %}
   <input type="hidden" name="return_url" value="{{ return_url }}">
   <div class="alert alert-info" role="note">
-    {% trans "Saving records what you changed on the task. Nothing is written to this object now — someone applies it when the work is done." %}
+    {% trans "Saving stores your edits as a planned change on the task. This object is not modified now; the change is applied later, when the work is done." %}
   </div>
   {% if form.non_field_errors or target_form.non_field_errors %}
     <div class="alert alert-danger" role="alert" data-testid="pc-plan-errors">

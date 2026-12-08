@@ -1,7 +1,7 @@
 """
 User preferences (NetBox loads ``preferences`` and stores values as ``plugins.netbox_planning.<name>``).
 
-The ``email_*`` preferences switch each kind of notification e-mail off (W15); the bell entry is always created.
+The ``email_*`` preferences switch each kind of notification e-mail off; the bell entry is always created.
 An unset preference means "send" (services.notifications.wants_email).
 """
 

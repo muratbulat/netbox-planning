@@ -113,7 +113,7 @@ with sync_playwright() as p:
     submit(page)
     record(
         "validation message (due before start)",
-        page.locator("text=Due date is before the start date.").count() >= 1,
+        page.locator("text=The due date cannot be earlier than the start date.").count() >= 1,
         page.url,
     )
     page.screenshot(path=str(OUT / "en-light-task-validation.png"), full_page=True)
@@ -305,7 +305,8 @@ with sync_playwright() as p:
                 page.fill("#id_due_date", (TODAY + timedelta(days=1)).isoformat())
                 submit(page)
                 record(
-                    "tr validation message", page.locator("text=Bitiş tarihi başlangıç tarihinden önce.").count() >= 1
+                    "tr validation message",
+                    page.locator("text=Bitiş tarihi başlangıç tarihinden önce olamaz.").count() >= 1,
                 )
                 page.screenshot(path=str(OUT / "tr-light-task-validation.png"), full_page=True)
                 go(page, "/plugins/planning/tasks/")

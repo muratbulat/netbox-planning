@@ -1,6 +1,6 @@
 from .choices import TaskStatusGroupChoices
 
-# Columns created on a new board when no template statuses exist (Danbyte planning/models.py:64-69).
+# Columns created on a new board when no template statuses exist.
 DEFAULT_STATUSES = (
     # name, group, color (NetBox ColorField: 6 hex digits, no '#'), weight
     ("Backlog", TaskStatusGroupChoices.BACKLOG, "a1a1aa", 100),
@@ -47,5 +47,5 @@ DENIED_PLAN_MODELS = (
     "extras.tableconfig",
     "extras.dashboard",
 )
-# Payload keys that are never stored (SECURITY_AND_PERMISSIONS T5, Danbyte rule); write-only serializer fields too.
+# Payload keys that are never stored (SECURITY_AND_PERMISSIONS T5); write-only serializer fields too.
 PLAN_SECRET_FIELD_RE = r"(?:^|_)(password|passwd|secret|token|passphrase|credential|private_key)(?:$|_|s$)"  # noqa: S105 - a pattern

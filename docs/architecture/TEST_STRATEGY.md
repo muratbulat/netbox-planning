@@ -13,10 +13,8 @@ Status: design, for review before implementation.
 - Every business rule lives in `models`/`services`, so most tests are fast
   service tests; view and API tests check wiring, permissions and
   rendering.
-- Danbyte's test suites (`planning/tests*.py`, listed in
-  [`docs/research/`](../research/)) are the edge-case checklist. Each
-  ported rule names its Danbyte test in a comment, e.g.
-  `# Danbyte tests_object_tasks.py: due today without time is not overdue`.
+- Each business rule has tests for its edge cases (for example: a task
+  due today without a time is not overdue).
 - Test-driven: a failing test precedes each feature.
 
 ## 2. Layers
@@ -44,7 +42,7 @@ Boards and statuses:
 
 Tasks:
 - Status/milestone from another board rejected; due before start
-  rejected; time without date rejected (all with Danbyte's messages).
+  rejected; time without date rejected (each with its own message).
 - `for_user`: assigned user; team member when no assignees; not when
   assigned to someone else.
 - Overdue: date-only due today not overdue; due time passed today overdue;
