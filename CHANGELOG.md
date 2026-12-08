@@ -21,6 +21,13 @@ All notable changes to this project are documented here. The format follows
   column weight help text and the plan-form banner). Meaning, HTTP status
   codes and behaviour are unchanged; clients that match on message text must
   be updated (see `docs/release-notes/0.1.0rc3.md`).
+- README screenshots are regenerated with the new texts.
+
+### Fixed
+
+- Browser suite `m5` (tests only): its users now have an explicit calendar time
+  zone, and fixtures, server and browser count days in it. The suite failed
+  between 23:00 and 24:00 UTC, when the fixture day and the users' day differed.
 
 ## [0.1.0rc2] - 2026-12-05
 

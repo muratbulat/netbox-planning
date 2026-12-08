@@ -38,6 +38,7 @@ IDS = seed()
 SESSION = sessions()
 OUT = output_dir("m5")
 WORKER, IDLE, BUSY = "m5_worker", "m5_idle", "m5_busy"
+TZ = IDS["m5_timezone"]  # the M5 users' calendar time zone: the browser counts days the same way
 MY_WORK = "/plugins/planning/my-work/"
 FEEDS = "/plugins/planning/feed-tokens/"
 DEVICE = f"/dcim/devices/{IDS['m5_device']}/"
@@ -170,7 +171,7 @@ with sync_playwright() as pw:
     browser = launch(pw)
 
     # ================================================================ My work (en, light)
-    ctx, page = new_context(browser, SESSION, WORKER)
+    ctx, page = new_context(browser, SESSION, WORKER, timezone_id=TZ)
     check("my work: page loads (200)", lambda: ((s := go(page, MY_WORK)) == 200, s))
     page.wait_for_selector("[data-testid=my-work]", timeout=8000)
     shot(page, "en-light-my-work")
@@ -278,7 +279,7 @@ with sync_playwright() as pw:
     ctx.close()
 
     # ================================================================ empty state and "more"
-    ctx, page = new_context(browser, SESSION, IDLE)
+    ctx, page = new_context(browser, SESSION, IDLE, timezone_id=TZ)
     go(page, MY_WORK)
     empty = page.locator("[data-testid=my-work-empty]")
     check(
@@ -287,7 +288,7 @@ with sync_playwright() as pw:
     )
     shot(page, "en-light-my-work-empty")
     ctx.close()
-    ctx, page = new_context(browser, SESSION, BUSY, theme="dark")
+    ctx, page = new_context(browser, SESSION, BUSY, theme="dark", timezone_id=TZ)
     go(page, MY_WORK)
     undated = bucket(page, "undated")
     more = undated.locator("[data-testid=my-work-more]")
@@ -304,7 +305,7 @@ with sync_playwright() as pw:
     ctx.close()
 
     # ================================================================ dashboard widget
-    ctx, page = new_context(browser, SESSION, WORKER)
+    ctx, page = new_context(browser, SESSION, WORKER, timezone_id=TZ)
     go(page, "/")
     if page.locator("[data-testid=my-tasks-widget]").count() == 0:
         added = add_widget(page)
@@ -331,7 +332,7 @@ with sync_playwright() as pw:
     ctx.close()
 
     # ================================================================ calendar feed token
-    ctx, page = new_context(browser, SESSION, WORKER)
+    ctx, page = new_context(browser, SESSION, WORKER, timezone_id=TZ)
     listing = page.goto(BASE + FEEDS, wait_until="networkidle")
     check(
         "feeds: list page loads (200) with Referrer-Policy same-origin and the empty state",
@@ -463,7 +464,7 @@ with sync_playwright() as pw:
     # ================================================================ en/tr x light/dark tour
     for language in ("en", "tr"):
         for theme in ("light", "dark"):
-            ctx, page = new_context(browser, SESSION, WORKER, language=language, theme=theme)
+            ctx, page = new_context(browser, SESSION, WORKER, language=language, theme=theme, timezone_id=TZ)
             tag = f"[{language}/{theme}]"
             go(page, MY_WORK)
             page.wait_for_selector("[data-testid=my-work]")
@@ -528,7 +529,7 @@ with sync_playwright() as pw:
             ctx.close()
 
     # ================================================================ overdue alert: dismiss
-    ctx, page = new_context(browser, SESSION, WORKER)
+    ctx, page = new_context(browser, SESSION, WORKER, timezone_id=TZ)
     check("alert: device page loads (200)", lambda: ((s := go(page, DEVICE)) == 200, s))
     dismiss = page.locator(f"[data-testid=overdue-alert-row][data-pk='{DEVICE_TASK}'] [data-testid=overdue-dismiss]")
     with page.expect_response(lambda r: "/dismiss-overdue/" in r.url and r.request.method == "POST") as info:

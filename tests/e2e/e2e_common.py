@@ -106,9 +106,12 @@ def launch(playwright):
     return playwright.chromium.launch(executable_path=os.environ.get("NBP_E2E_CHROMIUM") or None, headless=HEADLESS)
 
 
-def new_context(browser, session, who, language="en", theme="light", viewport=(1440, 1000)):
-    """A fresh browser context logged in as an isolated user, with NetBox language and colour mode set."""
-    ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US")
+def new_context(browser, session, who, language="en", theme="light", viewport=(1440, 1000), timezone_id=None):
+    """A fresh browser context logged in as an isolated user, with NetBox language and colour mode set (and, if
+    given, the browser's time zone)."""
+    ctx = browser.new_context(
+        viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US", timezone_id=timezone_id
+    )
     ctx.add_cookies(
         [
             {"name": session["cookie"], "value": session[who], "url": BASE},
