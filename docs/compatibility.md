@@ -4,6 +4,11 @@
 |---|---|---|---|---|
 | 0.1.0rc1 to 0.1.0rc3 | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); tested on 4.7.6, CI also on 4.7.0 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
 
+Last results (0.1.0rc3, December 2026): NetBox 4.7.0 / Python 3.12 and 4.7.6 /
+Python 3.14 pass in CI; the full unit and browser suites pass on 4.7.6 in the
+lab. The advisory row against NetBox `main` (unreleased 4.8 development) runs
+weekly and is not a support statement.
+
 NetBox 4.6 and older, and NetBox 4.8 and newer, are not supported: NetBox
 refuses to load the plugin outside the version range. A new NetBox minor is
 supported after the plugin passes its tests against it; the version range is

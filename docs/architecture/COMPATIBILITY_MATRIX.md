@@ -38,6 +38,7 @@ against it; `max_version` is raised in a release that states so.
 | Lazy translations in `EventType.text` and widget `default_title` | Break at v4.7.6; fixed after the tag (commit `3e130246c`) | Plain strings until the minimum version includes the fix |
 | `apply_request_processors(propagate_abort=...)` | Added after v4.7.6 | Not used; the plugin enters `event_tracking` directly |
 | rq 2.12 (4.7.6) → 3.0 (main) | Worker API change | Only `JobRunner` APIs are used |
+| `Job.enqueue` passes `connection=get_rq_connection(queue)` to `django_rq.get_queue` | Added after v4.7.6 | No plugin change (the plugin calls `JobRunner.enqueue`); `tests/test_m5_notifications.py` accepts exactly that keyword besides the queue name |
 | v1 API tokens | Deprecated since 4.6, removed in 5.0 | Feeds use plugin tokens; tests use v2 tokens (`API_TOKEN_PEPPERS`) |
 | `NestedGroupModel` (MPTT) | Deprecated in 4.7 | Not used |
 

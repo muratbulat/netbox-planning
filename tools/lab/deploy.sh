@@ -2,9 +2,12 @@
 # Deploy a verified release to the LIVE NetBox-Lab install (the lead only, after tools/lab/backup.sh):
 #   tools/lab/deploy.sh <commit> <backup dir>
 # Refuses unless: the commit is on main; the release was built from it (COMMIT) and its SHA256SUMS verify; the backup
-# holds a dump and its SHA256SUMS verify. Then: pip install --no-deps --no-index (pip freeze compared with the backup:
-# only netbox-planning may change), migrate, collectstatic, restart netbox and its RQ workers only, checks, and removal of
-# NetBox's cached OpenAPI schema (new endpoints). Run tools/lab/verify_live.sh <backup dir> afterwards.
+# holds a dump and its SHA256SUMS verify; and unless no other package or other app's migration changed since the backup
+# (another deployment happened: take a new backup first). Then: pip install --no-deps --no-index (stops if anything but
+# netbox-planning changed meanwhile), migrate netbox_planning, copy the netbox_planning static namespace only (never a
+# plain collectstatic: other plugins' files belong to their deployments), restart netbox and its RQ workers, checks, and
+# removal of NetBox's cached OpenAPI schema (new endpoints). Run tools/lab/verify_live.sh <backup dir> afterwards.
+# Shared installation: coordinate with other plugin deployments (docs/development.md, "Shared NetBox-Lab").
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 lab_require_netbox_lab
 commit=$(git -C "$LAB_REPO" rev-parse --verify "${1:?commit}^{commit}")
@@ -17,6 +20,14 @@ git -C "$LAB_REPO" merge-base --is-ancestor "$commit" main || { echo "refusing: 
 (cd "$bk" && sha256sum -c --quiet SHA256SUMS) || { echo "refusing: backup checksums do not verify"; exit 1; }
 echo "release $rel and backup $bk verified"
 
+echo "== preflight: no other deployment since the backup (other packages and other apps' migrations unchanged)"
+others=$(diff <(grep -v -i '^netbox[-_]planning' "$bk/pip-freeze.txt") <(lab_other_packages) | grep -E '^[<>]' || true)
+[[ -z $others ]] || { echo "refusing: other packages changed since the backup (take a new backup):"; echo "$others"; exit 1; }
+migs=$(diff <(lab_other_migrations < "$bk/showmigrations.txt") <("${LIVE_MANAGE[@]}" showmigrations 2>&1 | lab_other_migrations) \
+  | grep -E '^[<>]' || true)
+[[ -z $migs ]] || { echo "refusing: other apps' migrations changed since the backup (take a new backup):"; echo "$migs"; exit 1; }
+echo "unchanged"
+
 echo "== preflight: no pending migrations of other apps (only netbox-planning may change)"
 foreign=$("${LIVE_MANAGE[@]}" migrate --plan 2>&1 | grep -E '^[a-z_]+\.[0-9]{4}_' | grep -v '^netbox_planning\.' || true)
 [[ -z $foreign ]] || { echo "refusing: other apps have unapplied migrations:"; echo "$foreign"; exit 1; }
@@ -24,15 +35,14 @@ echo "none"
 echo "== install the wheel (no dependency changes)"
 "$NB/venv/bin/pip" install -q --no-deps --no-index --force-reinstall "$rel"/*.whl
 "$NB/venv/bin/pip" show netbox-planning | grep -E '^(Version|Location)'
-after=$(mktemp)
-"$NB/venv/bin/pip" freeze > "$after"
-changed=$(diff "$bk/pip-freeze.txt" "$after" | grep -E '^[<>]' | grep -v 'netbox-planning' || true)
-rm -f "$after"
-[[ -z $changed ]] && echo "pip freeze: only netbox-planning changed" || { echo "WARNING: other packages changed:"; echo "$changed"; }
+changed=$(diff <(grep -v -i '^netbox[-_]planning' "$bk/pip-freeze.txt") <(lab_other_packages) | grep -E '^[<>]' || true)
+[[ -z $changed ]] || { echo "stopping: other packages changed during this deployment (concurrent deployment?):"; \
+  echo "$changed"; echo "netbox-planning is installed but nothing was restarted; coordinate, then rerun"; exit 1; }
+echo "pip freeze: only netbox-planning changed"
 echo "== migrate netbox_planning"
 "${LIVE_MANAGE[@]}" migrate netbox_planning --no-input 2>&1 | tail -6
-echo "== collectstatic"
-"${LIVE_MANAGE[@]}" collectstatic --no-input 2>&1 | tail -1
+echo "== static files (netbox_planning namespace only)"
+lab_sync_planning_static
 echo "== restart application services only"
 # Every active NetBox RQ worker loads the plugin (e.g. netbox-rq-extra serving the same queues): restart them too,
 # or they keep running the old plugin code for planning jobs.

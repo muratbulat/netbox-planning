@@ -62,16 +62,30 @@ echo "== package, migration and count records"
 "${LIVE_MANAGE[@]}" shell < "$LAB_REPO/tools/lab/live_counts.py" 2>/dev/null | sed -n 's/^COUNTS //p' > "$bk/counts.json"
 python3 -c "import json, sys; print('models counted:', len(json.load(open(sys.argv[1]))))" "$bk/counts.json"
 cat > "$bk/RESTORE.md" <<R
-# Restore (NetBox-Lab, taken $ts)
+# Roll back netbox-planning (NetBox-Lab, backup taken $ts)
 
-1. sudo systemctl stop netbox netbox-rq
-2. sudo -u postgres dropdb netbox && sudo -u postgres createdb -O netbox netbox
+Scope: netbox-planning only. The installation is shared with other plugins and their deployments: never install
+packages from pip-freeze.txt, never copy config/configuration.py over the live file, never run a plain collectstatic
+(other plugins' static files), never restore the whole database without the agreement of the other plugins' owners.
+
+0. Coordinate (docs/development.md, "Shared NetBox-Lab"), then compare with this backup:
+   diff <(grep -v -i '^netbox[-_]planning' pip-freeze.txt) <($NB/venv/bin/pip freeze | grep -v -i '^netbox[-_]planning')
+   (differences = other deployments since this backup: steps 1-4 stay valid, step 5 is not allowed)
+1. Schema: if the installed netbox-planning has newer migrations than showmigrations-plugins.txt lists, run with
+   the installed (newer) package first:  sudo -u netbox $NB/venv/bin/python $NB/netbox/manage.py migrate netbox_planning <last migration listed>
+2. Plugin code only: $NB/venv/bin/pip install --no-deps --no-index --force-reinstall installed-wheel.whl
+   (or: tar -C $site -xzf netbox_planning-installed.tgz after removing $site/netbox_planning*)
+3. Static files of netbox-planning only:
+   sudo -u netbox rsync -r --checksum --delete --exclude='.*' $site/netbox_planning/static/netbox_planning/ $NB/netbox/static/netbox_planning/
+4. Restart netbox and every active NetBox RQ worker:
+   sudo systemctl restart netbox \$(systemctl list-units --type=service --state=active --no-legend 'netbox-rq*' | awk '{print \$1}')
+   then tools/lab/verify_live.sh $bk
+5. Last resort, whole database (rewinds every app and plugin, also other plugins' data): only when step 0 shows no
+   difference and the owners agree. Stop netbox and all netbox-rq* workers, then
+   sudo -u postgres dropdb netbox && sudo -u postgres createdb -O netbox netbox
    sudo -u postgres pg_restore -d netbox --no-owner --role=netbox netbox.pgdump
-3. Plugin code: tar -C $site -xzf netbox_planning-installed.tgz
-   (or: $NB/venv/bin/pip install --no-deps --no-index --force-reinstall installed-wheel.whl)
-4. Configuration: config/configuration.py -> $NB/netbox/netbox/configuration.py (root:netbox 0640)
-5. sudo -u netbox $NB/venv/bin/python $NB/netbox/manage.py collectstatic --no-input
-6. sudo systemctl start netbox netbox-rq
+   Configuration: compare config/configuration.py with the live file; restore only netbox_planning's PLUGINS and
+   PLUGINS_CONFIG entries.
 R
 (cd "$bk" && sha256sum netbox.pgdump globals.sql netbox_planning-installed.tgz installed-wheel.whl pip-freeze.txt \
   counts.json showmigrations.txt > SHA256SUMS && sha256sum -c --quiet SHA256SUMS && echo "checksums verified")

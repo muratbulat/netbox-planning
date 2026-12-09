@@ -147,8 +147,8 @@ executables, nothing kept in temporary directories. Builds, the unpacked wheel, 
 | Browser tests | `tools/lab/e2e_suites.sh [--wheel] [suite...]` | Start an isolated server, run the suites with `~/pw/bin/python`, stop it |
 | Release | `tools/lab/release.sh <commit>` | Build from `git archive`, versions, package contents, `twine --strict`, no external URLs, wheel unpacked to `~/netbox-planning-dev/site`, isolated offline install |
 | Gates | `tools/lab/gates.sh source\|wheel` | `makemigrations --check`, OpenAPI `--validate --fail-on-warn`, full unit suite |
-| Backup | `tools/lab/backup.sh <installed commit> <label>` | Refuses unless the installed files match that release; dump, config, rollback copy, counts, checksums, restore test |
-| Deploy | `tools/lab/deploy.sh <commit> <backup dir>` | Refuses unless the commit is on `main` and release and backup checksums verify; install, migrate, collectstatic, restart netbox and netbox-rq only, checks, schema cache |
+| Backup | `tools/lab/backup.sh <installed commit> <label>` | Refuses unless the installed files match that release; dump, config, rollback copy, counts, checksums, restore test, a netbox-planning-only `RESTORE.md` |
+| Deploy | `tools/lab/deploy.sh <commit> <backup dir>` | Refuses unless the commit is on `main`, release and backup checksums verify, and no other package or other app's migration changed since the backup; install (stops if another package changes meanwhile), migrate `netbox_planning`, copy the `static/netbox_planning/` namespace only, restart netbox and every netbox-rq worker, checks, schema cache |
 | Verify | `tools/lab/verify_live.sh <backup dir>` | Read-only: HTTP and static files, rendering in a rolled-back transaction, counts against the backup, recent errors |
 | Timeline | `tools/lab/timeline.sh <milestone> [event]` | Record and print measured milestone durations |
 
@@ -157,6 +157,42 @@ Testing policy: changed-file tests while developing; the full acceptance gates (
 covers the files it changed, and evidence for an unchanged wheel is reused (compare wheel contents). Run independent
 checks in parallel only within the limits above (two unit runs, the e2e role's 20 connections, one Redis pair per
 instance).
+
+### Shared NetBox-Lab
+
+The live NetBox-Lab installation is shared with other plugins and their own deployment sessions
+(netbox-ip-history, netbox-dns-inventory, netbox-vulnerabilities, netbox-rq-extra). netbox-planning tooling changes
+only netbox-planning: its package (`pip install --no-deps`), its migrations (`migrate netbox_planning`), its static
+namespace (`static/netbox_planning/`, copied by `lab_sync_planning_static`, never a plain `collectstatic`). It never
+installs or downgrades another package, never copies a saved configuration over the live file and never restores the
+whole database without the agreement of the other plugins' owners (see the backup's `RESTORE.md`).
+
+Incident 2026-12-09 (0.1.0rc3 deployment): after the netbox-planning backup (23:15 UTC), another session deployed
+netbox-ip-history 1.3.1.dev10 (installed and services restarted at 23:45 UTC); netbox-planning's `deploy.sh`
+followed at 23:47 UTC, only warned about the changed package and then failed in `collectstatic` on the other
+plugin's root-owned static file. The deployment was completed with that plugin's files excluded; they were not
+changed. A third deployment (netbox-dns-inventory 1.0.0, 00:11 UTC) restarted every service again. No data was lost
+and `verify_live.sh` passed after each. The backup no longer described the other plugins, so its full-database
+restore would have rolled them back. Since then `deploy.sh` refuses when the backup is stale for other packages or
+migrations, and the backup's `RESTORE.md` is limited to netbox-planning.
+
+**Deployment lock (proposal; needs the agreement of every plugin's deployment tooling).** One host-wide advisory
+lock serialises everything that changes the live installation:
+
+- Lock file `/run/lock/netbox-lab-deploy.lock` (tmpfs, so a reboot releases it), group `netbox`, mode 0664. A
+  deployment runs as `flock -w 600 /run/lock/netbox-lab-deploy.lock <deploy command>`: exclusive, waits up to 10
+  minutes, then gives up without changing anything. The kernel releases the lock when the process exits, so a
+  crashed deployment cannot leave a stale lock.
+- Inside the lock: backup (or a check that the latest backup still matches pip freeze and migrations), install,
+  migrate, static files, restart, verification. Nothing that changes `/opt/netbox`, the venv, the database schema
+  or the services runs outside it.
+- While holding it, a deployment appends one line per step to `/var/log/netbox-lab-deploy.log` (UTC time, user,
+  plugin, version, `start`/`restart`/`done`/`failed`), so another session can see who is deploying; `flock -n`
+  fails at once while the lock is held.
+- Read-only checks (`verify_live.sh`, `pip freeze`, `showmigrations`) do not take the lock.
+- Adoption: netbox-planning wraps `backup.sh`, `deploy.sh` and its rollback in the lock once the owners of the other
+  plugins' tooling agree. Until then deployments are coordinated by hand, and the preflight checks above catch a
+  deployment that happened since the backup.
 
 ## 4. Frontend assets
 

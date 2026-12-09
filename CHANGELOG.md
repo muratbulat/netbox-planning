@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+No change to the plugin package; tests, maintainer tooling and documentation only.
+
+### Fixed
+
+- `tests/test_m5_notifications.py`: the e-mail queue test accepts the
+  `connection` argument that NetBox after 4.7.6 passes to `get_queue`, and now
+  also checks the enqueued job function, job id and payload.
+
+### Changed
+
+- NetBox-Lab tooling is limited to netbox-planning on the shared installation:
+  `deploy.sh` refuses when another package or app migration changed since the
+  backup, and copies only the `static/netbox_planning/` files; the backup's
+  `RESTORE.md` no longer reinstalls other packages or restores the whole
+  database by default. A shared deployment lock is proposed in
+  `docs/development.md`.
+- Compatibility, install (roll back) and development documentation; 0.1.0rc3
+  final report (`docs/reports/V0.1.0-RC3-FINAL-REPORT.md`).
+
 ## [0.1.0rc3] - 2026-12-09
 
 ### Removed

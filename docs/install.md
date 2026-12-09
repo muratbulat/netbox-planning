@@ -86,7 +86,9 @@ Migrations of 0.1.0rc1 to 0.1.0rc3 are `0001` to `0006` (`0006` adds planned cha
   <previous migration>` with the **newer** package still installed, then
   install the older wheel. Data in tables dropped by the migration is lost;
   for example, `migrate netbox_planning 0005` deletes all planned changes.
-  Alternatively restore the database backup from before the upgrade.
+  Alternatively restore the database backup from before the upgrade; that
+  also rewinds NetBox and every other plugin to the time of the backup, so
+  only do it when nothing else was deployed or changed since.
 - **Remove the plugin completely** (deletes all boards, tasks, windows and
   planned changes; back up first):
   1. `manage.py planning_uninstall` with the plugin still installed: deletes
