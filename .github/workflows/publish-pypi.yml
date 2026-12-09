@@ -1,13 +1,20 @@
 name: Publish PyPI package
 
-# Trusted publishing (OIDC): configure a "pypi" environment in the GitHub
-# repository and a trusted publisher for netbox-planning on PyPI before the
-# first release. No API token is stored in the repository.
+# Trusted publishing (OIDC): a "pypi" environment in the GitHub repository
+# (required reviewer: the maintainer; deployments from v* tags only) and a
+# trusted publisher for netbox-planning on PyPI (this repository, workflow
+# publish-pypi.yml, environment pypi). No API token is stored anywhere.
+#
+# A release publishes exactly the wheel and sdist attached to the GitHub
+# release (the lab-verified build, docs/development.md "Release process"):
+# they must match the release's SHA256SUMS and the tag's versions, hold the
+# same files as a rebuild of the tagged commit, pass `twine check --strict`
+# and the full test suite inside NetBox. Nothing is rebuilt for upload.
 
 on:
   release:
     types: [published]
-  # Exercises `verify` on demand; `publish` only runs for a real release.
+  # Exercises `verify` on a fresh build; `publish` only runs for a real release.
   workflow_dispatch: {}
 
 permissions:
@@ -53,10 +60,29 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: python tools/verify_release.py versions ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
       - run: python tools/vendor_assets.py verify
-      - run: python -m build
-      - run: python -m twine check dist/*
+      - name: Rebuild the tagged commit
+        run: python -m build --outdir rebuild
+      - name: Release assets (the verified build) and their checksums
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir dist
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets \
+            --pattern '*.whl' --pattern '*.tar.gz' --pattern SHA256SUMS
+          (cd assets && sha256sum --check --strict SHA256SUMS)
+          test "$(ls assets/*.whl | wc -l)" = 1 && test "$(ls assets/*.tar.gz | wc -l)" = 1
+          python tools/verify_release.py same-contents assets/*.whl rebuild/*.whl
+          python tools/verify_release.py same-contents assets/*.tar.gz rebuild/*.tar.gz
+          cp assets/*.whl assets/*.tar.gz dist/
+          sha256sum dist/*
+      - name: Use the rebuild (manual run only)
+        if: github.event_name != 'release'
+        run: cp -r rebuild dist
+      - run: python -m twine check --strict dist/*
       - run: python tools/verify_release.py package dist/*.whl dist/*.tar.gz
-      - name: Test the built wheel inside NetBox
+      - name: Test the wheel inside NetBox
         run: |
           git clone --depth 1 --branch v4.7.6 https://github.com/netbox-community/netbox.git /tmp/netbox
           python -m pip install -r /tmp/netbox/requirements.txt icalendar
@@ -96,4 +122,6 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: Files to upload
+        run: sha256sum dist/*
       - uses: pypa/gh-action-pypi-publish@release/v1

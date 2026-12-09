@@ -14,17 +14,24 @@ and CSS are bundled in the package: nothing is loaded from the internet.
 ## Install
 
 Activate the virtual environment of your NetBox installation (usually
-`/opt/netbox/venv`), then install the wheel:
+`/opt/netbox/venv`), then install the package from PyPI:
 
 ```bash
-pip install netbox_planning-0.1.0rc3-py3-none-any.whl
+pip install netbox-planning==0.1.0
+```
+
+or the wheel attached to the
+[GitHub release](https://github.com/muratbulat/netbox-planning/releases/tag/v0.1.0):
+
+```bash
+pip install netbox_planning-0.1.0-py3-none-any.whl
 ```
 
 On a machine without internet access (air-gapped), copy the wheel over and
 install it without an index; NetBox's own dependencies are already present:
 
 ```bash
-pip install --no-index --no-deps netbox_planning-0.1.0rc3-py3-none-any.whl
+pip install --no-index --no-deps netbox_planning-0.1.0-py3-none-any.whl
 ```
 
 Check the wheel against the `SHA256SUMS` file published next to it
@@ -60,7 +67,7 @@ e-mail jobs ([notifications](notifications.md)).
 
 - Sign in as an administrator: **Planning** is in the menu.
 - The *Plugins* page of the Admin menu lists *Planning* with version
-  0.1.0rc3.
+  0.1.0.
 - Give a group permissions on the *Planning* object types
   ([permissions](security.md#permissions)); superusers see everything.
 
@@ -71,14 +78,14 @@ e-mail jobs ([notifications](notifications.md)).
 3. `manage.py migrate`, then `manage.py collectstatic --no-input`.
 4. Restart `netbox` and `netbox-rq`.
 
-Read the [release notes](release-notes/0.1.0rc3.md) of the version first.
-From 0.1.0rc1 to 0.1.0rc2 and from 0.1.0rc2 to 0.1.0rc3: no new migration; run
+Read the [release notes](release-notes/0.1.0.md) of the version first.
+From 0.1.0rc1, 0.1.0rc2 or 0.1.0rc3 to 0.1.0: no new migration; run
 `manage.py migrate` anyway (it refreshes NetBox's object-type features, see the
 release notes).
 
 ## Roll back
 
-Migrations of 0.1.0rc1 to 0.1.0rc3 are `0001` to `0006` (`0006` adds planned changes).
+Migrations of 0.1.0 (and of 0.1.0rc1 to 0.1.0rc3) are `0001` to `0006` (`0006` adds planned changes).
 
 - **Same schema** (the previous version has the same migrations): reinstall
   the previous wheel and restart.

@@ -15,6 +15,15 @@ release requirement was violated:
       migrations, and (sdist only) LICENSE and NOTICE. Extend
       REQUIRED_PACKAGE_SUBSTRINGS as templates and static files land.
 
+  verify_release.py same-contents <archive> <reference archive>
+      Both archives (two wheels or two sdists) must hold the same files with
+      the same bytes. Build-tool records that differ between setuptools
+      versions are compared by meaning: wheel WHEEL and RECORD are skipped
+      (RECORD only hashes the compared files), METADATA / PKG-INFO are compared
+      header by header without Metadata-Version and Generator. The release
+      workflow uses it to prove that the files attached to a GitHub release
+      are a build of the tagged commit.
+
 Exit status is non-zero on any mismatch; CI treats that as a release gate
 failure. This script ships only in the source tree (see pyproject.toml
 `tool.setuptools.packages.find` excludes `tools*`) and is never installed.
@@ -217,6 +226,56 @@ def check_package(paths: list[str]) -> int:
     return 0 if overall_ok else 1
 
 
+def _archive_files(path: Path) -> dict[str, bytes]:
+    """Archive members as {path without the top-level sdist directory: bytes}."""
+    files: dict[str, bytes] = {}
+    if path.name.endswith(".whl"):
+        with zipfile.ZipFile(path) as zf:
+            for info in zf.infolist():
+                if not info.is_dir():
+                    files[info.filename] = zf.read(info)
+    else:
+        with tarfile.open(path, "r:gz") as tf:
+            for member in tf.getmembers():
+                if member.isfile():
+                    name = member.name.split("/", 1)[1] if "/" in member.name else member.name
+                    files[name] = tf.extractfile(member).read()
+    return files
+
+
+_BUILD_RECORDS = re.compile(r"\.dist-info/(WHEEL|RECORD)$")
+_METADATA = re.compile(r"(\.dist-info/METADATA|(^|/)PKG-INFO)$")
+_IGNORED_HEADERS = {"metadata-version", "generator"}
+
+
+def _metadata_meaning(raw: bytes) -> tuple:
+    header, _, body = raw.decode("utf-8").partition("\n\n")
+    lines = [ln for ln in header.splitlines() if ":" in ln and ln.split(":", 1)[0].lower() not in _IGNORED_HEADERS]
+    return tuple(sorted(lines)), body.strip()
+
+
+def check_same_contents(path: str, reference: str) -> int:
+    a, b = _archive_files(Path(path)), _archive_files(Path(reference))
+    problems = []
+    for name in sorted(set(a) | set(b)):
+        if _BUILD_RECORDS.search(name):
+            continue
+        if name not in a or name not in b:
+            problems.append(f"only in {'reference' if name not in a else Path(path).name}: {name}")
+        elif _METADATA.search(name):
+            if _metadata_meaning(a[name]) != _metadata_meaning(b[name]):
+                problems.append(f"metadata differs: {name}")
+        elif a[name] != b[name]:
+            problems.append(f"content differs: {name}")
+    if problems:
+        print(f"FAIL: {Path(path).name} and {Path(reference).name} differ:")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+    print(f"OK: {Path(path).name} has the same {len(a)} files as {reference}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -227,12 +286,18 @@ def main() -> int:
     p_package = sub.add_parser("package", help="Check built wheel/sdist contents")
     p_package.add_argument("paths", nargs="+", help="Path(s) to .whl / .tar.gz files")
 
+    p_same = sub.add_parser("same-contents", help="Check that two wheels or two sdists hold the same files")
+    p_same.add_argument("path", help="Archive to check (e.g. the file attached to a release)")
+    p_same.add_argument("reference", help="Reference archive (e.g. a rebuild of the tagged commit)")
+
     args = parser.parse_args()
 
     if args.command == "versions":
         return check_versions(args.tag)
     if args.command == "package":
         return check_package(args.paths)
+    if args.command == "same-contents":
+        return check_same_contents(args.path, args.reference)
     return 1
 
 

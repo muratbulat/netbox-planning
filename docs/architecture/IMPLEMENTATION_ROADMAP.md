@@ -1,5 +1,8 @@
 # Implementation roadmap
 
+> Commit SHAs in this roadmap predate the history rewrite of 2026-12-09; see
+> [the commit map](../reports/V0.1.0-FINAL-REPORT.md#commit-map).
+
 Status: plan, for review. Each milestone ends with green CI, updated docs
 and CHANGELOG, and a local commit series. Nothing is pushed or published
 until the maintainer authorises it.
@@ -356,7 +359,6 @@ acceptance; none blocked the M5 release. All items are done for 0.1.0rc1:
 
 ## Recommended next milestone
 
-0.1.0rc3 (M1–M7; rc2 plus the removal of third-party reference material) is
-built and tested. Next: the maintainer's review of the
-release candidate, then 0.1.0 and PyPI publication after explicit
-authorisation.
+0.1.0 (M1–M7, promoted unchanged from 0.1.0rc3) is the first stable release.
+Next: maintenance releases (0.1.x) for defects, and the deferred items above
+for a later minor version.

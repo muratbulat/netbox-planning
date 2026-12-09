@@ -241,9 +241,14 @@ Release checklist (the evidence goes into the release report):
       `verify_live.sh`.
 - [ ] Screenshots in `docs/images/` still match the interface
       (`tools/lab/screenshots.py`).
-3. Merge to `main`; create a GitHub release with tag `vX.Y.Z` from `main`.
-4. The *Publish PyPI package* workflow verifies versions, builds, tests the
-   wheel inside NetBox, then publishes through PyPI trusted publishing
+3. Merge to `main`; tag `vX.Y.Z` (annotated) on `main`; create the GitHub
+   release as a **draft** with the lab-verified wheel, sdist and `SHA256SUMS`
+   attached, then publish it.
+4. The *Publish PyPI package* workflow publishes exactly those attached files:
+   it checks them against `SHA256SUMS` and the tag's versions, rebuilds from
+   the tag and compares the package contents, runs `twine check --strict`,
+   tests the attached wheel inside NetBox, then (after approval of the `pypi`
+   environment) uploads them through PyPI trusted publishing
    (configure the `pypi` environment and the trusted publisher on PyPI
    before the first release).
 

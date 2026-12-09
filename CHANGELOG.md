@@ -6,16 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-No change to the plugin package; tests, maintainer tooling and documentation only.
+## [0.1.0] - 2026-12-09
 
-### Fixed
-
-- `tests/test_m5_notifications.py`: the e-mail queue test accepts the
-  `connection` argument that NetBox after 4.7.6 passes to `get_queue`, and now
-  also checks the enqueued job function, job id and payload.
+First stable release. The application is 0.1.0rc3 unchanged: no new feature,
+no new migration (see `docs/release-notes/0.1.0.md`).
 
 ### Changed
 
+- Version 0.1.0; development status *Production/Stable*; installation from
+  PyPI documented.
+- The *Publish PyPI package* workflow publishes exactly the wheel and sdist
+  attached to the GitHub release after checking them against its `SHA256SUMS`,
+  rebuilding from the tag and comparing contents, and testing the wheel in
+  NetBox; the `pypi` environment requires approval.
+- The repository history no longer contains the third-party reference
+  research removed in 0.1.0rc3 (rewritten before this release; see
+  `docs/reports/V0.1.0-FINAL-REPORT.md`).
 - NetBox-Lab tooling is limited to netbox-planning on the shared installation:
   `deploy.sh` refuses when another package or app migration changed since the
   backup, and copies only the `static/netbox_planning/` files; the backup's
@@ -24,6 +30,12 @@ No change to the plugin package; tests, maintainer tooling and documentation onl
   `docs/development.md`.
 - Compatibility, install (roll back) and development documentation; 0.1.0rc3
   final report (`docs/reports/V0.1.0-RC3-FINAL-REPORT.md`).
+
+### Fixed
+
+- `tests/test_m5_notifications.py`: the e-mail queue test accepts the
+  `connection` argument that NetBox after 4.7.6 passes to `get_queue`, and now
+  also checks the enqueued job function, job id and payload.
 
 ## [0.1.0rc3] - 2026-12-09
 
