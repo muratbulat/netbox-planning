@@ -537,11 +537,22 @@ class QueueTest(NotificationFixtures, TestCase):
             immediate_commit_hooks(),
         ):
             job = notifications.queue_emails(items)
-        get_queue.assert_called_with("low")
+        # Queue selection: exactly the "low" queue. NetBox after 4.7.6 also passes that queue's Redis client
+        # (Job.enqueue: get_queue(name, connection=get_rq_connection(name))); no other argument is accepted.
+        get_queue.assert_called_once()
+        self.assertEqual(get_queue.call_args.args, ("low",))
+        self.assertLessEqual(set(get_queue.call_args.kwargs), {"connection"})
         self.assertEqual(job.queue_name, "low")
         self.assertEqual(job.notifications, "never")
-        self.assertEqual(queue.enqueue.call_args.kwargs["items"], items)
-        self.assertEqual(mail.outbox, [])
+        # The notification job itself: EmailNotificationJob.handle, bound to this Job row, with the items.
+        queue.enqueue.assert_called_once()
+        self.assertEqual(queue.enqueue.call_args.args, (EmailNotificationJob.handle,))
+        enqueued = queue.enqueue.call_args.kwargs
+        self.assertEqual(enqueued["job"], job)
+        self.assertEqual(enqueued["job_id"], str(job.job_id))
+        self.assertEqual(enqueued["items"], items)
+        self.assertEqual(job.name, EmailNotificationJob.name)
+        self.assertEqual(mail.outbox, [])  # queued, not sent inline
 
 
 @override_settings(MAILERS=LOCMEM, EXEMPT_VIEW_PERMISSIONS=[])
