@@ -1,0 +1,12 @@
+{% extends "netbox_planning/email/base.html" %}{% load i18n %}
+{% block heading %}{% trans "Your planning reminder" %}{% endblock %}
+{% block content %}<p class="nbp-text" style="margin:0 0 8px; font-size:14px; line-height:22px; color:#1d2733;">{% blocktrans trimmed with overdue=counts.overdue today=counts.today soon=counts.soon %}Your work: {{ overdue }} overdue, {{ today }} due today, {{ soon }} due soon.{% endblocktrans %}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{% for task in tasks %}<tr><td class="nbp-line" style="padding:10px 0; border-bottom:1px solid #eceff2; font-size:14px; line-height:20px; word-break:break-word;">
+  {% if task.overdue %}<strong style="color:#d63939;">{% trans "Overdue" %}</strong> · {% endif %}{% if linked %}<a class="nbp-link" href="{{ task.url }}" style="color:#00706a; text-decoration:none; font-weight:600;">{{ task.title }}</a>{% else %}<span class="nbp-text" style="color:#1d2733; font-weight:600;">{{ task.title }}</span><br><span class="nbp-muted" style="color:#5b6673; font-size:13px;">{{ task.url }}</span>{% endif %}
+  {% if task.board or task.due %}<br><span class="nbp-muted" style="color:#5b6673; font-size:13px;">{{ task.board }}{% if task.board and task.due %} · {% endif %}{% if task.due %}{% trans "due" %} {{ task.due }}{% endif %}</span>{% endif %}
+</td></tr>
+{% endfor %}</table>
+{% if more %}<p class="nbp-muted" style="margin:8px 0 0; font-size:13px; color:#5b6673;">{% blocktrans trimmed count counter=more %}…and {{ counter }} more task.{% plural %}…and {{ counter }} more tasks.{% endblocktrans %}</p>{% endif %}{% endblock %}
+{% block action %}{% trans "My work" %}{% endblock %}
+{% block optout %}{% trans "You can switch this e-mail off in your NetBox preferences." %}{% endblock %}

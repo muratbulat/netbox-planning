@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-planning\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 01:46+0000\n"
+"POT-Creation-Date: 2026-12-14 04:40+0300\n"
 "PO-Revision-Date: 2026-12-03 00:00+0000\n"
 "Last-Translator: netbox-planning maintainers\n"
 "Language-Team: English\n"
@@ -46,7 +46,9 @@ msgstr ""
 msgid "You do not have permission to view this object, so it cannot be linked."
 msgstr ""
 
-msgid "You do not have permission to view this object, so no impact can be recorded on it."
+msgid ""
+"You do not have permission to view this object, so no impact can be recorded "
+"on it."
 msgstr ""
 
 msgid "Impacts are given on create; change them through maintenance-impacts/."
@@ -993,7 +995,9 @@ msgstr ""
 msgid "Maintenance windows require an end time."
 msgstr ""
 
-msgid "Estimated restoration applies only to outages; set an end time for maintenance."
+msgid ""
+"Estimated restoration applies only to outages; set an end time for "
+"maintenance."
 msgstr ""
 
 msgid "Ends before it starts."
@@ -1199,6 +1203,18 @@ msgstr ""
 msgid ""
 "Decides what “today” and “now” are on the planning calendar. Task times are "
 "shown as entered."
+msgstr ""
+
+msgid "E-mail language"
+msgstr ""
+
+msgid "Use plugin default"
+msgstr ""
+
+msgid "Use NetBox language"
+msgstr ""
+
+msgid "The language of planning e-mails."
 msgstr ""
 
 msgid "E-mail when assigned"
@@ -1436,10 +1452,23 @@ msgstr ""
 msgid "You were mentioned: {title}"
 msgstr ""
 
+msgid "Assigned by"
+msgstr ""
+
+msgid "Queued by"
+msgstr ""
+
+msgid "Comment by"
+msgstr ""
+
+msgid "Mentioned by"
+msgstr ""
+
 msgid "Unknown object type."
 msgstr ""
 
-msgid "Users, groups and permissions cannot be changed through planned changes."
+msgid ""
+"Users, groups and permissions cannot be changed through planned changes."
 msgstr ""
 
 msgid "Enter at least one field value."
@@ -1448,7 +1477,9 @@ msgstr ""
 msgid "Choose the object this change edits."
 msgstr ""
 
-msgid "You do not have permission to view this object, so no change can be planned for it."
+msgid ""
+"You do not have permission to view this object, so no change can be planned "
+"for it."
 msgstr ""
 
 msgid "No field differs from its current value, so no change was planned."
@@ -1460,10 +1491,13 @@ msgstr ""
 msgid "You don't have permission to plan changes on this task."
 msgstr ""
 
-msgid "The target and payload of a planned change are fixed; delete it and plan a new change."
+msgid ""
+"The target and payload of a planned change are fixed; delete it and plan a "
+"new change."
 msgstr ""
 
-msgid "Applied and cancelled changes are kept as a record and cannot be deleted."
+msgid ""
+"Applied and cancelled changes are kept as a record and cannot be deleted."
 msgstr ""
 
 msgid "The object this change targets has been deleted."
@@ -1774,6 +1808,22 @@ msgid "Schedule warnings"
 msgstr ""
 
 #, python-format
+msgid "Hello %(name)s,"
+msgstr ""
+
+msgid "This notification was generated automatically by NetBox Planning."
+msgstr ""
+
+msgid "You can switch these e-mails off in your NetBox preferences."
+msgstr ""
+
+msgid "Notification preferences"
+msgstr ""
+
+msgid "Your planning reminder"
+msgstr ""
+
+#, python-format
 msgid "Your work: %(overdue)s overdue, %(today)s due today, %(soon)s due soon."
 msgstr ""
 
@@ -1789,7 +1839,7 @@ msgstr[1] ""
 msgid "You can switch this e-mail off in your NetBox preferences."
 msgstr ""
 
-msgid "You can switch these e-mails off in your NetBox preferences."
+msgid "View task"
 msgstr ""
 
 msgid "Add a calendar feed"
@@ -2078,9 +2128,6 @@ msgstr ""
 msgid "Add a board"
 msgstr ""
 
-msgid "Notification preferences"
-msgstr ""
-
 msgid "Whose work"
 msgstr ""
 
@@ -2182,7 +2229,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The object was modified after this change was planned. Tick “Overwrite” to apply anyway."
+"The object was modified after this change was planned. Tick “Overwrite” to "
+"apply anyway."
 msgstr ""
 
 msgid "Apply this change now"
@@ -2210,7 +2258,9 @@ msgstr ""
 msgid "Plan a new %(type)s"
 msgstr ""
 
-msgid "Saving stores your edits as a planned change on the task. This object is not modified now; the change is applied later, when the work is done."
+msgid ""
+"Saving stores your edits as a planned change on the task. This object is not "
+"modified now; the change is applied later, when the work is done."
 msgstr ""
 
 msgid "Create a new task"

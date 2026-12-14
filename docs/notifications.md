@@ -36,14 +36,63 @@ job or a second reminder run on the same day does not send again.
 - **E-mail**: sent only when the administrator enabled it
   (`email_notifications`), NetBox has a mail server configured (`EMAIL`),
   you have an e-mail address in your profile, and you have not opted out.
-  Mails are plain text, in your NetBox language, and contain the task
-  title, board and status (only if you may view them), the due date and a
-  link. They are sent by a background job on the `low` queue, or directly
+  Mails have an HTML part and a plain-text alternative, in your e-mail
+  language (below). They are sent by a background job on the `low` queue, or directly
   if the job queue (Redis) is unavailable; the NetBox RQ worker must
   process the `low` queue.
-- **Links in e-mails** are absolute only when the plugin setting `base_url`
-  is set; otherwise they are paths (e.g. `/plugins/planning/tasks/42/`).
-  Set `base_url` if you enable e-mail.
+- **Links in e-mails** need the plugin setting `base_url`. With it, a mail
+  has a *View task* (or *My work*) button and a link to your preferences.
+  Without it there is no button or link, only the path as text (e.g.
+  `/plugins/planning/tasks/42/`): NetBox has no setting for its own public
+  address, and the request's `Host` header can be spoofed, so it is never
+  used. Set `base_url` if you enable e-mail. Following a link requires the
+  usual NetBox sign-in and `view` permission on the task.
+
+## What an e-mail contains
+
+| Item | Shown |
+|---|---|
+| Task title, ID, due date and time | Always (due date if the task has one) |
+| Priority | Unless it is *None* |
+| Board, status | Only if you may view them |
+| Name of the person who acted | Only if you may view that user (`users.view_user`) |
+| Start of the description (300 characters) | "Assigned" and "queued" mails |
+| Comment text | Never |
+
+Names you and your colleagues typed (tasks, boards, statuses, descriptions)
+are not translated.
+
+![Assignment e-mail in English](images/email-assigned-en.png)
+
+![Assignment e-mail in Turkish](images/email-assigned-tr.png)
+
+The layout uses tables and inline styles, loads nothing from the network and
+follows the mail client's dark mode where the client supports it. It was
+checked in Chromium only, not in Outlook, Gmail or Apple Mail.
+
+## E-mail language
+
+The first of these that applies decides the language of your planning
+e-mails:
+
+1. your **E-mail language** preference, if you chose English or Türkçe;
+2. the plugin setting `default_email_language`, if the administrator set it
+   (skipped if you chose *Use NetBox language*);
+3. your NetBox language;
+4. the installation's `LANGUAGE_CODE`.
+
+The preference is in your NetBox preferences, section *Plugins*:
+
+| Value | Meaning |
+|---|---|
+| Use plugin default (default) | Steps 2 to 4 |
+| Use NetBox language | Steps 3 and 4 |
+| English / Türkçe | That language |
+
+The language is chosen per recipient when the mail is written, whoever caused
+it and whichever worker sends it. If your NetBox language has no planning
+translation, the plugin's own texts are in English. To add a language, see
+[development.md](development.md#adding-an-e-mail-language).
 
 ## Opting out
 
@@ -85,6 +134,7 @@ In `PLUGINS_CONFIG["netbox_planning"]`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `email_notifications` | `True` | Master switch for planning e-mails; the bell is unaffected |
+| `default_email_language` | `None` | E-mail language for users who did not choose one: `"en"`, `"tr"`, or `None` for their NetBox language |
 | `reminder_lookahead_days` | `7` | "Due soon": reminders and the *Due soon* bucket of My work cover this many days |
 | `base_url` | `None` | Absolute base for links in e-mails and calendar feeds, e.g. `"https://netbox.example.com"`. Without it, e-mail links are paths. Set it whenever `ALLOWED_HOSTS = ['*']` |
 

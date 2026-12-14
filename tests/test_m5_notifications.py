@@ -330,7 +330,7 @@ class EmailTest(NotificationFixtures, TestCase):
     def test_one_failing_recipient_does_not_stop_the_others(self):
         calls = []
 
-        def flaky(subject, body, sender, recipients):
+        def flaky(subject, body, sender, recipients, **kwargs):
             calls.append(recipients)
             if len(calls) == 1:
                 raise OSError("smtp refused")
@@ -350,7 +350,7 @@ class EmailTest(NotificationFixtures, TestCase):
         self.assign(self.alice)
         (items,) = captured
         for item in items:
-            self.assertLessEqual(set(item), {"user", "key", "event", "task", "now"})
+            self.assertLessEqual(set(item), {"user", "key", "event", "task", "actor", "now"})
             self.assertTrue(all(not isinstance(value, str) or "@" not in value for value in item.values()))
             self.assertNotIn("Patch", str(item))
 
@@ -763,14 +763,14 @@ class M7ReliabilityTest(TestCase):
         item = {"user": user.pk, "key": "m7-test", "event": "netbox_planning.task_due"}
         with (
             mock.patch.object(notifications, "wants_email", return_value=True),
-            mock.patch.object(notifications, "render_email", return_value=("s", "b")),
+            mock.patch.object(notifications, "render_email", return_value=("s", "b", "<p>b</p>")),
             mock.patch.object(notifications, "send_mail", side_effect=OSError("smtp down")),
         ):
             self.assertEqual(notifications.send_emails([item]), 0)
         self.assertFalse(NotificationReceipt.objects.filter(user=user, key="mail:m7-test").exists())
         with (
             mock.patch.object(notifications, "wants_email", return_value=True),
-            mock.patch.object(notifications, "render_email", return_value=("s", "b")),
+            mock.patch.object(notifications, "render_email", return_value=("s", "b", "<p>b</p>")),
             mock.patch.object(notifications, "send_mail") as sent,
         ):
             self.assertEqual(notifications.send_emails([item, item]), 1)

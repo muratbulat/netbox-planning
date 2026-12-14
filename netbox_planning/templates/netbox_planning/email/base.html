@@ -1,0 +1,56 @@
+{% load i18n %}<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{ subject }}</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .nbp-outer { padding: 0 !important; }
+    .nbp-card { border-radius: 0 !important; }
+    .nbp-pad { padding-left: 16px !important; padding-right: 16px !important; }
+    .nbp-label { width: 96px !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .nbp-bg { background-color: #111820 !important; }
+    .nbp-card { background-color: #1b2430 !important; border-color: #303c4a !important; }
+    .nbp-text { color: #e6e9ed !important; }
+    .nbp-muted { color: #a3adba !important; }
+    .nbp-line { border-color: #303c4a !important; }
+    .nbp-link { color: #4fd1c5 !important; }
+  }
+  [data-ogsc] .nbp-text { color: #e6e9ed !important; }
+  [data-ogsc] .nbp-muted { color: #a3adba !important; }
+  [data-ogsb] .nbp-bg { background-color: #111820 !important; }
+  [data-ogsb] .nbp-card { background-color: #1b2430 !important; }
+</style>
+</head>
+<body class="nbp-bg" style="margin:0; padding:0; background-color:#f4f6f8;">
+<table role="presentation" class="nbp-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f6f8" style="background-color:#f4f6f8;">
+<tr><td class="nbp-outer" align="center" style="padding:24px 12px;">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" class="nbp-card" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:600px; background-color:#ffffff; border:1px solid #dce1e7; border-radius:8px; font-family:'Segoe UI',Helvetica,Arial,sans-serif;">
+  <tr><td class="nbp-pad nbp-line nbp-muted" style="padding:16px 32px; border-bottom:1px solid #dce1e7; font-size:13px; font-weight:600; color:#5b6673;">NetBox Planning</td></tr>
+  <tr><td class="nbp-pad" style="padding:24px 32px;">
+    <h1 class="nbp-text" style="margin:0 0 16px; font-size:20px; line-height:28px; font-weight:600; color:#1d2733;">{% block heading %}{% endblock %}</h1>
+    <p class="nbp-text" style="margin:0 0 16px; font-size:14px; line-height:22px; color:#1d2733; word-break:break-word;">{% blocktrans %}Hello {{ name }},{% endblocktrans %}</p>
+    {% block content %}{% endblock %}
+    {% if linked %}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
+      <tr><td align="center" bgcolor="#00857d" style="background-color:#00857d; border-radius:4px; padding:11px 24px;">
+        <a href="{{ url }}" style="display:inline-block; font-size:14px; font-weight:600; color:#ffffff; text-decoration:none;">{% block action %}{% endblock %}</a>
+      </td></tr>
+    </table>{% else %}<p class="nbp-muted" style="margin:24px 0 0; font-size:13px; line-height:20px; color:#5b6673; word-break:break-all;">{{ url }}</p>{% endif %}
+  </td></tr>
+  <tr><td class="nbp-pad nbp-line nbp-muted" style="padding:16px 32px; border-top:1px solid #dce1e7; font-size:12px; line-height:18px; color:#5b6673;">
+    {% trans "This notification was generated automatically by NetBox Planning." %}<br>
+    {% block optout %}{% trans "You can switch these e-mails off in your NetBox preferences." %}{% endblock %}
+    {% if linked %}<br><a class="nbp-link" href="{{ preferences_url }}" style="color:#00706a;">{% trans "Notification preferences" %}</a>{% endif %}
+  </td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</body>
+</html>

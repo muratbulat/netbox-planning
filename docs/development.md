@@ -96,6 +96,16 @@ your slot) and `python -P`. The Turkish catalogue must have no untranslated or f
 a plain string and with a plural (`{% blocktrans count %}`) is merged by xgettext into one plural entry and the
 plain lookup falls back to English: use a `context` for the counted form.
 
+### Adding an e-mail language
+
+1. `mkdir -p netbox_planning/locale/<lang>/LC_MESSAGES`, then `just messages`.
+2. Translate every entry of the new `django.po` and run `just compilemessages`.
+3. Add `("<lang>", "<name in that language>")` to `EMAIL_LANGUAGES` in
+   `netbox_planning/preferences.py`.
+
+E-mail templates are in `netbox_planning/templates/netbox_planning/email/`
+(HTML and plain text of each mail); keep the two in step.
+
 What the suite covers beyond NetBox's generic view, API and GraphQL test cases: object permissions with
 constraints on every entry point (`test_permissions`, `test_m2_*`), the integration API including concurrent
 calls on separate connections (`test_m2_integration`, a `TransactionTestCase`), deletion cleanup on every delete

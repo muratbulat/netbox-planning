@@ -37,6 +37,9 @@ class NetBoxPlanningConfig(PluginConfig):
         "column_page_size": 100,
         "calendar_max_days": 800,
         "email_notifications": True,
+        # Language of planning e-mails for users who kept "Use plugin default": "en", "tr", or None for each
+        # recipient's NetBox language (services.notifications.email_language).
+        "default_email_language": None,
         "reminder_lookahead_days": 7,
         # Absolute base URL for the links in notification e-mails (e.g. "https://netbox.example.com"); without it the
         # links are paths. The request's host is never used (services.notifications).

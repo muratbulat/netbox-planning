@@ -160,6 +160,10 @@ REQUIRED_PACKAGE_SUBSTRINGS = [
     "netbox_planning/services/visibility.py",
     "netbox_planning/templates/netbox_planning/email/task.txt",
     "netbox_planning/templates/netbox_planning/email/reminder.txt",
+    "netbox_planning/templates/netbox_planning/email/base.html",
+    "netbox_planning/templates/netbox_planning/email/_row.html",
+    "netbox_planning/templates/netbox_planning/email/task.html",
+    "netbox_planning/templates/netbox_planning/email/reminder.html",
     "netbox_planning/migrations/0005_feed_token_all_boards.py",
     # M5 frontend and integration paths.
     "netbox_planning/widgets.py",

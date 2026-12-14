@@ -28,8 +28,10 @@ bell (``extras.Notification``, one row per task and user; a newer planning event
 is written inline. E-mail goes through ``jobs.EmailNotificationJob`` on the ``low`` queue; when the queue cannot be
 reached (Redis down) the mail is sent inline instead. Mail is sent only if the plugin setting
 ``email_notifications`` is on, a mailer is configured, the recipient has an address and has not opted out
-(preferences ``email_*``), with ``send_mail()`` (finding 7), rendered from plain-text templates in the recipient's
-language. It names the task, its board and status only if the recipient may view them, the due moment and a link.
+(preferences ``email_*``), with ``send_mail()`` (finding 7), as a plain-text message with an HTML alternative, in the
+language of ``email_language()``. It names the task, its board and status only if the recipient may view them, its ID,
+priority and due moment, the person who acted only if the recipient may view that user, and a link; "assigned" and
+"queued" mails add the start of the task description.
 Links are absolute only when the plugin setting ``base_url`` is set, otherwise they are paths; the request's host
 is never used (the Host header can be spoofed when ``ALLOWED_HOSTS`` is permissive). Subjects never contain line
 breaks. A failing send is logged and skips that recipient only. Job arguments, names and logs carry ids and receipt
@@ -68,12 +70,16 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
+from django.utils.text import Truncator
 from django.utils.translation import gettext as _
 from netbox.context import current_request, events_queue
 from netbox.plugins import get_plugin_config
 
 from .. import events
+from ..choices import TaskPriorityChoices
 from ..models import Board, NotificationReceipt, Task, TaskStatus
+from ..preferences import EMAIL_LANGUAGES, NETBOX_LANGUAGE
+from .visibility import visible_user_ids
 
 __all__ = (
     "EVENT_KEYS",
@@ -114,6 +120,8 @@ DEFAULT_MAX_RECIPIENTS = 200
 #: Digests are sent on the first run of the reminder job at or after this local hour.
 REMINDER_LOCAL_HOUR = 6
 DIGEST_MAX_TASKS = 20
+#: Length of the task description shown in "assigned" and "queued" e-mails.
+DESCRIPTION_EXCERPT_CHARS = 300
 EMAIL_QUEUE = "low"
 
 # ``@name``: Django usernames allow letters, digits and ``@.+-_``. Not preceded by a word character (e-mail
@@ -325,7 +333,7 @@ def deliver(event_type, task_id, *, actor_id=None, occurrence, user_ids=(), team
             bell(user, task, event_type)
         delivered.append(user)
         if wants_email(user, event_type):
-            mails.append({"user": user.pk, "key": key_prefix, "event": event_type, "task": task.pk})
+            mails.append({"user": user.pk, "key": key_prefix, "event": event_type, "task": task.pk, "actor": actor_id})
     if mails:
         queue_emails(mails)
     return delivered
@@ -414,7 +422,7 @@ def _send_email(item):
     message = render_email(user, item)
     if message is None:
         return 0
-    subject, body = message
+    subject, body, html = message
     # M7: no database transaction stays open during the SMTP exchange. The receipt is committed first (concurrent
     # senders see it and skip the mail); a failed send removes it so a later attempt retries. A crash between the
     # two loses that one mail rather than sending it twice.
@@ -423,7 +431,8 @@ def _send_email(item):
         if not claim(user, key):
             return 0
     try:
-        send_mail(subject, body, getattr(settings, "SERVER_EMAIL", None) or None, [user.email])
+        sender = getattr(settings, "SERVER_EMAIL", None) or None
+        send_mail(subject, body, sender, [user.email], html_message=html)
     except Exception:
         NotificationReceipt.objects.filter(user=user, key=key[:100]).delete()
         raise
@@ -435,7 +444,21 @@ def clean_subject(text):
     return " ".join(str(text).split())
 
 
-def _language(user):
+def email_language(user):
+    """
+    The language of the e-mails to ``user``, first match: their own e-mail language; the plugin setting
+    ``default_email_language`` (skipped if they chose the NetBox language); their NetBox language; ``LANGUAGE_CODE``.
+    """
+    offered = dict(EMAIL_LANGUAGES)
+    chosen = user.config.get("plugins.netbox_planning.email_language")
+    if chosen in offered:
+        return chosen
+    if chosen != NETBOX_LANGUAGE:
+        default = _setting("default_email_language")
+        if default in offered:
+            return default
+        if default:
+            logger.warning("Ignoring unsupported default_email_language setting")
     return user.config.get("locale.language") or settings.LANGUAGE_CODE
 
 
@@ -452,9 +475,50 @@ def _due_text(task):
     return text
 
 
+def _display_name(user):
+    return user.get_full_name() or user.get_username()
+
+
+def _actor_name(recipient, actor_id):
+    """The acting user's name, only if the recipient may view that user (the rule of services.visibility)."""
+    if actor_id not in visible_user_ids(recipient, {actor_id}):
+        return ""
+    actor = User.objects.filter(pk=actor_id).first()
+    return _display_name(actor) if actor is not None else ""
+
+
+def _preferences_path():
+    from django.urls import NoReverseMatch, reverse
+
+    try:
+        return reverse("account:preferences")
+    except NoReverseMatch:
+        return "/user/preferences/"
+
+
+def _render(template, user, base, subject, context):
+    """(subject, text body, HTML body) of the e-mail ``template``, rendered in the active language."""
+    preferences_url = _link(base, _preferences_path())
+    context = {
+        **context,
+        "name": _display_name(user),
+        "language": translation.get_language(),
+        "subject": subject,
+        "preferences_url": preferences_url,
+        # A path is not a usable link in a mail client: buttons and links need the ``base_url`` setting.
+        "linked": context["url"].startswith(("https://", "http://")),
+    }
+    subject = clean_subject(getattr(settings, "EMAIL_SUBJECT_PREFIX", "") + subject)
+    text = render_to_string(f"netbox_planning/email/{template}.txt", context)
+    return subject, text, render_to_string(f"netbox_planning/email/{template}.html", context)
+
+
 def task_context(user, task, base):
     """What a recipient may read about a task: board and status only if they may view them."""
     return {
+        "id": task.pk,
+        "reference": f"#{task.pk}",
+        "priority": task.get_priority_display() if task.priority != TaskPriorityChoices.NONE else "",
         "title": task.title,
         "board": task.board.name if may_view(user, Board, task.board_id) else "",
         "status": task.status.name if may_view(user, TaskStatus, task.status_id) else "",
@@ -464,16 +528,15 @@ def task_context(user, task, base):
 
 
 def render_email(user, item):
-    """(subject, body) for ``item`` in the recipient's language, or None if there is nothing to send anymore."""
+    """(subject, text, HTML) for ``item`` in the recipient's language, or None if there is nothing to send anymore."""
     event_type = item.get("event")
-    prefix = getattr(settings, "EMAIL_SUBJECT_PREFIX", "")
-    with translation.override(_language(user)):
+    with translation.override(email_language(user)):
         if event_type == events.TASK_DUE:
             context = digest_context(user, configured_base_url(), now=item.get("now"))
             if context is None:
                 return None
             subject = _("Your work: {overdue} overdue, {today} due today, {soon} due soon").format(**context["counts"])
-            return clean_subject(prefix + subject), render_to_string("netbox_planning/email/reminder.txt", context)
+            return _render("reminder", user, configured_base_url(), subject, context)
         task = Task.objects.filter(pk=item.get("task")).select_related("board", "status").first()
         if task is None or not may_view(user, Task, task.pk):
             return None
@@ -491,10 +554,21 @@ def render_email(user, item):
         }
         if event_type not in subjects:
             return None
+        actor_labels = {
+            events.TASK_ASSIGNED: _("Assigned by"),
+            events.TASK_QUEUED: _("Queued by"),
+            events.TASK_COMMENTED: _("Comment by"),
+            events.TASK_MENTIONED: _("Mentioned by"),
+        }
         context = task_context(user, task, configured_base_url())
         context["headline"] = headlines[event_type]
+        context["actor_label"] = actor_labels[event_type]
+        context["actor"] = _actor_name(user, item.get("actor"))
+        if event_type in (events.TASK_ASSIGNED, events.TASK_QUEUED):
+            excerpt = " ".join(task.description.split())
+            context["description"] = Truncator(excerpt).chars(DESCRIPTION_EXCERPT_CHARS)
         subject = subjects[event_type].format(title=task.title)
-        return clean_subject(prefix + subject), render_to_string("netbox_planning/email/task.txt", context)
+        return _render("task", user, configured_base_url(), subject, context)
 
 
 #

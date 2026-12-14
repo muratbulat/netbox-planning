@@ -2,13 +2,19 @@
 User preferences (NetBox loads ``preferences`` and stores values as ``plugins.netbox_planning.<name>``).
 
 The ``email_*`` preferences switch each kind of notification e-mail off; the bell entry is always created.
-An unset preference means "send" (services.notifications.wants_email).
+An unset preference means "send" (services.notifications.wants_email). ``email_language`` is not such a switch: it
+chooses the language of those e-mails (services.notifications.email_language).
 """
 
 import zoneinfo
 
 from django.utils.translation import gettext_lazy as _
 from users.preferences import UserPreference
+
+#: Languages offered for planning e-mails, each named in itself. Add one together with its catalogue in ``locale/``.
+EMAIL_LANGUAGES = (("en", "English"), ("tr", "Türkçe"))
+#: ``email_language`` value that asks for the NetBox language even when the installation sets a plugin default.
+NETBOX_LANGUAGE = "netbox"
 
 
 def _email_choices():
@@ -29,6 +35,12 @@ preferences = {
         label=_("Calendar time zone"),
         choices=_timezone_choices(),
         description=_("Decides what “today” and “now” are on the planning calendar. Task times are shown as entered."),
+    ),
+    "email_language": UserPreference(
+        label=_("E-mail language"),
+        choices=(("", _("Use plugin default")), (NETBOX_LANGUAGE, _("Use NetBox language")), *EMAIL_LANGUAGES),
+        default="",
+        description=_("The language of planning e-mails."),
     ),
     "email_assigned": _email_preference(
         _("E-mail when assigned"), _("An e-mail when you are assigned to a planning task.")

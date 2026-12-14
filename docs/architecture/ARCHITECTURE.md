@@ -366,6 +366,7 @@ warning appears on the change's page).
 | `column_page_size` | `100` | Cards rendered per column before "show more". |
 | `calendar_max_days` | `800` | Maximum feed range in days. |
 | `email_notifications` | `True` | Send e-mail when NetBox `EMAIL` is configured and the user opted in. |
+| `default_email_language` | `None` | E-mail language for users without their own choice (`"en"`, `"tr"`); `None` = their NetBox language. |
 | `reminder_lookahead_days` | `7` | Due-reminder window. |
 
 ## 8. Relationship to other plugins

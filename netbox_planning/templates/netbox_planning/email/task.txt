@@ -1,11 +1,19 @@
-{% load i18n %}{% autoescape off %}{{ headline }}
+{% load i18n %}{% autoescape off %}{% blocktrans %}Hello {{ name }},{% endblocktrans %}
+
+{{ headline }}
 
 {% trans "Task" %}: {{ title }}
+ID: #{{ id }}
 {% if board %}{% trans "Board" %}: {{ board }}
 {% endif %}{% if status %}{% trans "Status" %}: {{ status }}
+{% endif %}{% if priority %}{% trans "Priority" %}: {{ priority }}
 {% endif %}{% if due %}{% trans "Due" %}: {{ due }}
+{% endif %}{% if actor %}{{ actor_label }}: {{ actor }}
+{% endif %}{% if description %}
+{{ description }}
 {% endif %}
-{{ url }}
+{% trans "View task" %}: {{ url }}
 
 {% trans "You can switch these e-mails off in your NetBox preferences." %}
-{% endautoescape %}
+{% if linked %}{{ preferences_url }}
+{% endif %}{% endautoescape %}

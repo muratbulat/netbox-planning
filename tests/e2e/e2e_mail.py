@@ -56,7 +56,7 @@ try:
         for path in sorted(INBOX.glob("*.eml")):
             raw = path.read_bytes()
             msg = email.message_from_bytes(raw, policy=email.policy.default)
-            body = msg.get_body(preferencelist=("plain", "html"))
+            body = msg.get_body(preferencelist=("plain",))
             messages.append(
                 {
                     "file": path.name,

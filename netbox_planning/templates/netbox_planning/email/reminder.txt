@@ -1,4 +1,6 @@
-{% load i18n %}{% autoescape off %}{% blocktrans trimmed with overdue=counts.overdue today=counts.today soon=counts.soon %}Your work: {{ overdue }} overdue, {{ today }} due today, {{ soon }} due soon.{% endblocktrans %}
+{% load i18n %}{% autoescape off %}{% blocktrans %}Hello {{ name }},{% endblocktrans %}
+
+{% blocktrans trimmed with overdue=counts.overdue today=counts.today soon=counts.soon %}Your work: {{ overdue }} overdue, {{ today }} due today, {{ soon }} due soon.{% endblocktrans %}
 
 {% for task in tasks %}- {% if task.overdue %}[{% trans "Overdue" %}] {% endif %}{{ task.title }}{% if task.board %} ({{ task.board }}){% endif %}{% if task.due %}, {% trans "due" %} {{ task.due }}{% endif %}
   {{ task.url }}
@@ -7,4 +9,5 @@
 {% trans "My work" %}: {{ url }}
 
 {% trans "You can switch this e-mail off in your NetBox preferences." %}
-{% endautoescape %}
+{% if linked %}{{ preferences_url }}
+{% endif %}{% endautoescape %}

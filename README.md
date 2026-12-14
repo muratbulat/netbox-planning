@@ -32,7 +32,7 @@ migrations, air-gapped installation from the wheel).
   maintenance panel on object pages
 - My work page, *My tasks* dashboard widget and overdue alerts on object
   pages (M5)
-- NetBox bell notifications, e-mail with per-user opt-outs and daily
+- NetBox bell notifications, HTML e-mail in English or Turkish with per-user opt-outs and daily
   reminders (M5)
 - iCalendar feeds with personal, revocable feed tokens (M5)
 - Planned changes (M6): record an edit of a NetBox object on a task and apply

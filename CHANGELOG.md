@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- *E-mail language* preference (plugin default, NetBox language, English or
+  Turkish) and the plugin setting `default_email_language`, applied per
+  recipient. Without the setting, e-mails follow the NetBox language as before.
+- Planning e-mails have an HTML part beside the plain text, with a *View task*
+  button (with `base_url`), and now also show the task ID, priority, the
+  acting user (if you may view them) and, for "assigned" and "queued", the
+  start of the description.
+
 ### Security
 
 - Planned changes now require the planner and the applier to have `view` on
