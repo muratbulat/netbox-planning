@@ -4,13 +4,13 @@ A NetBox plugin bringing planning boards, tasks, milestones, maintenance
 windows and a calendar to NetBox, built on NetBox's own data model, UI and
 permission system.
 
-**Status: stable release 0.1.0.** See the
-[release notes](docs/release-notes/0.1.0.md), the
+**Status: stable release 0.2.0.** See the
+[release notes](docs/release-notes/0.2.0.md), the
 [known limitations](docs/known-limitations.md) and the
 [roadmap](docs/architecture/IMPLEMENTATION_ROADMAP.md).
 
 ```bash
-pip install netbox-planning==0.1.0
+pip install netbox-planning==0.2.0
 ```
 
 Then follow [`docs/install.md`](docs/install.md) (plugin configuration,
@@ -66,7 +66,7 @@ Synthetic data; account names are masked.
 - Security overview: [`docs/security.md`](docs/security.md)
 - Compatibility: [`docs/compatibility.md`](docs/compatibility.md)
 - Known limitations: [`docs/known-limitations.md`](docs/known-limitations.md)
-- Release notes: [`docs/release-notes/0.1.0.md`](docs/release-notes/0.1.0.md)
+- Release notes: [`docs/release-notes/0.2.0.md`](docs/release-notes/0.2.0.md)
 - Architecture: [`docs/architecture/`](docs/architecture/)
 - Using the Kanban board: [`docs/kanban.md`](docs/kanban.md)
 - My work, the My tasks widget and overdue alerts: [`docs/my-work.md`](docs/my-work.md)
