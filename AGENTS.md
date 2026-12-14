@@ -68,6 +68,10 @@ ruleset refuses new branches.
 
   Do not merge through a pull request: a merge, squash or rebase commit makes
   `main` and `dev` diverge.
+- `main` requires these checks by name: `lint`, `package`, `audit`, `secrets`,
+  `NetBox v4.7.0 / Python 3.12` and `NetBox v4.7.7 / Python 3.14`. When a job
+  or matrix row is renamed, update the protection of `main` on GitHub in the
+  same change, or `main` can no longer move.
 - Releases (annotated `vX.Y.Z` tags) and PyPI publishing come only from `main`.
 - Never force-push, delete `main` or `dev`, or bypass a hook or a required
   check.
