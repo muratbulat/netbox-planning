@@ -5,7 +5,8 @@ checked against the source of **NetBox v4.7.6** (tag, Django 6.1.3, Python
 ≥ 3.12) in a local read-only checkout. Part A maps each plugin feature to
 the extension point it uses; Part B lists the design consequences; the
 appendix holds the verification notes with `path:line` citations at the
-tag.
+tag. The test suite also passes on v4.7.7; the citations were not re-checked
+against it.
 
 ## Part A. Feature → extension point
 

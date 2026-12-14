@@ -214,7 +214,7 @@ Changes from the M6 security review and the M7 backlog (commits `5bc7128`,
 | Area | Behaviour |
 |---|---|
 | Planned-change actions | `approve`, `revoke`, `apply`, `cancel` look the change up with `restrict(user, "view")`: a change the user may not view is 404, not 403. |
-| Planned-change payloads | Related objects must be numeric IDs (attribute lookups answered differently for hidden and missing objects). A generic foreign key set by a payload must point at a visible object; hidden and missing get NetBox's own message. Secret-named custom fields are stripped like other secret fields. |
+| Planned-change payloads | Related objects must be numeric IDs (attribute lookups answered differently for hidden and missing objects). A generic foreign key set by a payload must point at a visible object; hidden and missing get NetBox's own message. Secret-named custom fields are stripped like other secret fields. Object and multi-object custom fields follow the same two rules (their values are bare IDs, so they are checked separately). |
 | Planned-change diffs | Related objects are named per viewer (detail, apply page, REST `display_diff` and `preview`, GraphQL, target journal): "Restricted object" if the viewer may not view them. |
 | Task representation | Task page, list, export and REST name board, status (and group), milestone, maintenance window, team, creator and assignees only if the viewer may view them (hidden: `null` or left out; superusers see all). Calendar JSON sends no `status_group` for a hidden status. |
 | Task filters | `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (own user and own teams always): a behaviour change for integrations; `assignee=me` and `overdue=true` only narrow (M5). |

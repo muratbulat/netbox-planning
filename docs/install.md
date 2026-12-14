@@ -4,7 +4,7 @@
 
 | Component | Version |
 |---|---|
-| NetBox | 4.7.0 to 4.7.x (tested on 4.7.6) |
+| NetBox | 4.7.0 to 4.7.x (tested on 4.7.6 and 4.7.7) |
 | Python | 3.12, 3.13 or 3.14 |
 | PostgreSQL and Redis | as required by your NetBox 4.7 |
 

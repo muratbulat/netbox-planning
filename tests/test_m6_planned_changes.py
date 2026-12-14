@@ -11,7 +11,7 @@ from dcim.models import Site
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import override_settings
 from django.urls import reverse
-from extras.models import JournalEntry
+from extras.models import CustomField, JournalEntry
 from rest_framework.test import APIClient
 from tenancy.models import Tenant
 from users.constants import TOKEN_PREFIX
@@ -539,6 +539,53 @@ class SecurityReviewTest(Fixture):
         self.assertEqual(
             str(hidden.exception).replace(str(hidden_if.pk), "N"), str(missing.exception).replace("999999", "N")
         )
+
+    def object_custom_fields(self):
+        """An object and a multi-object custom field on sites, both referencing tenants."""
+        tenant_type = ObjectType.objects.get_for_model(Tenant)
+        for name, kind in (("pc_obj", "object"), ("pc_multi", "multiobject")):
+            field = CustomField.objects.create(name=name, type=kind, related_object_type=tenant_type)
+            field.object_types.add(ObjectType.objects.get_for_model(Site))
+
+    def test_hidden_custom_field_object_reads_like_a_missing_one(self):
+        self.object_custom_fields()
+        self.planner()
+        for name, wrap in (("pc_obj", int), ("pc_multi", lambda pk: [pk])):
+            messages = []
+            for pk in (self.hidden_tenant.pk, 999999):
+                with self.assertRaises(ValidationError, msg=name) as ctx:
+                    self.plan(custom_fields={name: wrap(pk)})
+                messages.append(str(ctx.exception).replace(str(pk), "N"))
+            self.assertEqual(messages[0], messages[1])
+        change = self.plan(custom_fields={"pc_obj": self.tenant.pk, "pc_multi": [self.tenant.pk]})
+        self.assertEqual(change.payload, {"custom_fields": {"pc_obj": self.tenant.pk, "pc_multi": [self.tenant.pk]}})
+
+    def test_custom_field_attribute_lookups_are_refused(self):
+        self.object_custom_fields()
+        self.planner()
+        lookup = {"name": "PC Tenant"}
+        for value in ({"pc_obj": lookup}, {"pc_multi": [lookup]}):
+            with self.assertRaisesMessage(ValidationError, "Give related objects by their numeric ID."):
+                self.plan(custom_fields=value)
+
+    def test_apply_refuses_a_custom_field_object_hidden_from_the_applier(self):
+        self.object_custom_fields()
+        planner, approver = (User.objects.create(username=f"pc-super{i}", is_superuser=True) for i in (1, 2))
+        change = svc.plan(
+            planner,
+            self.task,
+            object_type="dcim.site",
+            object_id=self.site.pk,
+            payload={"custom_fields": {"pc_obj": self.hidden_tenant.pk}},
+        )
+        svc.approve(approver, change)
+        self.planner()
+        self.grant(Site, ["change"], {"slug": "pc-site-a"})
+        change = svc.apply(self.user, change, confirm=True)
+        self.assertEqual(change.state, S.FAILED)
+        self.assertNotIn("PC Hidden tenant", change.failure)
+        self.site.refresh_from_db()
+        self.assertIsNone(self.site.custom_field_data.get("pc_obj"))
 
     def test_post_actions_on_hidden_changes_are_404(self):
         self.planner()

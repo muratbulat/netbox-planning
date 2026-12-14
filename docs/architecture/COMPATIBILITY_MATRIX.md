@@ -6,7 +6,7 @@ Status: design. Updated on every release.
 
 | netbox-planning | NetBox | Python | PostgreSQL | Redis | Django (from NetBox) |
 |---|---|---|---|---|---|
-| 0.x (development) | 4.7.0 – 4.7.x | 3.12, 3.13, 3.14 | 14+ (as NetBox 4.7) | as NetBox 4.7 | 6.1 (4.7.6 pins 6.1.3) |
+| 0.x (development) | 4.7.0 – 4.7.x | 3.12, 3.13, 3.14 | as required by NetBox 4.7 (currently 15+) | as NetBox 4.7 | 6.1 (4.7.6 pins 6.1.3) |
 
 `PluginConfig`: `min_version = "4.7.0"`, `max_version = "4.7.99"`.
 
@@ -27,7 +27,7 @@ against it; `max_version` is raised in a release that states so.
 | Row | NetBox | Python | Blocking |
 |---|---|---|---|
 | minimum | `v4.7.0` | 3.12 | yes (migration dependencies pinned to the 4.7.0 baseline by `tests/test_compat_gfk.py`) |
-| target | `v4.7.6` | 3.14 | yes |
+| target | `v4.7.7` | 3.14 | yes |
 | latest 4.7 patch | latest `v4.7.*` tag | 3.13 | yes (updated by hand when a patch ships) |
 | next | `main` | 3.14 | no (`continue-on-error`, weekly schedule) |
 

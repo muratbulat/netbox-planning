@@ -34,6 +34,8 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
+from extras.choices import CustomFieldTypeChoices
+from extras.models import CustomField
 from netbox.context import current_request
 from netbox.plugins import get_plugin_config
 
@@ -310,6 +312,34 @@ def _check_ids_only(writable, payload):
             raise ValidationError({name: [_("Give related objects by their numeric ID.")]})
 
 
+def _object_custom_fields(model, payload):
+    """
+    ``(custom field, raw value)`` for each object or multi-object custom field of ``model`` named in the payload.
+    These reference objects, but their validated values are bare IDs, so the checks on related instances miss them.
+    """
+    named = payload.get("custom_fields")
+    if not isinstance(named, dict):
+        return []
+    types = (CustomFieldTypeChoices.TYPE_OBJECT, CustomFieldTypeChoices.TYPE_MULTIOBJECT)
+    return [
+        (cf, named[cf.name]) for cf in CustomField.objects.get_for_model(model) if cf.type in types and cf.name in named
+    ]
+
+
+def _check_custom_field_visible(user, model, validated, payload):
+    """Objects set through object custom fields must be visible, like any other related object."""
+    values = validated.get("custom_field_data") or {}
+    for cf, _raw in _object_custom_fields(model, payload):
+        value = values.get(cf.name)
+        related = cf.related_object_type.model_class()
+        for pk in value if isinstance(value, list) else [value]:
+            if pk in (None, ""):
+                continue
+            obj = related.objects.filter(pk=pk).first()
+            if obj is None or not _visible(user, obj):
+                raise ValidationError({"custom_fields": [_(NOT_FOUND).format(id=pk)]})
+
+
 def _check_gfk_visible(user, model, target, validated):
     """A generic foreign key set by the payload must point at an object the user may view (else NetBox's text)."""
     from django.contrib.contenttypes.fields import GenericForeignKey
@@ -416,6 +446,8 @@ def diff(user, content_type, target, payload):
         raise ValidationError({"payload": _(ONLY_SECRETS)})
 
     _check_ids_only(writable, kept)
+    if any(_has_dict(raw) for _cf, raw in _object_custom_fields(model, kept)):
+        raise ValidationError({"custom_fields": [_("Give related objects by their numeric ID.")]})
     before = live_values(target, kept, probe) if target is not None else {}
     # Validate on a separate copy: NetBox's ValidatedModelSerializer.validate() sets attributes on its instance.
     copy = model.objects.get(pk=target.pk) if target is not None else None
@@ -426,6 +458,7 @@ def diff(user, content_type, target, payload):
     names_by_source = {_source(probe, name): name for name in kept}
     _check_related_visible(user, validated, names_by_source)
     _check_gfk_visible(user, model, target, validated)
+    _check_custom_field_visible(user, model, validated, kept)
 
     stored, old, display = {}, {}, []
     for name, raw in kept.items():
@@ -682,6 +715,7 @@ def apply(user, change, *, confirm=False, overwrite=False):
         try:
             _check_related_visible(user, serializer.validated_data, {_source(probe, n): n for n in change.payload})
             _check_gfk_visible(user, model, target, serializer.validated_data)
+            _check_custom_field_visible(user, model, serializer.validated_data, change.payload)
         except ValidationError as exc:
             return _fail(user, change, "; ".join(exc.messages))
 

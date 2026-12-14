@@ -4,13 +4,13 @@
 
 - Python 3.12–3.14
 - A NetBox **4.7.x** checkout (tests run inside NetBox)
-- PostgreSQL 14+ and Redis (as for NetBox)
+- PostgreSQL and Redis as required by NetBox 4.7 (PostgreSQL 15 or later)
 - Optional: [`just`](https://github.com/casey/just), `pre-commit`
 
 ## 1. Set up NetBox for development
 
 ```bash
-git clone --branch v4.7.6 --depth 1 https://github.com/netbox-community/netbox.git ~/netbox
+git clone --branch v4.7.7 --depth 1 https://github.com/netbox-community/netbox.git ~/netbox
 python3 -m venv ~/netbox/venv
 source ~/netbox/venv/bin/activate
 pip install -r ~/netbox/requirements.txt

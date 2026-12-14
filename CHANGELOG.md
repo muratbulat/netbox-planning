@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Planned changes now require the planner and the applier to have `view` on
+  objects set through object and multi-object custom fields, and refuse
+  attribute lookups for them, as for other related objects. Before, a numeric
+  ID of a hidden object was accepted, which also showed that it existed.
+
 ## [0.1.0] - 2026-12-09
 
 First stable release. The application is 0.1.0rc3 unchanged: no new feature,

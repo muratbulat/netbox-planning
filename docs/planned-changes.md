@@ -260,7 +260,8 @@ objects are `null`.
   be given by **numeric ID** ("Give related objects by their numeric ID."),
   and each must be visible to you. An object you may not view gets NetBox's
   own "Related object not found" message, the same as a missing one, so a
-  plan cannot be used to find out which objects exist.
+  plan cannot be used to find out which objects exist. The same applies to
+  objects set through object and multi-object **custom fields**.
 - The change's diff names related objects **per viewer**: someone who may not
   view a related object sees "Restricted object" on the change page, the
   apply page, REST (`display_diff`, `preview`), GraphQL and the target's

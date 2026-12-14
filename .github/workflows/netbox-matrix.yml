@@ -22,7 +22,7 @@ jobs:
           # the target release. NetBox 4.7.0's list views make one more query than 4.7.6 (M2M table columns, NetBox
           # #23349/#23361), so that row records the counts and a later step allows at most that one extra query.
           - { netbox: v4.7.0, python: "3.12", experimental: false, query_counts: record }
-          - { netbox: v4.7.6, python: "3.14", experimental: false, query_counts: assert }
+          - { netbox: v4.7.7, python: "3.14", experimental: false, query_counts: assert }
           # Early warning for the next NetBox release; never blocks a merge.
           - { netbox: main, python: "3.14", experimental: true, query_counts: assert }
     services:
