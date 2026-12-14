@@ -1,0 +1,50 @@
+{
+  "_comment": "Pinned third-party frontend assets (see tools/vendor_assets.py). FullCalendar 6.1.22 standard bundle and its locale bundle (M4); SortableJS 1.15.7 (M3). Digests were checked against the npm registry's sha512 integrity values of the tarballs before pinning.",
+  "assets": [
+    {
+      "package": "fullcalendar",
+      "version": "6.1.22",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/fullcalendar/-/fullcalendar-6.1.22.tgz",
+      "member": "package/index.global.min.js",
+      "dest": "fullcalendar/index.global.min.js",
+      "sha256": "65f927f1802cb35428b9c5e2a8d2276633880a89ee5ea5f9a7727f79892786ea"
+    },
+    {
+      "package": "fullcalendar",
+      "version": "6.1.22",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/fullcalendar/-/fullcalendar-6.1.22.tgz",
+      "member": "package/LICENSE.md",
+      "dest": "fullcalendar/LICENSE.md",
+      "sha256": "4c0b0dae26c99e3b11be70b990a703be4deb75e21884104582e0e217786d3209"
+    },
+    {
+      "package": "@fullcalendar/core",
+      "version": "6.1.22",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@fullcalendar/core/-/core-6.1.22.tgz",
+      "member": "package/locales-all.global.min.js",
+      "dest": "fullcalendar/locales-all.global.min.js",
+      "sha256": "8689b78fe8d49aef0ad93c183a46976b276677ecbe7e28d6506053ed9c4229e7"
+    },
+    {
+      "package": "sortablejs",
+      "version": "1.15.7",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz",
+      "member": "package/Sortable.min.js",
+      "dest": "sortablejs/Sortable.min.js",
+      "sha256": "bf4241bc73fef7f11c59a283a69fe8051cdd31c6d8ff5a2b9ba219e7831fcf76"
+    },
+    {
+      "package": "sortablejs",
+      "version": "1.15.7",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz",
+      "member": "package/LICENSE",
+      "dest": "sortablejs/LICENSE",
+      "sha256": "e94dfc31e800d169257569db270457c9f028440c9ccae41e7eb78b2db18f1298"
+    }
+  ]
+}

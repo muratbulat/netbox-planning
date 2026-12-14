@@ -1,0 +1,57 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+{# Planning > Kanban (kanban_views.KanbanIndexView): the boards the viewer may view, each opening its kanban view. #}
+{# Only visible boards are listed or counted. #}
+
+{% block title %}{% trans "Kanban" %}{% endblock %}
+
+{% block controls %}
+  {% if allowed %}
+    <div class="btn-list">
+      <a href="{% url 'plugins:netbox_planning:board_list' %}" class="btn btn-outline-secondary" data-testid="kanban-index-boards">
+        <i class="mdi mdi-format-list-bulleted" aria-hidden="true"></i> {% trans "All boards" %}
+      </a>
+    </div>
+  {% endif %}
+{% endblock controls %}
+
+{% block content %}
+<div data-testid="kanban-index">
+  {% if boards %}
+    <p class="text-secondary">{% trans "Choose a board to open its kanban view." %}</p>
+    <div class="row row-cards">
+      {% for board in boards %}
+        <div class="col-12 col-md-6 col-xl-4">
+          <div class="card h-100" data-testid="kanban-index-board">
+            <div class="card-body">
+              <h2 class="card-title h3 mb-1">
+                <a href="{% url 'plugins:netbox_planning:board_kanban' pk=board.pk %}" class="stretched-link">{{ board.name }}</a>
+              </h2>
+              {% if board.description %}<p class="text-secondary mb-0">{{ board.description }}</p>{% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card" data-testid="kanban-index-empty">
+      <div class="card-body text-center py-5">
+        <i class="mdi mdi-view-column-outline display-6 text-secondary" aria-hidden="true"></i>
+        <h2 class="h3 mt-2">{% trans "No boards to show" %}</h2>
+        <p class="text-secondary mb-0">
+          {% if allowed %}
+            {% trans "There is no board you can view yet. Create a board, or ask an administrator for access to one." %}
+          {% else %}
+            {% trans "You don't have permission to view boards and tasks. Ask an administrator for access." %}
+          {% endif %}
+        </p>
+        {% if allowed and perms.netbox_planning.add_board %}
+          <a href="{% url 'plugins:netbox_planning:board_add' %}" class="btn btn-primary mt-3" data-testid="kanban-index-add-board">
+            <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add a board" %}
+          </a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock content %}

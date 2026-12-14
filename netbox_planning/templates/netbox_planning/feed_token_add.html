@@ -1,0 +1,74 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+{% load form_helpers %}
+{# Add a calendar feed (feed_token_views.FeedTokenAddView). Values are validated by services.feeds.create_token. #}
+
+{% block title %}{% trans "Add a calendar feed" %}{% endblock %}
+
+{% block content %}
+  <form method="post" action="{% url 'plugins:netbox_planning:feedtoken_add' %}" class="form-object-edit mt-3" data-testid="feed-token-form">
+    {% csrf_token %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Calendar feed" %}</h2>
+      <div class="card-body">
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">
+            {% for error in form.non_field_errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}
+          </div>
+        {% endif %}
+        {% if superuser %}
+          <div class="alert alert-warning" role="alert" data-testid="feed-token-superuser-warning">
+            <i class="mdi mdi-alert" aria-hidden="true"></i>
+            {% trans "You are a superuser: this feed will show everything you can see in NetBox, which is every board, task, milestone and maintenance window. Consider limiting it to the boards you need." %}
+          </div>
+        {% endif %}
+        {% render_field form.name %}
+        <div class="row mb-3{% if form.scope.errors %} has-errors{% endif %}">
+          <div class="col-sm-3 text-lg-end">
+            <span class="col-form-label d-inline-block required" id="nbp-feed-scope-label">{{ form.scope.label }}</span>
+          </div>
+          <div class="col">
+            <div role="radiogroup" aria-labelledby="nbp-feed-scope-label" class="pt-2" data-testid="feed-token-scope">
+              {% for choice in form.scope %}
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="{{ form.scope.html_name }}" value="{{ choice.data.value }}"
+                         id="{{ choice.id_for_label }}"{% if choice.data.selected %} checked{% endif %}>
+                  <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
+                </div>
+              {% endfor %}
+            </div>
+            {% if form.scope.errors %}
+              <div class="form-text text-danger" role="alert">{% for error in form.scope.errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+            {% endif %}
+          </div>
+        </div>
+        {% render_field form.boards %}
+        <div class="row mb-3{% if form.include.errors %} has-errors{% endif %}">
+          <div class="col-sm-3 text-lg-end">
+            <span class="col-form-label d-inline-block required" id="nbp-feed-include-label">{{ form.include.label }}</span>
+          </div>
+          <div class="col">
+            <div role="group" aria-labelledby="nbp-feed-include-label" class="pt-2">
+              {% for choice in form.include %}
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="{{ form.include.html_name }}" value="{{ choice.data.value }}"
+                         id="{{ choice.id_for_label }}"{% if choice.data.selected %} checked{% endif %}>
+                  <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
+                </div>
+              {% endfor %}
+            </div>
+            {% if form.include.errors %}
+              <div class="form-text text-danger" role="alert">{% for error in form.include.errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+            {% endif %}
+          </div>
+        </div>
+        {% render_field form.days %}
+        {% render_field form.expires %}
+      </div>
+      <div class="card-footer text-end">
+        <a href="{% url 'plugins:netbox_planning:feedtoken_list' %}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+        <button type="submit" class="btn btn-primary">{% trans "Create feed" %}</button>
+      </div>
+    </div>
+  </form>
+{% endblock content %}

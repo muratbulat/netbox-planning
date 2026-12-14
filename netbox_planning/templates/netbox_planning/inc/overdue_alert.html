@@ -1,0 +1,44 @@
+{% load i18n %}
+{% load nbp_colors %}
+{# Overdue alert on an object page (template_content.OverdueAlert): the viewer's own overdue tasks linked to it. #}
+<div class="alert alert-warning" role="alert" data-testid="overdue-alert">
+  <div class="d-flex align-items-start gap-2">
+    <i class="mdi mdi-alert-circle-outline fs-3" aria-hidden="true"></i>
+    <div class="flex-grow-1">
+      <h4 class="alert-heading h5 mb-1">
+        {% blocktrans count counter=total %}You have {{ counter }} overdue task on this object.{% plural %}You have {{ counter }} overdue tasks on this object.{% endblocktrans %}
+      </h4>
+      <ul class="list-unstyled mb-0">
+        {% for row in tasks %}
+          {% with task=row.task %}
+            <li class="d-flex flex-wrap align-items-center gap-2 py-1" data-testid="overdue-alert-row" data-pk="{{ task.pk }}">
+              <a href="{{ task.get_absolute_url }}" class="fw-semibold">{{ task.title }}</a>
+              <span class="small">
+                {% trans "Due" %} {{ task.due_date|date:"Y-m-d" }}{% if task.due_time %} {{ task.due_time|time:"H:i" }}{% endif %}
+                {% if row.days > 0 %}({% blocktrans count counter=row.days %}{{ counter }} day overdue{% plural %}{{ counter }} days overdue{% endblocktrans %}){% endif %}
+                {# Board and status only when the viewer may see them (set by services.my_work). #}
+                {% if task.board_visible %}· {{ task.board.name }}{% endif %}
+              </span>
+              {% if task.status_visible %}
+                <span class="badge" style="background-color: #{{ task.status.color }}; color: {{ task.status.color|nbp_fgcolor }}">{{ task.status.name }}</span>
+              {% endif %}
+              <form method="post" action="{% url 'plugins:netbox_planning:task_dismiss_overdue' pk=task.pk %}" class="ms-auto">
+                {% csrf_token %}
+                <input type="hidden" name="return_url" value="{{ return_url }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary" data-testid="overdue-dismiss"
+                        aria-label="{% blocktrans with title=task.title %}Dismiss the overdue warning for “{{ title }}”{% endblocktrans %}">
+                  <i class="mdi mdi-bell-off-outline" aria-hidden="true"></i> {% trans "Dismiss" %}
+                </button>
+              </form>
+            </li>
+          {% endwith %}
+        {% endfor %}
+      </ul>
+      {% if more %}
+        <a href="{% url 'plugins:netbox_planning:my_work' %}" class="small">
+          {% blocktrans count counter=more %}{{ counter }} more in My work{% plural %}{{ counter }} more in My work{% endblocktrans %}
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</div>

@@ -1,0 +1,2472 @@
+# Turkish translations for netbox-planning.
+# This file is distributed under the same license as the netbox-planning package.
+msgid ""
+msgstr ""
+"Project-Id-Version: netbox-planning\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-05 01:46+0000\n"
+"PO-Revision-Date: 2026-12-04 00:00+0000\n"
+"Last-Translator: netbox-planning maintainers\n"
+"Language-Team: Turkish\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Planning"
+msgstr "Planlama"
+
+msgid ""
+"Planning boards, tasks, milestones, maintenance windows, planned changes and "
+"a calendar"
+msgstr ""
+"Planlama panoları, görevler, kilometre taşları, bakım pencereleri, planlı "
+"değişiklikler ve takvim"
+
+msgid "Only assignees of this task can dismiss the warning."
+msgstr "Uyarıyı yalnızca bu görevin atanan kişileri gizleyebilir."
+
+#, python-brace-format
+msgid "Dismissed the overdue warning for “{title}”."
+msgstr "“{title}” için gecikme uyarısı gizlendi."
+
+msgid "Leave empty for every board you can see."
+msgstr "Görebildiğiniz tüm panolar için boş bırakın."
+
+msgid "Shown only in this response."
+msgstr "Yalnızca bu yanıtta gösterilir."
+
+msgid "Calendar feed tokens"
+msgstr "Takvim akışı belirteçleri"
+
+#, python-brace-format
+msgid "Related object not found using the provided attributes: {id}"
+msgstr "Belirtilen özniteliklerle ilgili nesne bulunamadı: {id}"
+
+msgid "You do not have permission to view this object, so it cannot be linked."
+msgstr "Bu nesneyi görüntüleme izniniz yok, bu yüzden bağlanamaz."
+
+msgid "You do not have permission to view this object, so no impact can be recorded on it."
+msgstr "Bu nesneyi görüntüleme izniniz yok, bu yüzden onun üzerinde etki kaydedilemez."
+
+msgid "Impacts are given on create; change them through maintenance-impacts/."
+msgstr ""
+"Etkiler oluşturma sırasında verilir; değiştirmek için maintenance-impacts/ "
+"kullanın."
+
+msgid "Conflict."
+msgstr "Çakışma."
+
+msgid "Expected a single object."
+msgstr "Tek bir nesne bekleniyor."
+
+msgid "An upsert needs the task's source."
+msgstr "Upsert için görevin kaynağı gerekir."
+
+msgid "An upsert needs the task's external ID."
+msgstr "Upsert için görevin harici kimliği gerekir."
+
+msgid "You can't change the task for this source and external ID."
+msgstr "Bu kaynak ve harici kimliğe ait görevi değiştiremezsiniz."
+
+msgid "A task with this source and external ID already exists."
+msgstr "Bu kaynak ve harici kimliğe sahip bir görev zaten var."
+
+msgid "object_type and object_id go together."
+msgstr "object_type ve object_id birlikte kullanılmalıdır."
+
+msgid "Select a valid board."
+msgstr "Geçerli bir pano seçin."
+
+msgid "Create planned changes one at a time."
+msgstr "Planlı değişiklikleri tek tek oluşturun."
+
+msgid "Planned changes are edited one at a time."
+msgstr "Planlı değişiklikler tek tek düzenlenir."
+
+msgid "Enter a valid date (YYYY-MM-DD)."
+msgstr "Geçerli bir tarih girin (YYYY-AA-GG)."
+
+msgid "Calendar"
+msgstr "Takvim"
+
+msgid "You need permission to view tasks."
+msgstr "Görevleri görüntüleme izniniz olmalıdır."
+
+msgid "You don't have permission to do this."
+msgstr "Bunu yapma izniniz yok."
+
+msgid "Planned change updated."
+msgstr "Planlı değişiklik güncellendi."
+
+msgid "Planned change deleted."
+msgstr "Planlı değişiklik silindi."
+
+msgid "Planned change approved."
+msgstr "Planlı değişiklik onaylandı."
+
+msgid "Approval revoked."
+msgstr "Onay geri alındı."
+
+msgid "Planned change cancelled."
+msgstr "Planlı değişiklik iptal edildi."
+
+msgid "You can't apply this change now."
+msgstr "Bu değişikliği şu anda uygulayamazsınız."
+
+#, python-brace-format
+msgid "The change failed: {reason}"
+msgstr "Değişiklik başarısız oldu: {reason}"
+
+msgid "Planned change applied."
+msgstr "Planlı değişiklik uygulandı."
+
+msgid "Planned change recorded on the task."
+msgstr "Planlı değişiklik göreve kaydedildi."
+
+msgid "Creating the task…"
+msgstr "Görev oluşturuluyor…"
+
+msgid "The server could not be reached. The task was not created."
+msgstr "Sunucuya ulaşılamadı. Görev oluşturulmadı."
+
+msgid ""
+"Your session has ended or the server answered unexpectedly. Reload the page."
+msgstr ""
+"Oturumunuz sona erdi veya sunucu beklenmedik bir yanıt verdi. Sayfayı "
+"yenileyin."
+
+msgid "You don't have permission to create this task."
+msgstr "Bu görevi oluşturma izniniz yok."
+
+msgid "The task was not created."
+msgstr "Görev oluşturulmadı."
+
+#, python-brace-format
+msgid "Created the task “{title}” and selected it."
+msgstr "“{title}” görevi oluşturuldu ve seçildi."
+
+msgid "You don't have permission to create tasks."
+msgstr "Görev oluşturma izniniz yok."
+
+msgid "This board has no columns yet."
+msgstr "Bu panoda henüz sütun yok."
+
+msgid "No planned changes on this object."
+msgstr "Bu nesnede planlı değişiklik yok."
+
+msgid "Planned changes"
+msgstr "Planlı değişiklikler"
+
+msgid "Backlog"
+msgstr "Bekleyen işler"
+
+msgid "Unstarted"
+msgstr "Başlanmadı"
+
+msgid "Started"
+msgstr "Başladı"
+
+msgid "Completed"
+msgstr "Tamamlandı"
+
+msgid "Cancelled"
+msgstr "İptal Edildi"
+
+msgid "None"
+msgstr "Yok"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "Medium"
+msgstr "Orta"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "Urgent"
+msgstr "Acil"
+
+msgid "Vendor advisory"
+msgstr "Üretici bülteni"
+
+msgid "Ticket"
+msgstr "Talep kaydı"
+
+msgid "Other"
+msgstr "Diğer"
+
+msgid "Maintenance"
+msgstr "Bakım"
+
+msgid "Outage"
+msgstr "Kesinti"
+
+msgid "Tentative"
+msgstr "Kesinleşmemiş"
+
+msgid "Confirmed"
+msgstr "Onaylandı"
+
+msgid "In progress"
+msgstr "Devam ediyor"
+
+msgid "Rescheduled"
+msgstr "Yeniden planlandı"
+
+msgid "Reported"
+msgstr "Bildirildi"
+
+msgid "Investigating"
+msgstr "İnceleniyor"
+
+msgid "Identified"
+msgstr "Tespit edildi"
+
+msgid "Monitoring"
+msgstr "İzleniyor"
+
+msgid "Resolved"
+msgstr "Çözüldü"
+
+msgid "No impact"
+msgstr "Etki yok"
+
+msgid "Reduced redundancy"
+msgstr "Azaltılmış yedeklilik"
+
+msgid "Degraded"
+msgstr "Düşük performans"
+
+msgid "Edit an object"
+msgstr "Nesneyi düzenle"
+
+msgid "Create an object"
+msgstr "Nesne oluştur"
+
+msgid "Planned"
+msgstr "Planlandı"
+
+msgid "Approved"
+msgstr "Onaylandı"
+
+msgid "Applied"
+msgstr "Uygulandı"
+
+msgid "Failed"
+msgstr "Başarısız"
+
+msgid "The calendar feed was revoked. Calendar apps using it stop updating."
+msgstr ""
+"Takvim akışı iptal edildi. Onu kullanan takvim uygulamaları artık "
+"güncellenmez."
+
+msgid "A valid calendar feed token is required."
+msgstr "Geçerli bir takvim akışı belirteci gereklidir."
+
+msgid "Bad request."
+msgstr "Geçersiz istek."
+
+msgid "The calendar feed is unavailable."
+msgstr "Takvim akışı kullanılamıyor."
+
+msgid "Board (ID)"
+msgstr "Pano (ID)"
+
+msgid "Board (slug)"
+msgstr "Pano (kısa ad)"
+
+msgid "Tenant (ID)"
+msgstr "Kiracı (ID)"
+
+msgid "Tenant (slug)"
+msgstr "Kiracı (kısa ad)"
+
+msgid "Default status (no board)"
+msgstr "Varsayılan durum (panosuz)"
+
+msgid "Status (ID)"
+msgstr "Durum (ID)"
+
+msgid "Status group"
+msgstr "Durum grubu"
+
+msgid "Open"
+msgstr "Açık"
+
+msgid "Milestone (ID)"
+msgstr "Kilometre taşı (ID)"
+
+msgid "Maintenance window (ID)"
+msgstr "Bakım penceresi (ID)"
+
+msgid "Assignee (ID)"
+msgstr "Atanan kişi (ID)"
+
+msgid "Assignee (username, or “me” for my work)"
+msgstr "Atanan kişi (kullanıcı adı veya işlerim için “me”)"
+
+msgid "Overdue"
+msgstr "Gecikmiş"
+
+msgid "Unassigned"
+msgstr "Atanmamış"
+
+msgid "Team (ID)"
+msgstr "Ekip (ID)"
+
+msgid "Due on or before"
+msgstr "Bitiş tarihi en geç"
+
+msgid "Due on or after"
+msgstr "Bitiş tarihi en erken"
+
+msgid "Has due date"
+msgstr "Bitiş tarihi var"
+
+msgid "Source"
+msgstr "Kaynak"
+
+msgid "Linked object type"
+msgstr "Bağlı nesne türü"
+
+msgid "Linked object ID"
+msgstr "Bağlı nesne kimliği"
+
+msgid "Reference"
+msgstr "Referans"
+
+msgid "Reference scheme"
+msgstr "Referans şeması"
+
+msgid "Task (ID)"
+msgstr "Görev (ID)"
+
+msgid "Object type (ID)"
+msgstr "Nesne türü (ID)"
+
+msgid "Provider (ID)"
+msgstr "Sağlayıcı (ID)"
+
+msgid "Provider (slug)"
+msgstr "Sağlayıcı (kısa ad)"
+
+msgid "Internal"
+msgstr "Dahili"
+
+msgid "Impacted object type"
+msgstr "Etkilenen nesne türü"
+
+msgid "Impacted object ID"
+msgstr "Etkilenen nesne kimliği"
+
+msgid "Active at"
+msgstr "Etkin olduğu an"
+
+msgid "Window (ID)"
+msgstr "Pencere (ID)"
+
+msgid "Planned by (ID)"
+msgstr "Planlayan (ID)"
+
+msgid "Approved by (ID)"
+msgstr "Onaylayan (ID)"
+
+msgid "Applied by (ID)"
+msgstr "Uygulayan (ID)"
+
+msgid "Effective date from"
+msgstr "Geçerlilik tarihi (başlangıç)"
+
+msgid "Effective date until"
+msgstr "Geçerlilik tarihi (bitiş)"
+
+msgid "Tenant"
+msgstr "Kiracı"
+
+msgid "Board"
+msgstr "Pano"
+
+msgid "Tenancy"
+msgstr "Kiracılık"
+
+msgid "Leave empty to create a default status that is copied to new boards."
+msgstr ""
+"Yeni panolara kopyalanan varsayılan bir durum oluşturmak için boş bırakın."
+
+msgid "Color"
+msgstr "Renk"
+
+msgid "Status"
+msgstr "Durum"
+
+msgid "Board slug; leave empty for a default status"
+msgstr "Pano kısa adı; varsayılan durum için boş bırakın"
+
+msgid "Semantic group"
+msgstr "Anlamsal grup"
+
+msgctxt "netbox_planning"
+msgid "Weight"
+msgstr "Ağırlık"
+
+msgid "Description"
+msgstr "Açıklama"
+
+msgid "Default status"
+msgstr "Varsayılan durum"
+
+msgid "Milestone"
+msgstr "Kilometre taşı"
+
+msgid "Due date"
+msgstr "Bitiş tarihi"
+
+msgid "Assignees"
+msgstr "Atanan kişiler"
+
+msgid "Team"
+msgstr "Ekip"
+
+msgid "Maintenance window"
+msgstr "Bakım penceresi"
+
+msgid "Object"
+msgstr "Nesne"
+
+msgid "Task"
+msgstr "Görev"
+
+msgctxt "netbox_planning"
+msgid "Assignment"
+msgstr "Atama"
+
+msgid "Schedule"
+msgstr "Zamanlama"
+
+msgid "Linked object"
+msgstr "Bağlı nesne"
+
+msgid ""
+"You need permission to change tasks and add linked objects to link this "
+"object."
+msgstr ""
+"Bu nesneyi bağlamak için görevleri değiştirme ve bağlı nesne ekleme izniniz "
+"olmalıdır."
+
+msgid "Status name on the board"
+msgstr "Panodaki durum adı"
+
+msgid "Priority"
+msgstr "Öncelik"
+
+msgid "Comma-separated usernames"
+msgstr "Virgülle ayrılmış kullanıcı adları"
+
+msgid "Add assignees"
+msgstr "Atanan kişi ekle"
+
+msgid "Remove assignees"
+msgstr "Atanan kişileri kaldır"
+
+msgid "Start date"
+msgstr "Başlangıç tarihi"
+
+msgid "Assignee"
+msgstr "Atanan kişi"
+
+msgid "You need permission to change this task to link objects to it."
+msgstr "Bu göreve nesne bağlamak için görevi değiştirme izniniz olmalıdır."
+
+msgid "Object type"
+msgstr "Nesne türü"
+
+msgid "Objects"
+msgstr "Nesneler"
+
+msgid "Choose an object type first."
+msgstr "Önce bir nesne türü seçin."
+
+msgid "Note"
+msgstr "Not"
+
+msgid "Stored on each new link."
+msgstr "Her yeni bağlantıya kaydedilir."
+
+msgid "Linked objects"
+msgstr "Bağlı nesneler"
+
+msgid "Objects already linked to the task are skipped."
+msgstr "Göreve zaten bağlı olan nesneler atlanır."
+
+msgid "Choose at least one object."
+msgstr "En az bir nesne seçin."
+
+msgid "Link"
+msgstr "Bağlantı"
+
+msgid "Scheme"
+msgstr "Şema"
+
+msgid "Tasks"
+msgstr "Görevler"
+
+msgid "Milestones"
+msgstr "Kilometre Taşları"
+
+msgid "Maintenance and outages"
+msgstr "Bakım ve kesintiler"
+
+msgid "Show"
+msgstr "Göster"
+
+msgid "Provider"
+msgstr "Sağlayıcı"
+
+msgid "Impact level"
+msgstr "Etki düzeyi"
+
+msgid "Window"
+msgstr "Pencere"
+
+msgid "Affected objects"
+msgstr "Etkilenen nesneler"
+
+msgid "Choose the type of the affected objects."
+msgstr "Etkilenen nesnelerin türünü seçin."
+
+msgid "Kind"
+msgstr "Tür"
+
+msgid "Change freeze"
+msgstr "Değişiklik dondurma"
+
+msgid "Starts on or after"
+msgstr "Başlangıç en erken"
+
+msgid "Starts on or before"
+msgstr "Başlangıç en geç"
+
+msgid "Impact"
+msgstr "Etki"
+
+msgid "Level"
+msgstr "Düzey"
+
+msgid "All tasks"
+msgstr "Tüm görevler"
+
+msgid "Search"
+msgstr "Ara"
+
+msgid "State"
+msgstr "Durum"
+
+msgid "Assigned to me"
+msgstr "Bana atananlar"
+
+msgid "Tags"
+msgstr "Etiketler"
+
+msgid "Task title"
+msgstr "Görev başlığı"
+
+msgid "Column name"
+msgstr "Sütun adı"
+
+msgid "Name"
+msgstr "İsim"
+
+msgid "Where you use this feed, for example “Phone calendar”."
+msgstr "Bu akışı nerede kullandığınız, örneğin “Telefon takvimi”."
+
+msgid "Boards"
+msgstr "Panolar"
+
+msgid "All boards I can see"
+msgstr "Görebildiğim tüm panolar"
+
+msgid "Only these boards"
+msgstr "Yalnızca bu panolar"
+
+msgid "Chosen boards"
+msgstr "Seçilen panolar"
+
+msgid ""
+"Used with “Only these boards”. Boards added later are not included. "
+"Maintenance windows and outages belong to no board, so a feed limited to "
+"boards leaves them out."
+msgstr ""
+"“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil "
+"edilmez. Bakım pencereleri ve kesintiler hiçbir panoya ait değildir; bu "
+"yüzden panolarla sınırlı bir akış bunları içermez."
+
+msgid "Include"
+msgstr "İçerik"
+
+msgid "Days ahead"
+msgstr "İleriye dönük gün"
+
+msgid "The feed covers the last 7 days and this many days ahead."
+msgstr "Akış son 7 günü ve ileriye doğru bu kadar günü kapsar."
+
+msgid "Expires"
+msgstr "Bitiş zamanı"
+
+msgid "Optional. The feed stops working at this time."
+msgstr "İsteğe bağlı. Akış bu zamanda çalışmayı durdurur."
+
+msgid "Choose at least one board, or choose “All boards I can see”."
+msgstr "En az bir pano seçin veya “Görebildiğim tüm panolar” seçeneğini seçin."
+
+msgid "The task this change belongs to. The object is linked to the task."
+msgstr "Bu değişikliğin ait olduğu görev. Nesne göreve bağlanır."
+
+msgid "Planned for"
+msgstr "Planlanan tarih"
+
+msgid "Leave empty to use the task's due date."
+msgstr "Görevin bitiş tarihini kullanmak için boş bırakın."
+
+msgid "Fields to change"
+msgstr "Değişecek alanlar"
+
+msgid "Tick at least one field to change."
+msgstr "Değiştirmek için en az bir alan işaretleyin."
+
+msgid "Title"
+msgstr "Başlık"
+
+msgid "Changing the date of an approved change revokes its approval."
+msgstr "Onaylanmış bir değişikliğin tarihini değiştirmek onayını geri alır."
+
+msgid "Planned change"
+msgstr "Planlı değişiklik"
+
+msgid "Dates and checks"
+msgstr "Tarihler ve denetimler"
+
+msgctxt "planned change"
+msgid "State"
+msgstr "Durum"
+
+msgid "Yes"
+msgstr "Evet"
+
+msgid "No"
+msgstr "Hayır"
+
+msgid "Show stale warnings"
+msgstr "Eskime uyarılarını göster"
+
+msgid "Checks every row on the page against the live object (slower)."
+msgstr "Sayfadaki her satırı güncel nesneyle karşılaştırır (daha yavaş)."
+
+msgid "An active user is required."
+msgstr "Etkin bir kullanıcı gereklidir."
+
+msgid "You need permission to add tasks."
+msgstr "Görev eklemek için izniniz olmalıdır."
+
+msgid "You need permission to change this task."
+msgstr "Bu görevi değiştirmek için izniniz olmalıdır."
+
+msgid "A task with this source and external ID exists, and you can't view it."
+msgstr ""
+"Bu kaynak ve harici kimliğe sahip bir görev var ve onu görüntüleyemezsiniz."
+
+msgid "The board has no statuses."
+msgstr "Panoda hiç durum yok."
+
+#, python-brace-format
+msgid "Unknown task fields: {names}."
+msgstr "Bilinmeyen görev alanları: {names}."
+
+msgid "This field is required."
+msgstr "Bu alan zorunludur."
+
+#, python-brace-format
+msgid "Ensure this value has at most {count} characters."
+msgstr "Bu değerin en fazla {count} karakter olduğundan emin olun."
+
+#, python-brace-format
+msgid "Unknown maintenance window fields: {names}."
+msgstr "Bilinmeyen bakım penceresi alanları: {names}."
+
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+msgid "The task could not be loaded."
+msgstr "Görev yüklenemedi."
+
+msgid "Saved."
+msgstr "Kaydedildi."
+
+#, python-brace-format
+msgid "Not saved: {errors}"
+msgstr "Kaydedilmedi: {errors}"
+
+msgid ""
+"This task was changed by someone else in the meantime. The latest version is "
+"shown; nothing was saved."
+msgstr ""
+"Bu görev bu arada başka biri tarafından değiştirildi. En son sürüm "
+"gösteriliyor; hiçbir şey kaydedilmedi."
+
+msgid "You don't have permission to change this task. Nothing was saved."
+msgstr "Bu görevi değiştirme izniniz yok. Hiçbir şey kaydedilmedi."
+
+msgid "This task no longer exists or is no longer visible to you."
+msgstr "Bu görev artık mevcut değil veya sizin için görünür değil."
+
+msgid "The server could not be reached. Nothing was saved."
+msgstr "Sunucuya ulaşılamadı. Hiçbir şey kaydedilmedi."
+
+msgid "Discard unsaved changes?"
+msgstr "Kaydedilmemiş değişiklikler silinsin mi?"
+
+msgid "You have changes that are not saved yet."
+msgstr "Henüz kaydedilmemiş değişiklikleriniz var."
+
+msgid "Discard changes"
+msgstr "Değişiklikleri sil"
+
+msgid "Keep editing"
+msgstr "Düzenlemeye devam et"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "Kanban"
+msgstr "Kanban"
+
+#, python-brace-format
+msgid "Moved “{title}” to {status}."
+msgstr "“{title}” {status} sütununa taşındı."
+
+#, python-brace-format
+msgid "Moved “{title}” within {status}."
+msgstr "“{title}” {status} sütununda yeniden sıralandı."
+
+#, python-brace-format
+msgid "Added “{title}” to {status}."
+msgstr "“{title}” {status} sütununa eklendi."
+
+#, python-brace-format
+msgid "Added “{title}” at the end of {status}; show more cards to see it."
+msgstr ""
+"“{title}” {status} sütununun sonuna eklendi; görmek için daha fazla kart "
+"gösterin."
+
+#, python-brace-format
+msgid ""
+"“{title}” or its column was changed by someone else in the meantime. The "
+"column has been reloaded; try again."
+msgstr ""
+"“{title}” veya sütunu bu arada başka biri tarafından değiştirildi. Sütun "
+"yeniden yüklendi; tekrar deneyin."
+
+#, python-brace-format
+msgid "You don't have permission to move “{title}”. It is back where it was."
+msgstr "“{title}” öğesini taşıma izniniz yok. Eski yerine döndü."
+
+#, python-brace-format
+msgid "“{title}” no longer exists or is no longer visible to you."
+msgstr "“{title}” artık mevcut değil veya sizin için görünür değil."
+
+#, python-brace-format
+msgid "“{title}” could not be moved: {errors}"
+msgstr "“{title}” taşınamadı: {errors}"
+
+#, python-brace-format
+msgid "The server could not be reached. “{title}” is back where it was."
+msgstr "Sunucuya ulaşılamadı. “{title}” eski yerine döndü."
+
+#, python-brace-format
+msgid "The task was not added: {errors}"
+msgstr "Görev eklenmedi: {errors}"
+
+msgid "Drop here"
+msgstr "Buraya bırakın"
+
+msgid "More cards could not be loaded."
+msgstr "Daha fazla kart yüklenemedi."
+
+#, python-brace-format
+msgid "Added “{title}”."
+msgstr "“{title}” eklendi."
+
+msgid "Enter a column name."
+msgstr "Bir sütun adı girin."
+
+#, python-brace-format
+msgid "Added the column “{name}”."
+msgstr "“{name}” sütunu eklendi."
+
+msgid "Invalid move."
+msgstr "Geçersiz taşıma."
+
+msgid "name"
+msgstr "ad"
+
+msgid "slug"
+msgstr "kısa ad"
+
+msgid "tenant"
+msgstr "kiracı"
+
+msgid "board"
+msgstr "pano"
+
+msgid "boards"
+msgstr "panolar"
+
+msgid "Leave empty to create a default column that is copied to new boards."
+msgstr ""
+"Yeni panolara kopyalanan varsayılan bir sütun oluşturmak için boş bırakın."
+
+msgid "semantic group"
+msgstr "anlamsal grup"
+
+msgid "Completed and cancelled columns count as closed."
+msgstr "Tamamlandı ve İptal Edildi sütunları kapalı sayılır."
+
+msgid "color"
+msgstr "renk"
+
+msgid "weight"
+msgstr "ağırlık"
+
+msgid "Columns are ordered by weight, lowest on the left."
+msgstr "Sütunlar ağırlığa göre sıralanır, en düşük olan solda."
+
+msgid "description"
+msgstr "açıklama"
+
+msgid "task status"
+msgstr "görev durumu"
+
+msgid "task statuses"
+msgstr "görev durumları"
+
+msgid "This board already has a status with this name."
+msgstr "Bu panoda bu adda bir durum zaten var."
+
+msgid "A default status with this name already exists."
+msgstr "Bu adda bir varsayılan durum zaten var."
+
+msgid "A status with tasks cannot move to another board."
+msgstr "Görevleri olan bir durum başka bir panoya taşınamaz."
+
+msgid "due date"
+msgstr "bitiş tarihi"
+
+msgid "milestone"
+msgstr "kilometre taşı"
+
+msgid "milestones"
+msgstr "kilometre taşları"
+
+msgid "This board already has a milestone with this name."
+msgstr "Bu panoda bu adda bir kilometre taşı zaten var."
+
+msgid "task"
+msgstr "görev"
+
+msgid "kind"
+msgstr "tür"
+
+msgid "object type"
+msgstr "nesne türü"
+
+msgid "object ID"
+msgstr "nesne kimliği"
+
+msgid "payload"
+msgstr "içerik"
+
+msgid "before"
+msgstr "önceki değerler"
+
+msgid "display"
+msgstr "görünüm"
+
+msgid "planned for"
+msgstr "planlanan tarih"
+
+msgid "state"
+msgstr "durum"
+
+msgid "note"
+msgstr "not"
+
+msgid "created by"
+msgstr "oluşturan"
+
+msgid "approved by"
+msgstr "onaylayan"
+
+msgid "approved at"
+msgstr "onay zamanı"
+
+msgid "applied by"
+msgstr "uygulayan"
+
+msgid "applied at"
+msgstr "uygulama zamanı"
+
+msgid "created object ID"
+msgstr "oluşturulan nesne ID"
+
+msgid "request ID"
+msgstr "istek ID"
+
+msgid "failure"
+msgstr "hata"
+
+msgid "planned change"
+msgstr "planlı değişiklik"
+
+msgid "planned changes"
+msgstr "planlı değişiklikler"
+
+msgid "linked object"
+msgstr "bağlı nesne"
+
+msgid "linked objects"
+msgstr "bağlı nesneler"
+
+msgid "This object is already linked to the task."
+msgstr "Bu nesne göreve zaten bağlı."
+
+msgid "Objects of this type cannot be linked to tasks."
+msgstr "Bu türdeki nesneler görevlere bağlanamaz."
+
+msgid "A link's object is fixed; delete the link and create a new one."
+msgstr "Bir bağlantının nesnesi değiştirilemez; bağlantıyı silip yenisini oluşturun."
+
+msgid "scheme"
+msgstr "şema"
+
+msgctxt "netbox_planning"
+msgid "identifier"
+msgstr "tanımlayıcı"
+
+msgid "link"
+msgstr "bağlantı"
+
+msgid "reference"
+msgstr "referans"
+
+msgid "references"
+msgstr "referanslar"
+
+msgid "The task already has this reference."
+msgstr "Görevde bu referans zaten var."
+
+msgid "status"
+msgstr "durum"
+
+msgid "starts at"
+msgstr "başlangıç zamanı"
+
+msgid "ends at"
+msgstr "bitiş zamanı"
+
+msgid "estimated restoration"
+msgstr "tahmini düzelme"
+
+msgid "Outages only."
+msgstr "Yalnızca kesintiler için."
+
+msgid "provider"
+msgstr "sağlayıcı"
+
+msgid "Leave empty for internal work."
+msgstr "Dahili çalışmalar için boş bırakın."
+
+msgid "provider reference"
+msgstr "sağlayıcı referansı"
+
+msgid "The provider's ticket ID."
+msgstr "Sağlayıcının kayıt numarası."
+
+msgid "raw notification"
+msgstr "ham bildirim"
+
+msgid "change freeze"
+msgstr "değişiklik dondurma"
+
+msgid "No planned change should take effect inside this window."
+msgstr "Bu pencere içinde hiçbir planlı değişiklik yürürlüğe girmemelidir."
+
+msgid "maintenance window"
+msgstr "bakım penceresi"
+
+msgid "maintenance windows"
+msgstr "bakım pencereleri"
+
+msgid "This provider already has a window with this reference."
+msgstr "Bu sağlayıcının bu referansla bir penceresi zaten var."
+
+msgid "Maintenance windows require an end time."
+msgstr "Bakım pencerelerinin bir bitiş zamanı olmalıdır."
+
+msgid "Estimated restoration applies only to outages; set an end time for maintenance."
+msgstr ""
+"Tahmini düzelme (ETR) kesintilere aittir; bakımın bitiş zamanı (ends_at) "
+"vardır."
+
+msgid "Ends before it starts."
+msgstr "Başlamadan önce bitiyor."
+
+msgid "window"
+msgstr "pencere"
+
+msgid "level"
+msgstr "düzey"
+
+msgid "impact"
+msgstr "etki"
+
+msgid "impacts"
+msgstr "etkiler"
+
+msgid "This object is already impacted by the window."
+msgstr "Bu nesne zaten bu pencereden etkileniyor."
+
+msgid "Objects of this type cannot be impacted."
+msgstr "Bu türdeki nesneler etkilenemez."
+
+msgid "The object of an impact is fixed; delete the impact and add a new one."
+msgstr "Bir etkinin nesnesi değiştirilemez; etkiyi silip yenisini ekleyin."
+
+msgid "user"
+msgstr "kullanıcı"
+
+msgid "due moment"
+msgstr "bitiş anı"
+
+msgid "dismissed"
+msgstr "gizlenme zamanı"
+
+msgid "overdue dismissal"
+msgstr "gizlenen gecikme uyarısı"
+
+msgid "overdue dismissals"
+msgstr "gizlenen gecikme uyarıları"
+
+msgid "key prefix"
+msgstr "anahtar öneki"
+
+msgid "key hash"
+msgstr "anahtar özeti"
+
+msgid "all boards"
+msgstr "tüm panolar"
+
+msgid "Used when the feed is limited to chosen boards."
+msgstr "Akış seçilen panolarla sınırlandığında kullanılır."
+
+msgid "include"
+msgstr "içerik"
+
+msgid "days ahead"
+msgstr "ileriye dönük gün"
+
+msgid "expires"
+msgstr "bitiş zamanı"
+
+msgid "enabled"
+msgstr "etkin"
+
+msgid "created"
+msgstr "oluşturulma"
+
+msgid "last used"
+msgstr "son kullanım"
+
+msgid "calendar feed token"
+msgstr "takvim akışı belirteci"
+
+msgid "calendar feed tokens"
+msgstr "takvim akışı belirteçleri"
+
+msgid "key"
+msgstr "anahtar"
+
+msgid "notification receipt"
+msgstr "bildirim makbuzu"
+
+msgid "notification receipts"
+msgstr "bildirim makbuzları"
+
+msgid "title"
+msgstr "başlık"
+
+msgid "Describe the work (Markdown supported)."
+msgstr "İşi açıklayın (Markdown desteklenir)."
+
+msgid "priority"
+msgstr "öncelik"
+
+msgid "assignees"
+msgstr "atanan kişiler"
+
+msgid "team"
+msgstr "ekip"
+
+msgid ""
+"Queue the task on a team; members see it as their work until someone is "
+"assigned."
+msgstr ""
+"Görevi bir ekibin kuyruğuna alın; biri atanana kadar ekip üyeleri onu kendi "
+"işi olarak görür."
+
+msgid "The window the work runs in."
+msgstr "Çalışmanın yapıldığı pencere."
+
+msgid "start date"
+msgstr "başlangıç tarihi"
+
+msgid "start time"
+msgstr "başlangıç saati"
+
+msgid "due time"
+msgstr "bitiş saati"
+
+msgid "Order within the status column; 0 places the task last."
+msgstr "Durum sütunundaki sıra; 0 görevi en sona koyar."
+
+msgid "closed"
+msgstr "kapalı"
+
+msgid "source"
+msgstr "kaynak"
+
+msgid "Integration namespace that owns this task, e.g. a plugin name."
+msgstr "Bu görevin sahibi olan entegrasyon ad alanı, ör. bir eklenti adı."
+
+msgid "external ID"
+msgstr "harici kimlik"
+
+msgid "Identifier within the source."
+msgstr "Kaynak içindeki tanımlayıcı."
+
+msgid "tasks"
+msgstr "görevler"
+
+msgid "This status is on another board."
+msgstr "Bu durum başka bir panoda."
+
+msgid "This milestone is on another board."
+msgstr "Bu kilometre taşı başka bir panoda."
+
+msgid "The due date cannot be earlier than the start date."
+msgstr "Bitiş tarihi başlangıç tarihinden önce olamaz."
+
+msgid "Set a date before setting a time."
+msgstr "Saat girmeden önce bir tarih girin."
+
+msgid "Source and external ID are set together."
+msgstr "Kaynak ve harici kimlik birlikte girilmelidir."
+
+msgid "My work"
+msgstr "İşlerim"
+
+msgid "My teams"
+msgstr "Ekiplerim"
+
+msgid "Add"
+msgstr "Ekle"
+
+msgid "Import"
+msgstr "İçe aktar"
+
+msgid "Work"
+msgstr "İş"
+
+msgid "Maintenance Windows"
+msgstr "Bakım Pencereleri"
+
+msgid "Impacts"
+msgstr "Etkiler"
+
+msgid "Configuration"
+msgstr "Yapılandırma"
+
+msgid "Statuses"
+msgstr "Durumlar"
+
+msgid "Linked Objects"
+msgstr "Bağlı Nesneler"
+
+msgid "References"
+msgstr "Referanslar"
+
+msgid "Calendar feeds"
+msgstr "Takvim akışları"
+
+msgid "Send"
+msgstr "Gönder"
+
+msgid "Do not send"
+msgstr "Gönderme"
+
+msgid "NetBox default"
+msgstr "NetBox varsayılanı"
+
+msgid "Calendar time zone"
+msgstr "Takvim saat dilimi"
+
+msgid ""
+"Decides what “today” and “now” are on the planning calendar. Task times are "
+"shown as entered."
+msgstr ""
+"Planlama takviminde “bugün” ve “şimdi”nin ne olduğunu belirler. Görev "
+"saatleri girildiği gibi gösterilir."
+
+msgid "E-mail when assigned"
+msgstr "Atandığımda e-posta"
+
+msgid "An e-mail when you are assigned to a planning task."
+msgstr "Bir planlama görevine atandığınızda e-posta."
+
+msgid "E-mail when queued for my team"
+msgstr "Ekibimin kuyruğuna eklendiğinde e-posta"
+
+msgid "An e-mail when a planning task is queued for one of your teams."
+msgstr ""
+"Bir planlama görevi ekiplerinizden birinin kuyruğuna eklendiğinde e-posta."
+
+msgid "E-mail on comments"
+msgstr "Yorumlarda e-posta"
+
+msgid ""
+"An e-mail when a planning task you are assigned to, created or commented on "
+"gets a new comment."
+msgstr ""
+"Atandığınız, oluşturduğunuz veya yorum yaptığınız bir planlama görevine yeni "
+"yorum eklendiğinde e-posta."
+
+msgid "E-mail when mentioned"
+msgstr "Bahsedildiğinde e-posta"
+
+msgid "An e-mail when someone mentions you (@username) on a planning task."
+msgstr ""
+"Biri bir planlama görevinde sizden bahsettiğinde (@kullanıcıadı) e-posta."
+
+msgid "Daily planning reminder"
+msgstr "Günlük planlama hatırlatıcısı"
+
+msgid "A daily e-mail with your overdue and soon due planning tasks."
+msgstr ""
+"Gecikmiş ve bitişi yaklaşan planlama görevlerinizi içeren günlük e-posta."
+
+msgid "You don't have permission to add this column."
+msgstr "Bu sütunu ekleme izniniz yok."
+
+msgid "Expected YYYY-MM-DD."
+msgstr "YYYY-AA-GG biçimi bekleniyor."
+
+msgid "End is before start."
+msgstr "Bitiş, başlangıçtan önce."
+
+msgid "End must be after start."
+msgstr "Bitiş, başlangıçtan sonra olmalıdır."
+
+#, python-brace-format
+msgid "The range is limited to {days} days."
+msgstr "Aralık en fazla {days} gün olabilir."
+
+#, python-brace-format
+msgid "Unknown kind: {kind}."
+msgstr "Bilinmeyen tür: {kind}."
+
+msgid "Expected a list of IDs."
+msgstr "Bir kimlik listesi bekleniyor."
+
+#, python-brace-format
+msgid "{names} and {count} more"
+msgstr "{names} ve {count} tane daha"
+
+#, python-brace-format
+msgid "Outage overlap with “{other}” on {objects}."
+msgstr "{objects} üzerinde “{other}” ile kesinti çakışması."
+
+#, python-brace-format
+msgid "Overlaps maintenance “{other}” on {objects}."
+msgstr "“{other}” bakımıyla {objects} üzerinde çakışıyor."
+
+msgid "A name is required."
+msgstr "Bir ad gereklidir."
+
+msgid "Use at most 100 characters."
+msgstr "En fazla 100 karakter kullanın."
+
+msgid "Choose at least one of: tasks, milestones, maintenance."
+msgstr "En az birini seçin: görevler, kilometre taşları, bakım."
+
+#, python-brace-format
+msgid "Choose between {low} and {high} days."
+msgstr "{low} ile {high} gün arasında bir değer seçin."
+
+msgid "Enter a valid date and time."
+msgstr "Geçerli bir tarih ve saat girin."
+
+msgid "Include a time zone in the expiry."
+msgstr "Bitiş zamanına bir saat dilimi ekleyin."
+
+msgid "The expiry must be in the future."
+msgstr "Bitiş zamanı gelecekte olmalıdır."
+
+msgid "Choose only boards you can view."
+msgstr "Yalnızca görüntüleyebildiğiniz panoları seçin."
+
+msgid "Sign in to create a calendar feed."
+msgstr "Takvim akışı oluşturmak için oturum açın."
+
+#, python-brace-format
+msgid "You already have {count} calendar feeds. Revoke one first."
+msgstr "Zaten {count} takvim akışınız var. Önce birini iptal edin."
+
+msgid "This is not your calendar feed."
+msgstr "Bu takvim akışı size ait değil."
+
+#, python-brace-format
+msgid "Planning: {name}"
+msgstr "Planlama: {name}"
+
+#, python-brace-format
+msgid "Board: {value}"
+msgstr "Pano: {value}"
+
+#, python-brace-format
+msgid "Status: {value}"
+msgstr "Durum: {value}"
+
+#, python-brace-format
+msgid "Priority: {value}"
+msgstr "Öncelik: {value}"
+
+#, python-brace-format
+msgid "Milestone: {value}"
+msgstr "Kilometre taşı: {value}"
+
+#, python-brace-format
+msgid "Team: {value}"
+msgstr "Ekip: {value}"
+
+#, python-brace-format
+msgid "Provider: {value}"
+msgstr "Sağlayıcı: {value}"
+
+msgid "You need permission to add linked objects."
+msgstr "Bağlı nesne eklemek için izniniz olmalıdır."
+
+msgid "You need permission to add references."
+msgstr "Referans eklemek için izniniz olmalıdır."
+
+#, python-brace-format
+msgid "At most {count} items can be given at once."
+msgstr "Tek seferde en fazla {count} öğe verilebilir."
+
+msgid "This token has no view access to an affected object."
+msgstr "Bu belirtecin etkilenen bir nesneyi görüntüleme izni yok."
+
+msgid "You need permission to add impacts."
+msgstr "Etki eklemek için izniniz olmalıdır."
+
+msgid "You need permission to change impacts."
+msgstr "Etkileri değiştirmek için izniniz olmalıdır."
+
+msgid "You need permission to delete impacts."
+msgstr "Etkileri silmek için izniniz olmalıdır."
+
+msgid "An object is listed more than once."
+msgstr "Bir nesne birden fazla kez listelenmiş."
+
+msgid ""
+"Ingesting notices needs permission to add and change maintenance windows."
+msgstr ""
+"Bildirimleri içe almak için bakım pencerelerini ekleme ve değiştirme izni "
+"gerekir."
+
+msgid "A provider notice needs its provider."
+msgstr "Bir sağlayıcı bildiriminin sağlayıcısı olmalıdır."
+
+msgid "A provider notice needs its reference."
+msgstr "Bir sağlayıcı bildiriminin referansı olmalıdır."
+
+#, python-brace-format
+msgid "Unknown provider: {value}."
+msgstr "Bilinmeyen sağlayıcı: {value}."
+
+msgid ""
+"An impact is an object, an (object, level) pair or a dict with object, level "
+"and note."
+msgstr ""
+"Bir etki; bir nesne, bir (nesne, düzey) çifti ya da nesne, düzey ve not içeren bir sözlük olabilir."
+
+msgid "Ensure this value has at most 120 characters."
+msgstr "Bu değerin en fazla 120 karakter olduğundan emin olun."
+
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr ""
+"Geçerli bir seçenek belirleyin. %(value)s mevcut seçeneklerden biri değil."
+
+msgid "Ensure this value has at most 200 characters."
+msgstr "Bu değerin en fazla 200 karakter olduğundan emin olun."
+
+#, python-brace-format
+msgid "Deleted object ({type} #{id})"
+msgstr "Silinmiş nesne ({type} #{id})"
+
+msgid "Due today"
+msgstr "Bugün bitiyor"
+
+msgid "Due soon"
+msgstr "Yakında bitiyor"
+
+msgid "Later"
+msgstr "Daha sonra"
+
+msgid "No due date"
+msgstr "Bitiş tarihi yok"
+
+msgid "There is no due date on this task."
+msgstr "Bu görevde bitiş tarihi yok."
+
+#, python-brace-format
+msgid "Your work: {overdue} overdue, {today} due today, {soon} due soon"
+msgstr ""
+"İşleriniz: {overdue} gecikmiş, {today} bugün bitiyor, {soon} yakında bitiyor"
+
+msgid "You were assigned to a task."
+msgstr "Bir göreve atandınız."
+
+msgid "A task was queued for your team."
+msgstr "Ekibinizin kuyruğuna bir görev eklendi."
+
+msgid "A task you follow has a new comment."
+msgstr "Takip ettiğiniz bir göreve yeni yorum eklendi."
+
+msgid "You were mentioned in a comment on a task."
+msgstr "Bir görevdeki yorumda sizden bahsedildi."
+
+#, python-brace-format
+msgid "Assigned to you: {title}"
+msgstr "Size atandı: {title}"
+
+#, python-brace-format
+msgid "Queued for your team: {title}"
+msgstr "Ekibinizin kuyruğuna eklendi: {title}"
+
+#, python-brace-format
+msgid "New comment: {title}"
+msgstr "Yeni yorum: {title}"
+
+#, python-brace-format
+msgid "You were mentioned: {title}"
+msgstr "Sizden bahsedildi: {title}"
+
+msgid "Unknown object type."
+msgstr "Bilinmeyen nesne türü."
+
+msgid "Users, groups and permissions cannot be changed through planned changes."
+msgstr "Kullanıcılar, gruplar ve izinler planlı değişikliklerle değiştirilemez."
+
+msgid "Enter at least one field value."
+msgstr "En az bir alan değeri girin."
+
+msgid "Choose the object this change edits."
+msgstr "Bu değişikliğin düzenleyeceği nesneyi seçin."
+
+msgid "You do not have permission to view this object, so no change can be planned for it."
+msgstr "Bu nesneyi görüntüleme izniniz yok, bu yüzden onun için değişiklik planlanamaz."
+
+msgid "No field differs from its current value, so no change was planned."
+msgstr "Hiçbir alan mevcut değerinden farklı değil; değişiklik planlanmadı."
+
+msgid "None of the submitted fields can be planned."
+msgstr "Gönderilen alanların hiçbiri planlanamaz."
+
+msgid "You don't have permission to plan changes on this task."
+msgstr "Bu görevde değişiklik planlama izniniz yok."
+
+msgid "The target and payload of a planned change are fixed; delete it and plan a new change."
+msgstr "Planlı bir değişikliğin hedefi ve içeriği sabittir; silip yeni bir değişiklik planlayın."
+
+msgid "Applied and cancelled changes are kept as a record and cannot be deleted."
+msgstr "Uygulanan ve iptal edilen değişiklikler kayıt olarak saklanır ve silinemez."
+
+msgid "The object this change targets has been deleted."
+msgstr "Bu değişikliğin hedeflediği nesne silinmiş."
+
+msgid "The object was modified after this change was planned."
+msgstr "Nesne, bu değişiklik planlandıktan sonra değiştirildi."
+
+msgid "Switch to main to apply planned changes."
+msgstr "Planlı değişiklikleri uygulamak için main dalına geçin."
+
+msgid "Restricted object"
+msgstr "Kısıtlı nesne"
+
+msgid "Give related objects by their numeric ID."
+msgstr "İlgili nesneleri sayısal ID ile belirtin."
+
+msgid "Choose “update” or “create”."
+msgstr "“update” veya “create” seçin."
+
+#, python-brace-format
+msgid "Linked by planned change #{pk}."
+msgstr "#{pk} numaralı planlı değişiklik tarafından bağlandı."
+
+msgid "You don't have permission to approve this change."
+msgstr "Bu değişikliği onaylama izniniz yok."
+
+msgid "Only a planned change can be approved."
+msgstr "Yalnızca planlanmış bir değişiklik onaylanabilir."
+
+msgid "You can't approve a change you planned yourself."
+msgstr "Kendi planladığınız bir değişikliği onaylayamazsınız."
+
+#, python-brace-format
+msgid "Planned change #{pk} approved."
+msgstr "#{pk} numaralı planlı değişiklik onaylandı."
+
+msgid "You don't have permission to revoke this approval."
+msgstr "Bu onayı geri alma izniniz yok."
+
+msgid "Only an approved change can have its approval revoked."
+msgstr "Yalnızca onaylanmış bir değişikliğin onayı geri alınabilir."
+
+#, python-brace-format
+msgid "Approval of planned change #{pk} revoked."
+msgstr "#{pk} numaralı planlı değişikliğin onayı geri alındı."
+
+msgid "You don't have permission to cancel this change."
+msgstr "Bu değişikliği iptal etme izniniz yok."
+
+msgid "Only an open change can be cancelled."
+msgstr "Yalnızca açık bir değişiklik iptal edilebilir."
+
+#, python-brace-format
+msgid "Planned change #{pk} cancelled."
+msgstr "#{pk} numaralı planlı değişiklik iptal edildi."
+
+msgid "You don't have permission to change this planned change."
+msgstr "Bu planlı değişikliği değiştirme izniniz yok."
+
+msgid "Only a planned or approved change can be edited."
+msgstr "Yalnızca planlanmış veya onaylanmış bir değişiklik düzenlenebilir."
+
+#, python-brace-format
+msgid "Approval of planned change #{pk} revoked: its date changed."
+msgstr "#{pk} numaralı planlı değişikliğin onayı geri alındı: tarihi değişti."
+
+msgid "You don't have permission to delete this planned change."
+msgstr "Bu planlı değişikliği silme izniniz yok."
+
+#, python-brace-format
+msgid "Planned change #{pk} failed: {message}"
+msgstr "#{pk} numaralı planlı değişiklik başarısız oldu: {message}"
+
+msgid "Confirm that the change should be applied now."
+msgstr "Değişikliğin şimdi uygulanacağını onaylayın."
+
+msgid "You don't have permission to apply this change."
+msgstr "Bu değişikliği uygulama izniniz yok."
+
+msgid "This change needs approval before it can be applied."
+msgstr "Bu değişikliğin uygulanabilmesi için onay gerekir."
+
+msgid "Only an approved change can be applied."
+msgstr "Yalnızca onaylanmış bir değişiklik uygulanabilir."
+
+msgid "You don't have permission to change this object."
+msgstr "Bu nesneyi değiştirme izniniz yok."
+
+msgid "You don't have permission to add objects of this type."
+msgstr "Bu türde nesne ekleme izniniz yok."
+
+msgid "The result would be outside the objects you may change."
+msgstr "Sonuç, değiştirebileceğiniz nesnelerin dışında kalırdı."
+
+#, python-brace-format
+msgid "Applied planned change #{pk}: {rows}"
+msgstr "#{pk} numaralı planlı değişiklik uygulandı: {rows}"
+
+#, python-brace-format
+msgid "Planned change #{pk} applied."
+msgstr "Planlı değişiklik #{pk} uygulandı."
+
+#, python-brace-format
+msgid "Planned change #{pk} also changes {fields}."
+msgstr "#{pk} numaralı planlı değişiklik de {fields} alanlarını değiştiriyor."
+
+msgid "The planned date is in the past."
+msgstr "Planlanan tarih geçmişte."
+
+msgid "The planned date is outside the task's maintenance window."
+msgstr "Planlanan tarih görevin bakım penceresinin dışında."
+
+#, python-brace-format
+msgid "The planned date is inside the change freeze “{name}”."
+msgstr "Planlanan tarih “{name}” değişiklik dondurmasının içinde."
+
+msgid "outage"
+msgstr "kesinti"
+
+msgid "maintenance"
+msgstr "bakım"
+
+#, python-brace-format
+msgid "The object is affected by {kind} “{name}” on the planned date."
+msgstr "Nesne, planlanan tarihte “{name}” ({kind}) tarafından etkileniyor."
+
+msgid "You don't have permission to make this change."
+msgstr "Bu değişikliği yapma izniniz yok."
+
+msgid "You don't have permission to move this task."
+msgstr "Bu görevi taşıma izniniz yok."
+
+msgid "You don't have permission to add tasks to this board."
+msgstr "Bu panoya görev ekleme izniniz yok."
+
+msgid ""
+"The task was changed by someone else in the meantime. Reload and try again."
+msgstr ""
+"Görev bu arada başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar "
+"deneyin."
+
+msgid ""
+"The board changed in the meantime: the task next to the drop position is no "
+"longer there."
+msgstr ""
+"Pano bu arada değişti: bırakma konumundaki komşu görev artık orada değil."
+
+msgid "Select a valid status."
+msgstr "Geçerli bir durum seçin."
+
+msgid "Enter a title."
+msgstr "Bir başlık girin."
+
+msgid "A linked object was deleted, so its link was removed."
+msgstr "Bağlı bir nesne silindiği için bağlantısı kaldırıldı."
+
+msgid "Open tasks"
+msgstr "Açık görevler"
+
+msgid "Default (template)"
+msgstr "Varsayılan (şablon)"
+
+msgctxt "netbox_planning"
+msgid "Start"
+msgstr "Başlangıç"
+
+msgid "Due"
+msgstr "Bitiş"
+
+msgid "Due time"
+msgstr "Bitiş saati"
+
+msgid "Created by"
+msgstr "Tarafından oluşturuldu"
+
+msgid "Closed"
+msgstr "Kapalı"
+
+msgid "Identifier"
+msgstr "Tanımlayıcı"
+
+msgid "Starts"
+msgstr "Başlangıç"
+
+msgid "Ends"
+msgstr "Bitiş"
+
+msgid "ETR"
+msgstr "ETR"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Fields"
+msgstr "Alanlar"
+
+msgid "Effective date"
+msgstr "Geçerlilik tarihi"
+
+msgid "Planned by"
+msgstr "Planlayan"
+
+msgid "Approved by"
+msgstr "Onaylayan"
+
+msgid "Applied by"
+msgstr "Uygulayan"
+
+msgid "Stale"
+msgstr "Güncel değil"
+
+msgid "New object"
+msgstr "Yeni nesne"
+
+msgid "Restricted user"
+msgstr "Kısıtlı kullanıcı"
+
+msgid "Board filters"
+msgstr "Pano filtreleri"
+
+#, python-format
+msgid "%(shown)s of %(total)s tasks"
+msgstr "%(total)s görevden %(shown)s tanesi"
+
+#, python-format
+msgid "%(counter)s task"
+msgid_plural "%(counter)s tasks"
+msgstr[0] "%(counter)s görev"
+msgstr[1] "%(counter)s görev"
+
+msgid "Switch board"
+msgstr "Pano değiştir"
+
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgid "Apply"
+msgstr "Uygula"
+
+msgid "Add task"
+msgstr "Görev ekle"
+
+msgid "Some filter values are not available to you and were ignored."
+msgstr "Bazı filtre değerleri sizin için kullanılamıyor ve yok sayıldı."
+
+msgid ""
+"Filters are on: a card you move is placed next to the visible cards around "
+"it; tasks hidden by the filters keep their order."
+msgstr ""
+"Filtreler açık: taşıdığınız kart, çevresindeki görünür kartların yanına "
+"yerleştirilir; filtrelerle gizlenen görevler sıralarını korur."
+
+msgid "This board has no columns you can see."
+msgstr "Bu panoda görebileceğiniz sütun yok."
+
+msgid "Add one below."
+msgstr "Aşağıdan bir tane ekleyin."
+
+msgid "Board columns"
+msgstr "Pano sütunları"
+
+msgid "Completed or cancelled"
+msgstr "Tamamlandı veya iptal edildi"
+
+#, python-format
+msgid "Add a task to %(name)s"
+msgstr "%(name)s sütununa görev ekle"
+
+#, python-format
+msgid "Tasks in %(name)s"
+msgstr "%(name)s sütunundaki görevler"
+
+msgid "Nothing here yet."
+msgstr "Burada henüz bir şey yok."
+
+#, python-format
+msgid "Show more (%(shown)s of %(n)s shown)"
+msgstr "Daha fazla göster (%(n)s içinden %(shown)s gösteriliyor)"
+
+#, python-format
+msgid "New task in %(name)s"
+msgstr "%(name)s sütununda yeni görev"
+
+msgid "New task title, then press Enter"
+msgstr "Yeni görev başlığı, ardından Enter"
+
+msgid "Add column"
+msgstr "Sütun ekle"
+
+msgid "Manage columns"
+msgstr "Sütunları yönet"
+
+msgid "Subscribe to your calendar from a calendar app"
+msgstr "Takviminize bir takvim uygulamasından abone olun"
+
+msgid "Subscribe"
+msgstr "Abone ol"
+
+msgid ""
+"Assignee, team and status filters apply to tasks only: milestones, "
+"maintenance windows and outages are hidden while one of them is set. A board "
+"filter hides maintenance windows and outages, which belong to no board."
+msgstr ""
+"Atanan kişi, ekip ve durum filtreleri yalnızca görevlere uygulanır: "
+"bunlardan biri ayarlıyken kilometre taşları, bakım pencereleri ve kesintiler "
+"gizlenir. Pano filtresi, hiçbir panoya ait olmayan bakım pencerelerini ve "
+"kesintileri gizler."
+
+msgid "The calendar needs JavaScript."
+msgstr "Takvim için JavaScript gereklidir."
+
+msgid "Show dated tasks as a list"
+msgstr "Tarihli görevleri liste olarak göster"
+
+msgid "Schedule warnings"
+msgstr "Zamanlama uyarıları"
+
+#, python-format
+msgid "Your work: %(overdue)s overdue, %(today)s due today, %(soon)s due soon."
+msgstr ""
+"İşleriniz: %(overdue)s gecikmiş, %(today)s bugün bitiyor, %(soon)s yakında "
+"bitiyor."
+
+msgid "due"
+msgstr "bitiş"
+
+#, python-format
+msgid "…and %(counter)s more task."
+msgid_plural "…and %(counter)s more tasks."
+msgstr[0] "…ve %(counter)s görev daha."
+msgstr[1] "…ve %(counter)s görev daha."
+
+msgid "You can switch this e-mail off in your NetBox preferences."
+msgstr "Bu e-postayı NetBox tercihlerinizden kapatabilirsiniz."
+
+msgid "You can switch these e-mails off in your NetBox preferences."
+msgstr "Bu e-postaları NetBox tercihlerinizden kapatabilirsiniz."
+
+msgid "Add a calendar feed"
+msgstr "Takvim akışı ekle"
+
+msgid "Calendar feed"
+msgstr "Takvim akışı"
+
+msgid ""
+"You are a superuser: this feed will show everything you can see in NetBox, "
+"which is every board, task, milestone and maintenance window. Consider "
+"limiting it to the boards you need."
+msgstr ""
+"Süper kullanıcısınız: bu akış NetBox'ta görebildiğiniz her şeyi, yani tüm "
+"panoları, görevleri, kilometre taşlarını ve bakım pencerelerini gösterecek. "
+"Akışı ihtiyacınız olan panolarla sınırlamayı düşünün."
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Create feed"
+msgstr "Akış oluştur"
+
+msgid "Calendar feed created"
+msgstr "Takvim akışı oluşturuldu"
+
+msgid ""
+"This feed's address was shown once and is no longer displayed. If you did "
+"not copy it, revoke this feed and create a new one."
+msgstr ""
+"Bu akışın adresi bir kez gösterildi ve artık görüntülenmiyor. "
+"Kopyalamadıysanız bu akışı iptal edip yenisini oluşturun."
+
+msgid ""
+"Copy this address now. It is shown only once and cannot be displayed again. "
+"Anyone who has it can read your planning calendar; keep it private."
+msgstr ""
+"Bu adresi şimdi kopyalayın. Yalnızca bir kez gösterilir ve yeniden "
+"görüntülenemez. Adrese sahip olan herkes planlama takviminizi okuyabilir; "
+"gizli tutun."
+
+msgid "Feed address"
+msgstr "Akış adresi"
+
+msgid "Copy"
+msgstr "Kopyala"
+
+msgid ""
+"Add it to your calendar app as a subscription (an internet or network "
+"calendar), not as a one-time import."
+msgstr ""
+"Takvim uygulamanıza tek seferlik içe aktarma olarak değil, abonelik "
+"(internet veya ağ takvimi) olarak ekleyin."
+
+msgid "Done"
+msgstr "Tamamlandı"
+
+msgid "Add a feed"
+msgstr "Akış ekle"
+
+msgid ""
+"Subscribe to your planning calendar in a calendar app (Outlook, Thunderbird, "
+"a phone). A feed shows what you can see in NetBox, with your current "
+"permissions, and is read-only."
+msgstr ""
+"Planlama takviminize bir takvim uygulamasında (Outlook, Thunderbird, bir "
+"telefon) abone olun. Akış, geçerli izinlerinizle NetBox'ta "
+"görebildiklerinizi gösterir ve salt okunurdur."
+
+msgid ""
+"Anyone who has a feed's address can read it. Revoke a feed you no longer use "
+"or whose address may have leaked."
+msgstr ""
+"Bir akışın adresine sahip olan herkes onu okuyabilir. Artık kullanmadığınız "
+"veya adresi sızmış olabilecek akışları iptal edin."
+
+#, python-format
+msgid ""
+"You have %(limit)s calendar feeds, the maximum. Revoke one to add another."
+msgstr ""
+"%(limit)s takvim akışınız var, bu en yüksek sayıdır. Yenisini eklemek için "
+"birini iptal edin."
+
+msgid "Your calendar feeds"
+msgstr "Takvim akışlarınız"
+
+msgid "Key"
+msgstr "Anahtar"
+
+msgid "Last used"
+msgstr "Son kullanım"
+
+msgid "Created"
+msgstr "Oluşturulma"
+
+msgid "Actions"
+msgstr "İşlemler"
+
+msgid "Disabled"
+msgstr "Devre dışı"
+
+msgid "All visible boards"
+msgstr "Görünen tüm panolar"
+
+#, python-format
+msgid "(+%(counter)s no longer visible)"
+msgid_plural "(+%(counter)s no longer visible)"
+msgstr[0] "(+%(counter)s artık görünmüyor)"
+msgstr[1] "(+%(counter)s artık görünmüyor)"
+
+msgid "No visible boards (the feed is empty)"
+msgstr "Görünen pano yok (akış boş)"
+
+msgid "Never"
+msgstr "Hiçbir zaman"
+
+#, python-format
+msgid "Revoke “%(name)s”"
+msgstr "“%(name)s” akışını iptal et"
+
+msgid "Revoke"
+msgstr "İptal et"
+
+#, python-format
+msgid ""
+"Revoke “%(name)s”? Calendar apps using it stop updating. This cannot be "
+"undone."
+msgstr ""
+"“%(name)s” iptal edilsin mi? Onu kullanan takvim uygulamaları artık "
+"güncellenmez. Bu işlem geri alınamaz."
+
+msgid "Revoke feed"
+msgstr "Akışı iptal et"
+
+msgid "You have no calendar feeds."
+msgstr "Takvim akışınız yok."
+
+msgid "More tags"
+msgstr "Diğer etiketler"
+
+#, python-format
+msgid "Assigned to %(name)s"
+msgstr "%(name)s kişisine atandı"
+
+msgid "More assignees"
+msgstr "Diğer atanan kişiler"
+
+msgid "Assigned to you"
+msgstr "Size atandı"
+
+msgid "More linked objects"
+msgstr "Diğer bağlı nesneler"
+
+#, python-format
+msgid "+%(n)s more"
+msgstr "+%(n)s tane daha"
+
+msgid "Has a description"
+msgstr "Açıklaması var"
+
+#, python-format
+msgid "Move “%(title)s”"
+msgstr "“%(title)s” öğesini taşı"
+
+msgid "Move to"
+msgstr "Taşı:"
+
+msgid "Move up"
+msgstr "Yukarı taşı"
+
+msgid "Move down"
+msgstr "Aşağı taşı"
+
+msgctxt "my work count"
+msgid "task"
+msgid_plural "tasks"
+msgstr[0] "görev"
+msgstr[1] "görev"
+
+#, python-format
+msgid "Show %(counter)s more in the task list"
+msgid_plural "Show %(counter)s more in the task list"
+msgstr[0] "Görev listesinde %(counter)s tane daha göster"
+msgstr[1] "Görev listesinde %(counter)s tane daha göster"
+
+msgid "None."
+msgstr "Yok."
+
+#, python-format
+msgid "You have %(counter)s overdue task on this object."
+msgid_plural "You have %(counter)s overdue tasks on this object."
+msgstr[0] "Bu nesnede %(counter)s gecikmiş göreviniz var."
+msgstr[1] "Bu nesnede %(counter)s gecikmiş göreviniz var."
+
+#, python-format
+msgid "%(counter)s day overdue"
+msgid_plural "%(counter)s days overdue"
+msgstr[0] "%(counter)s gün gecikti"
+msgstr[1] "%(counter)s gün gecikti"
+
+#, python-format
+msgid "Dismiss the overdue warning for “%(title)s”"
+msgstr "“%(title)s” için gecikme uyarısını gizle"
+
+msgid "Dismiss"
+msgstr "Gizle"
+
+#, python-format
+msgid "%(counter)s more in My work"
+msgid_plural "%(counter)s more in My work"
+msgstr[0] "İşlerim sayfasında %(counter)s tane daha"
+msgstr[1] "İşlerim sayfasında %(counter)s tane daha"
+
+msgid "Plan change"
+msgstr "Değişiklik planla"
+
+#, python-format
+msgid "%(counter)s planned change"
+msgid_plural "%(counter)s planned changes"
+msgstr[0] "%(counter)s planlı değişiklik"
+msgstr[1] "%(counter)s planlı değişiklik"
+
+#, python-format
+msgid "next %(date)s"
+msgstr "sıradaki %(date)s"
+
+msgid "Open full page"
+msgstr "Tam sayfayı aç"
+
+msgid "Enter saves, Escape reverts."
+msgstr "Enter kaydeder, Escape geri alır."
+
+msgid "Properties"
+msgstr "Özellikler"
+
+msgid "Save assignees"
+msgstr "Atanan kişileri kaydet"
+
+msgid "Start"
+msgstr "Başlangıç"
+
+msgid "Time (optional)"
+msgstr "Saat (isteğe bağlı)"
+
+msgid "Save tags"
+msgstr "Etiketleri kaydet"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "No description."
+msgstr "Açıklama yok."
+
+msgid "Save description"
+msgstr "Açıklamayı kaydet"
+
+msgid "Link objects"
+msgstr "Nesne bağla"
+
+#, python-format
+msgid "Remove the link to %(name)s"
+msgstr "%(name)s bağlantısını kaldır"
+
+msgid "No linked objects."
+msgstr "Bağlı nesne yok."
+
+msgid "Add reference"
+msgstr "Referans ekle"
+
+msgid "No references."
+msgstr "Referans yok."
+
+msgid "Upcoming maintenance"
+msgstr "Yaklaşan bakım"
+
+msgid "Active now"
+msgstr "Şu anda etkin"
+
+#, python-format
+msgid "%(count)s more"
+msgstr "%(count)s tane daha"
+
+msgid "All maintenance for this object"
+msgstr "Bu nesnenin tüm bakımları"
+
+msgid "All boards"
+msgstr "Tüm panolar"
+
+msgid "Choose a board to open its kanban view."
+msgstr "Kanban görünümünü açmak için bir pano seçin."
+
+msgid "No boards to show"
+msgstr "Gösterilecek pano yok"
+
+msgid ""
+"There is no board you can view yet. Create a board, or ask an administrator "
+"for access to one."
+msgstr ""
+"Henüz görüntüleyebileceğiniz bir pano yok. Bir pano oluşturun ya da erişim "
+"için bir yöneticiye başvurun."
+
+msgid ""
+"You don't have permission to view boards and tasks. Ask an administrator for "
+"access."
+msgstr ""
+"Panoları ve görevleri görüntüleme izniniz yok. Erişim için bir yöneticiye "
+"başvurun."
+
+msgid "Add a board"
+msgstr "Pano ekle"
+
+msgid "Notification preferences"
+msgstr "Bildirim tercihleri"
+
+msgid "Whose work"
+msgstr "Kimin işi"
+
+#, python-format
+msgid "%(counter)s open task"
+msgid_plural "%(counter)s open tasks"
+msgstr[0] "%(counter)s açık görev"
+msgstr[1] "%(counter)s açık görev"
+
+msgid "You have no assigned tasks."
+msgstr "Size atanmış görev yok."
+
+msgid "You don't have permission to view tasks."
+msgstr "Görevleri görüntüleme izniniz yok."
+
+msgid "Your teams have no open tasks you can see."
+msgstr "Ekiplerinizin görebileceğiniz açık görevi yok."
+
+msgid "Which planned changes to show"
+msgstr "Hangi planlı değişikliklerin gösterileceği"
+
+msgid "All"
+msgstr "Hepsi"
+
+msgid "Which tasks to show"
+msgstr "Gösterilecek görevler"
+
+msgid "Link existing task"
+msgstr "Mevcut görevi bağla"
+
+msgid ""
+"Planned-change checks (maintenance windows and change freezes) become "
+"available with planned changes."
+msgstr ""
+"Planlı değişiklik denetimleri (bakım pencereleri ve değişiklik dondurmaları) "
+"planlı değişikliklerle birlikte kullanılabilir olacak."
+
+msgid "Approve"
+msgstr "Onayla"
+
+msgid "Revoke approval"
+msgstr "Onayı geri al"
+
+msgid "Edit note and date"
+msgstr "Notu ve tarihi düzenle"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Changes"
+msgstr "Değişiklikler"
+
+msgid "Field"
+msgstr "Alan"
+
+msgid "Planned from"
+msgstr "Planlanan eski değer"
+
+msgid "Live now"
+msgstr "Şu anki değer"
+
+msgid "Planned to"
+msgstr "Planlanan yeni değer"
+
+msgid "changed since planning"
+msgstr "planlamadan beri değişti"
+
+msgid "Warnings"
+msgstr "Uyarılar"
+
+msgid "Created when applied"
+msgstr "Uygulandığında oluşturulur"
+
+msgid "task due date"
+msgstr "görevin bitiş tarihi"
+
+msgid "Timeline"
+msgstr "Zaman çizelgesi"
+
+msgid "Waiting for approval"
+msgstr "Onay bekleniyor"
+
+msgid "Reason (optional)"
+msgstr "Neden (isteğe bağlı)"
+
+msgid "Cancel change"
+msgstr "Değişikliği iptal et"
+
+#, python-format
+msgid "Apply %(change)s"
+msgstr "%(change)s uygula"
+
+#, python-format
+msgid "Delete %(change)s"
+msgstr "%(change)s sil"
+
+#, python-format
+msgid ""
+"Applying writes these values to the object now, under your name, and records "
+"it on the task “%(task)s”."
+msgstr ""
+"Uygulamak bu değerleri şimdi sizin adınıza nesneye yazar ve bunu “%(task)s” "
+"görevine kaydeder."
+
+msgid ""
+"The object was modified after this change was planned. Tick “Overwrite” to apply anyway."
+msgstr ""
+"Nesne, bu değişiklik planlandıktan sonra değiştirildi. Yine de uygulamak için "
+"“Üzerine yaz” seçeneğini işaretleyin."
+
+msgid "Apply this change now"
+msgstr "Bu değişikliği şimdi uygula"
+
+msgid "Overwrite the values changed since planning"
+msgstr "Planlamadan beri değişen değerlerin üzerine yaz"
+
+#, python-format
+msgid "Delete %(change)s? The task keeps its other planned changes."
+msgstr "%(change)s silinsin mi? Görev diğer planlı değişikliklerini korur."
+
+#, python-format
+msgid "Edit %(change)s"
+msgstr "%(change)s düzenle"
+
+msgid "Save"
+msgstr "Kaydet"
+
+#, python-format
+msgid "Plan a change to %(object)s"
+msgstr "%(object)s için değişiklik planla"
+
+#, python-format
+msgid "Plan a new %(type)s"
+msgstr "Yeni %(type)s planla"
+
+msgid "Saving stores your edits as a planned change on the task. This object is not modified now; the change is applied later, when the work is done."
+msgstr "Kaydettiğinizde düzenlemeleriniz görevde planlı bir değişiklik olarak saklanır. Bu nesne şimdi değiştirilmez; değişiklik daha sonra, iş bittiğinde uygulanır."
+
+msgid "Create a new task"
+msgstr "Yeni görev oluştur"
+
+msgid "Tick the fields this change sets; only those are recorded."
+msgstr ""
+"Bu değişikliğin ayarladığı alanları işaretleyin; yalnızca onlar kaydedilir."
+
+msgid "Record planned change"
+msgstr "Planlı değişikliği kaydet"
+
+msgid "Create task"
+msgstr "Görev oluştur"
+
+msgid "Open My work"
+msgstr "İşlerim sayfasını aç"
+
+#, python-brace-format
+msgid "Done {date}"
+msgstr "{date} tarihinde tamamlandı"
+
+#, python-brace-format
+msgid "Starts {date}"
+msgstr "{date} tarihinde başlar"
+
+#, python-brace-format
+msgid "{n} day overdue · {date}"
+msgid_plural "{n} days overdue · {date}"
+msgstr[0] "{n} gün gecikmiş · {date}"
+msgstr[1] "{n} gün gecikmiş · {date}"
+
+#, python-brace-format
+msgid "Overdue · {date}"
+msgstr "Gecikmiş · {date}"
+
+#, python-brace-format
+msgid "Due today · {date}"
+msgstr "Bugün bitiyor · {date}"
+
+#, python-brace-format
+msgid "Due tomorrow · {date}"
+msgstr "Yarın bitiyor · {date}"
+
+#, python-brace-format
+msgid "Due in {n} day · {date}"
+msgid_plural "Due in {n} days · {date}"
+msgstr[0] "{n} gün sonra bitiyor · {date}"
+msgstr[1] "{n} gün sonra bitiyor · {date}"
+
+#, python-brace-format
+msgid "Due {date}"
+msgstr "Bitiş {date}"
+
+msgid "Start time"
+msgstr "Başlangıç saati"
+
+msgid "Estimated restoration"
+msgstr "Tahmini düzelme"
+
+msgid "Provider reference"
+msgstr "Sağlayıcı referansı"
+
+msgid "External ID"
+msgstr "Harici kimlik"
+
+msgid "Open on board"
+msgstr "Panoda aç"
+
+msgid "Add status"
+msgstr "Durum ekle"
+
+msgid "Add milestone"
+msgstr "Kilometre taşı ekle"
+
+msgid "Integration"
+msgstr "Entegrasyon"
+
+msgid "Link object"
+msgstr "Nesne bağla"
+
+msgid "Add impact"
+msgstr "Etki ekle"
+
+msgid "Agenda"
+msgstr "Ajanda"
+
+msgid "Reschedule?"
+msgstr "Yeniden planlansın mı?"
+
+#, python-brace-format
+msgid "Move “{title}” to {when}?"
+msgstr "“{title}” {when} tarihine taşınsın mı?"
+
+msgid "Reschedule"
+msgstr "Yeniden planla"
+
+#, python-brace-format
+msgid "Rescheduled “{title}” to {when}."
+msgstr "“{title}” {when} tarihine yeniden planlandı."
+
+msgid "Rescheduling cancelled; nothing was changed."
+msgstr "Yeniden planlama iptal edildi; hiçbir şey değiştirilmedi."
+
+#, python-brace-format
+msgid ""
+"“{title}” was changed by someone else in the meantime. The calendar has been "
+"refreshed; check the new dates and try again."
+msgstr ""
+"“{title}” bu arada başka biri tarafından değiştirildi. Takvim yenilendi; "
+"yeni tarihleri kontrol edip tekrar deneyin."
+
+#, python-brace-format
+msgid "You don't have permission to change “{title}”. Nothing was changed."
+msgstr "“{title}” öğesini değiştirme izniniz yok. Hiçbir şey değiştirilmedi."
+
+#, python-brace-format
+msgid "“{title}” could not be rescheduled: {errors}"
+msgstr "“{title}” yeniden planlanamadı: {errors}"
+
+msgid ""
+"Moving between all-day and timed slots is not supported. Edit the task "
+"instead."
+msgstr ""
+"Tüm gün ve saatli alanlar arasında taşıma desteklenmiyor. Bunun yerine "
+"görevi düzenleyin."
+
+msgid "The server could not be reached. Nothing was changed."
+msgstr "Sunucuya ulaşılamadı. Hiçbir şey değiştirilmedi."
+
+msgid "Calendar events could not be loaded."
+msgstr "Takvim etkinlikleri yüklenemedi."
+
+msgid "Read-only: you can't change this item."
+msgstr "Salt okunur: bu öğeyi değiştiremezsiniz."
+
+#, python-brace-format
+msgid "Add task due {date}"
+msgstr "{date} teslimli görev ekle"
+
+#, python-brace-format
+msgid ""
+"Tasks: {tasks} · Milestones: {milestones} · Planned changes: {changes} · "
+"Maintenance: {maintenance} · Warnings: {warnings}"
+msgstr ""
+"Görevler: {tasks} · Kilometre taşları: {milestones} · Planlı değişiklikler: "
+"{changes} · Bakım: {maintenance} · Uyarılar: {warnings}"
+
+msgid "No tasks are linked to this object."
+msgstr "Bu nesneye bağlı görev yok."
+
+msgid "No open tasks are linked to this object."
+msgstr "Bu nesneye bağlı açık görev yok."
+
+msgid "Your open planning tasks, overdue and due first."
+msgstr "Açık planlama görevleriniz; önce gecikmiş ve bitişi yaklaşanlar."
+
+msgid "Maximum rows"
+msgstr "En fazla satır"
+
+msgid "Include team-queued tasks"
+msgstr "Ekip kuyruğundaki görevleri dahil et"
+
+msgid "Unassigned tasks queued on one of your teams."
+msgstr "Ekiplerinizden birinin kuyruğundaki atanmamış görevler."
+
+#, python-brace-format
+#~ msgid "Planned change #{pk} applied to {object}."
+#~ msgstr "#{pk} numaralı planlı değişiklik {object} nesnesine uygulandı."
+
+#~ msgid "You can't change the window for this reference."
+#~ msgstr "Bu referansa ait pencereyi değiştiremezsiniz."
+
+#~ msgid "Used with “Only these boards”. Boards added later are not included."
+#~ msgstr ""
+#~ "“Yalnızca bu panolar” ile kullanılır. Sonradan eklenen panolar dahil "
+#~ "edilmez."
+
+#, fuzzy, python-brace-format
+#~| msgid "You don't have permission to do this."
+#~ msgid "You don't have permission to {action} this object."
+#~ msgstr "Bunu yapma izniniz yok."

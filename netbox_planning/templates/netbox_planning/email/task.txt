@@ -1,0 +1,11 @@
+{% load i18n %}{% autoescape off %}{{ headline }}
+
+{% trans "Task" %}: {{ title }}
+{% if board %}{% trans "Board" %}: {{ board }}
+{% endif %}{% if status %}{% trans "Status" %}: {{ status }}
+{% endif %}{% if due %}{% trans "Due" %}: {{ due }}
+{% endif %}
+{{ url }}
+
+{% trans "You can switch these e-mails off in your NetBox preferences." %}
+{% endautoescape %}

@@ -1,0 +1,15 @@
+netbox-planning
+Copyright 2026 Murat Bulat and netbox-planning contributors
+
+This product is licensed under the Apache License, Version 2.0 (the
+"License"); you may not use this product except in compliance with the
+License. You may obtain a copy of the License in the LICENSE file, or at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+This product is a plugin for NetBox (https://github.com/netbox-community/netbox),
+Copyright NetBox Labs, Inc. and NetBox contributors, licensed under the
+Apache License, Version 2.0. NetBox is not distributed with this product.
+
+Third-party frontend libraries bundled under netbox_planning/static/ are
+listed, with their licences, in THIRD_PARTY_NOTICES.md.

@@ -1,0 +1,8 @@
+{% load i18n helpers %}
+{# Planned-changes badge on an object page (template_content.PlannedChangesAlert): visible open changes only. #}
+<div class="alert alert-info py-2" role="status" data-testid="planned-changes-alert">
+  <i class="mdi mdi-calendar-clock" aria-hidden="true"></i>
+  <a href="{{ tab_url }}" class="alert-link">{% blocktrans count counter=summary.count %}{{ counter }} planned change{% plural %}{{ counter }} planned changes{% endblocktrans %}</a>{% if summary.next_date %}
+  · {% blocktrans with date=summary.next_date|isodate %}next {{ date }}{% endblocktrans %}{% endif %}{% if summary.next_task %}
+  · {{ summary.next_task|linkify }}{% endif %}
+</div>

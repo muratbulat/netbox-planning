@@ -1,0 +1,17 @@
+{% load i18n %}
+{# The task drawer's frame (drawer.js), shared by the kanban board and the calendar. A native modal <dialog>: it #}
+{# traps focus, makes the page behind it inert, and Escape closes it (after asking when there are unsaved changes). #}
+<dialog id="nbp-drawer" class="nbp-drawer" aria-labelledby="nbp-drawer-title" data-testid="task-drawer">
+  <div class="nbp-drawer-body" id="nbp-drawer-body" aria-live="polite" aria-busy="false"></div>
+  <dialog id="nbp-drawer-confirm" class="nbp-dialog" aria-labelledby="nbp-drawer-confirm-title">
+    <form method="dialog" class="card mb-0">
+      <div class="card-header"><h2 class="card-title h4 mb-0" id="nbp-drawer-confirm-title"></h2></div>
+      <div class="card-body"><p class="mb-0" id="nbp-drawer-confirm-body"></p></div>
+      <div class="card-footer d-flex justify-content-end gap-2">
+        <button value="keep" class="btn btn-outline-secondary" id="nbp-drawer-confirm-keep"></button>
+        <button value="discard" class="btn btn-danger" id="nbp-drawer-confirm-discard"></button>
+      </div>
+    </form>
+  </dialog>
+</dialog>
+{{ drawer_config|default:config|json_script:"nbp-drawer-config" }}
