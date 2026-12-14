@@ -31,12 +31,12 @@ focused security review and is the only one that merges and deploys.
   only that context. The lead writes the shared groundwork (models, the
   milestone's single migration, routes, thin shared service functions)
   first, so no agent waits for another.
-- **Isolation**: each agent works in its own worktree
-  `../netbox-planning-wt/<role>` on branch `agent/<milestone>-<role>`,
-  created by the lead from `<milestone>/integration`. No two agents edit the
-  same file at the same time. Only the lead merges. Nothing is pushed. After
-  acceptance the lead archives unmerged work (bundle or tag) and removes the
-  worktrees and agent branches.
+- **Branches**: only `main` and `dev` exist (AGENTS.md, *Branches*); never
+  create another branch or worktree. All agents work in the one `dev`
+  checkout, each on its own files; no two agents edit the same file at the
+  same time. Agents do not commit, switch branches, stash or reset: only the
+  lead commits, on `dev`, and moves `main`. Nothing is pushed without the
+  maintainer's authorisation.
 - **Resources**: unit tests through `tools/lab_test.sh <slot>` (own test
   database and Redis pair; at most two runs at once; the
   `netbox_planning_test` role's limit of 24 is the global cap); browser

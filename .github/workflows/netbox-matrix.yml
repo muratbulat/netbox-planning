@@ -2,7 +2,9 @@ name: NetBox compatibility
 
 on:
   push:
+    branches: [main, dev]
   pull_request:
+    branches: [main]
   schedule:
     - cron: "23 4 * * 1"
 

@@ -48,7 +48,31 @@ Read before changing anything:
 - **No secrets** in the repo: no credentials, tokens, cookies, HAR files
   or raw network captures. Screenshots must have account names masked.
 - **Do not push, tag or publish** without the maintainer's explicit
-  authorisation.
+  authorisation (this includes moving `main`).
+
+## Branches
+
+The repository has exactly two branches, locally and on GitHub. **Never create
+another one** (no feature, fix, release, agent or backup branches); a GitHub
+ruleset refuses new branches.
+
+- `dev`: all development, fixes and improvements are committed here.
+- `main`: stable code only. It moves only by fast-forward to a `dev` commit
+  whose CI checks have all passed:
+
+  ```bash
+  git push origin dev            # wait until every check on the commit is green
+  git push origin dev:main       # refused unless the required checks passed
+  git fetch origin main:main     # bring the local main up to date
+  ```
+
+  Do not merge through a pull request: a merge, squash or rebase commit makes
+  `main` and `dev` diverge.
+- Releases (annotated `vX.Y.Z` tags) and PyPI publishing come only from `main`.
+- Never force-push, delete `main` or `dev`, or bypass a hook or a required
+  check.
+- Dependabot version updates are off because they open branches; update
+  dependencies and actions on `dev` (the Security workflow audits them).
 
 ## Workflow
 

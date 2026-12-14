@@ -241,7 +241,8 @@ Release checklist (the evidence goes into the release report):
       `verify_live.sh`.
 - [ ] Screenshots in `docs/images/` still match the interface
       (`tools/lab/screenshots.py`).
-3. Merge to `main`; tag `vX.Y.Z` (annotated) on `main`; create the GitHub
+3. Fast-forward `main` to the green `dev` commit (AGENTS.md, *Branches*); tag
+   `vX.Y.Z` (annotated) on `main`; create the GitHub
    release as a **draft** with the lab-verified wheel, sdist and `SHA256SUMS`
    attached, then publish it.
 4. The *Publish PyPI package* workflow publishes exactly those attached files:
