@@ -20,7 +20,7 @@
 #   db_budget.sh summary <logfile>
 #       Peak connections, lowest free slots and the live NetBox's worst response from a watch log.
 #
-# DB_BUDGET_DB=<database>: several runs may share one role (parallel agents, each with its own database). The
+# DB_BUDGET_DB=<database>: several runs may share one role (parallel runs, each with its own database). The
 # role's CONNECTION LIMIT stays the global cap for all of them; preflight, wait-closed and the role counts in
 # watch then look only at that database's connections of the role, so one run never waits for another.
 #

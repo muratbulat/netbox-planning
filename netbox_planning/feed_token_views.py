@@ -1,5 +1,5 @@
 """
-Calendar feed token pages (M5; SECURITY_AND_PERMISSIONS T7, AD-9). Owner: frontend.
+Calendar feed token pages (M5; SECURITY_AND_PERMISSIONS T7, AD-9).
 
 Every user manages only their own tokens, superusers included (``services.feeds.user_tokens`` /
 ``revoke_token``); another user's token answers 404. The secret is stored only as its hash. The POST that creates a

@@ -72,7 +72,7 @@ CSRF_COOKIE_NAME = "nbp_e2e_csrftoken"
 PLUGINS = ["netbox_planning"]
 PLUGINS_CONFIG = {}
 # Mail: never the installation's mail server. Without NBP_E2E_EMAIL_PORT nothing is configured (no mail is sent);
-# with it, mail goes to the local sink (tools/lab/smtp_sink.py) on 127.0.0.1 only and links use this server's address.
+# with it, mail goes to the local sink (tests/e2e/smtp_sink.py) on 127.0.0.1 only and links use this server's address.
 EMAIL = {}
 _email_port = os.environ.get("NBP_E2E_EMAIL_PORT")
 if _email_port:

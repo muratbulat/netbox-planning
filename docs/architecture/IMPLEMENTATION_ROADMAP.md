@@ -1,7 +1,6 @@
 # Implementation roadmap
 
-> Commit SHAs in this roadmap predate the history rewrite of 2026-12-09; see
-> [the commit map](../reports/V0.1.0-FINAL-REPORT.md#commit-map).
+> Commit SHAs in this roadmap predate the history rewrite of 2026-12-09.
 
 Status: plan, for review. Each milestone ends with green CI, updated docs
 and CHANGELOG, and a local commit series. Nothing is pushed or published
@@ -40,7 +39,7 @@ M3 at the maintainer's request; M2 followed M4.
 - `pyproject.toml`, ruff, pre-commit, `justfile`, test runner, smoke test.
 - CI: lint, package, NetBox matrix, security; PyPI trusted-publishing
   workflow (release-triggered, verify gate).
-- `AGENTS.md`, `CLAUDE.md`, development guide, CHANGELOG, SECURITY,
+- Development guide, CHANGELOG, SECURITY,
   CONTRIBUTING, THIRD_PARTY_NOTICES.
 - Vendoring tool with an empty lock file.
 
@@ -52,7 +51,7 @@ Package, `pyproject.toml`, ruff, pre-commit, `justfile`, test runner,
 smoke tests (`tests/test_plugin.py`), the four workflows (`ci`,
 `netbox-matrix`, `security`, `publish-pypi`), the project documents and the
 vendoring tool (`tools/vendor_assets.py verify`, run by `just lint`) are
-present. `manage.py check` passes on NetBox 4.7.6 (NetBox-Lab). The
+present. `manage.py check` passes on NetBox 4.7.6. The
 repository has no remote and nothing has been pushed, so no workflow has
 run: "green in CI" is unverified, and only NetBox 4.7.6 has been tested.
 
@@ -145,7 +144,7 @@ and work a task from its drawer, end to end.
 the source tree and on the built wheel, 379 browser checks per
 installation mode (M1, calendar, maintenance, M2, M3 suites, en/tr,
 light/dark), OpenAPI validation, migration drift, translation, packaging,
-`twine --strict` and offline-install gates; deployed to NetBox-Lab from
+`twine --strict` and offline-install gates; deployed to the test environment from
 the verified wheel (no migrations). Delivered: a *Kanban* tab (`boards/<pk>/kanban/`) and button on the
 board page; columns from the board's statuses with permission-aware counts
 and server-side pagination (`column_page_size`, *Show more*); cards;
@@ -202,9 +201,7 @@ The calendar and feed list them as `unavailable_kinds: ["change"]` and
 - Daily reminder system job.
 - Calendar feed tokens and RFC 5545 ICS endpoint.
 
-**Status (2026-12-04): tested; deployed to NetBox-Lab (`3b28b72`).** Built in parallel on
-`m5/integration` (lead groundwork: models and migrations 0004/0005,
-`services/feeds.py` and `services/my_work.py`, event types, routes).
+**Status (2026-12-04): tested and deployed to a test environment (`3b28b72`).**
 
 - Delivered and merged: *My work* page with scopes and buckets
   ([docs/my-work.md](../my-work.md)), `MyTasksWidget`, the overdue alert on
@@ -259,7 +256,7 @@ netbox-branching resolver keeps planning models in main; before, tasks were
 branched). Planned changes in iCalendar feeds stay out by the M6 decision
 (API_SPECIFICATION §5). netbox-branching: no CI row, because its NetBox Limited
 Use License allows use only within one's own NetBox installation; instead
-`tools/lab/branching_check.sh` runs netbox-branching 1.2.4 on an isolated
+the compatibility test runs netbox-branching 1.2.4 on an isolated
 database (pages in main and in a branch, branch guard in the service and the
 apply page, AD-15).
 
@@ -304,7 +301,7 @@ mobile, light/dark and English/Turkish review (browser suite `m7`, defects
 fixed), SMTP delivery verified against a loopback sink (suite `mail`),
 README screenshots, a release checklist, CI on GitHub (NetBox 4.7.0
 compatibility fixed), executed roll-back and removal steps
-(`tools/lab/ops_test.sh`, which found and fixed two removal defects:
+(which found and fixed two removal defects in
 `planning_uninstall`). Open: PyPI publication (needs authorisation), the
 maintainer's review before 0.1.0.
 

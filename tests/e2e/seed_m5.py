@@ -1,5 +1,5 @@
 # M5 browser fixtures (My work, overdue alerts, feed tokens, notifications). Executed by seed.py in its namespace
-# (see the comment there): re-runnable, synthetic data only, isolated e2e database only. Owner: frontend agent.
+# (see the comment there): re-runnable, synthetic data only, isolated e2e database only.
 # ruff: noqa: F821 (the names come from seed.py, which runs this file in its own namespace)
 #
 # Users (sessions in sessions.json under the same keys):

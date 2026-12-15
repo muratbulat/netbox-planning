@@ -32,8 +32,6 @@ state.json
 # Frontend tooling (vendored builds live in netbox_planning/static/)
 node_modules/
 
-# Claude Code / agent local state
-.claude/settings.local.json
 scratch/
 
 # Machine-local notes (environment, backups); never committed

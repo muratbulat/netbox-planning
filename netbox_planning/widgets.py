@@ -1,5 +1,5 @@
 """
-Dashboard widgets (M5; UI_UX_SPECIFICATION 10): ``MyTasksWidget``. Imported by PluginConfig.ready(). Owner: frontend.
+Dashboard widgets (M5; UI_UX_SPECIFICATION 10): ``MyTasksWidget``. Imported by PluginConfig.ready().
 
 The widget's registry name is ``netbox_planning.MyTasksWidget`` and is stored in users' dashboards: do not rename
 the class or move it out of this module. Its ``default_title`` is a plain string (NETBOX_EXTENSION_POINTS finding 9:

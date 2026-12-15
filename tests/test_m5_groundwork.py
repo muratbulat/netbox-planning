@@ -1,4 +1,4 @@
-"""M5 shared groundwork (lead): feed-token lifecycle, My work buckets, overdue warnings and dismissal."""
+"""M5 shared groundwork: feed-token lifecycle, My work buckets, overdue warnings and dismissal."""
 
 import datetime
 

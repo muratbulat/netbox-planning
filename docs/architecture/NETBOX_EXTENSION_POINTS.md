@@ -849,7 +849,7 @@ Findings and decisions (after security review pass 1):
 - **Visibility.** The ICS does not reuse `services.calendar`'s JSON records: `services.feeds` restricts tasks,
   milestones and windows by the owner's `view` permission and names a related board, status, milestone, team (Group)
   or provider only when the owner may view it. People (assignees, creators) are never named in a feed.
-- **No server-side cache (deviation from SECURITY T12 "cached 5 min per token", lead decision).** A permission change,
+- **No server-side cache (deviation from SECURITY T12 "cached 5 min per token").** A permission change,
   revocation, disabling, expiry or owner deactivation must take effect on the next request; a cache of the rendered
   body would serve withdrawn data for up to five minutes. Clients get `Cache-Control: private, max-age=300`. The DoS
   bound comes from the event cap, the clamped range and the constant number of queries below.

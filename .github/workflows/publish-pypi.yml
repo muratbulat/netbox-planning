@@ -6,7 +6,7 @@ name: Publish PyPI package
 # publish-pypi.yml, environment pypi). No API token is stored anywhere.
 #
 # A release publishes exactly the wheel and sdist attached to the GitHub
-# release (the lab-verified build, docs/development.md "Release process"):
+# release (the verified build, docs/development.md "Release process"):
 # they must match the release's SHA256SUMS and the tag's versions, hold the
 # same files as a rebuild of the tagged commit, pass `twine check --strict`
 # and the full test suite inside NetBox. Nothing is rebuilt for upload.

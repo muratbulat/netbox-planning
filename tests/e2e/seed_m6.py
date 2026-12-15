@@ -1,5 +1,5 @@
 # M6 browser fixtures (planned changes). Executed by seed.py in its namespace: re-runnable, synthetic data only,
-# isolated e2e database only. Owner: QA agent.
+# isolated e2e database only.
 # ruff: noqa: F821 (the names come from seed.py, which runs this file in its own namespace)
 #
 # Objects: devices e2e-pc-sw1/-sw2/-sw3 (description "pc original") on "E2E Site"; task "M6 Rack move" on Ops, due

@@ -1,5 +1,5 @@
 """
-My work page (M5; UI_UX_SPECIFICATION 2 and 10, IMPLEMENTATION_ROADMAP M5). Owner: frontend.
+My work page (M5; UI_UX_SPECIFICATION 2 and 10, IMPLEMENTATION_ROADMAP M5).
 
 The page lists the viewer's open work in five buckets (``services.my_work.collect``): overdue, due today, due soon,
 later and undated, each with its total and its first ``BUCKET_LIMIT`` tasks, and a link to the filtered task list

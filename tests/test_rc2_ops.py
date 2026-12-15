@@ -1,4 +1,4 @@
-"""Operational safety of the documented removal (`migrate netbox_planning zero`); see tools/lab/ops_test.sh."""
+"""Operational safety of the documented removal (`migrate netbox_planning zero`)."""
 
 import uuid
 from unittest import mock

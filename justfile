@@ -39,12 +39,12 @@ check: lint test migrations-check
 # Browser suites against an isolated server and database (tests/e2e/README.md); Playwright in ~/pw
 e2e *suites:
     tests/e2e/e2e.sh setup
-    tools/lab/e2e_suites.sh {{suites}}
+    tests/e2e/run.sh {{suites}}
 
 # One browser suite, e.g. `just e2e-suite m5`
 e2e-suite name:
     tests/e2e/e2e.sh setup
-    tools/lab/e2e_suites.sh {{name}}
+    tests/e2e/run.sh {{name}}
 
 # Drop the isolated browser-test database and state
 e2e-teardown:
@@ -55,25 +55,3 @@ verify: check
     python3 tools/verify_release.py versions
     rm -rf dist && python3 -m build && python3 -m twine check dist/*
     python3 tools/verify_release.py package dist/*.whl dist/*.tar.gz
-
-# --- NetBox-Lab maintainer tooling (tools/lab/, docs/development.md) -------------------------------------------
-
-# Unit labels, browser suites and security-review items for the changes since `base`
-changed base="main":
-    python3 tools/lab/changed_tests.py --base {{base}} -v
-
-# Run the tests chosen for the changes since `base` on a lab_test.sh slot
-changed-run slot base="main":
-    python3 tools/lab/changed_tests.py --base {{base}} --run {{slot}}
-
-# Build and verify the release of one commit (wheel unpacked for wheel-mode gates)
-release commit:
-    tools/lab/release.sh {{commit}}
-
-# Acceptance gates on the final candidate: source|wheel
-gates mode="wheel":
-    tools/lab/gates.sh {{mode}}
-
-# Record (with an event) or print a milestone timeline
-timeline milestone *event:
-    tools/lab/timeline.sh {{milestone}} {{event}}

@@ -6,8 +6,6 @@ warning on object pages and its dismissal.
 assigned. Every query starts from ``Task.objects.restrict(user, "view")``, so a hidden task
 is never listed, counted or warned about. "Today" and "now" are in the user's calendar time zone
 (``services.calendar.local_now``).
-
-Owner: the lead wrote the first version; the backend agent owns this module from M5 on.
 """
 
 import datetime

@@ -6,7 +6,7 @@ Listens on 127.0.0.1 only (a non-loopback --host is refused), accepts every mess
 encryption and stores each as ``<n>.eml`` in the given directory; nothing is relayed anywhere. The chosen port is
 printed as ``PORT <n>`` on the first line and written to ``<directory>/port``.
 
-    python3 tools/lab/smtp_sink.py --dir DIR [--port N]      # port 0 (default): a free port
+    python3 tests/e2e/smtp_sink.py --dir DIR [--port N]      # port 0 (default): a free port
 
 Stop it with SIGTERM or Ctrl-C. Only for isolated test instances: it keeps every message it receives.
 """

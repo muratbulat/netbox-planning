@@ -1,5 +1,5 @@
 # M7 e-mail fixtures (tests/e2e/e2e_mail.py). Executed by seed.py in its namespace: re-runnable, synthetic data only,
-# isolated e2e database only. Owner: QA agent.
+# isolated e2e database only.
 # ruff: noqa: F821 (the names come from seed.py, which runs this file in its own namespace)
 #
 # Users (all addresses end in .invalid, which can never be delivered; no sessions are needed):

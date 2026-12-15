@@ -10,8 +10,7 @@ Uses Django's test runner, so a throwaway test database is created and destroyed
 never touch the configured NetBox database.
 
 Exit status: 0 only if at least one test ran and none failed or errored; 1 on failures or errors; 5 if the labels
-matched no tests (a typo in a label must not pass as green). ``tools/lab_test.sh`` and the acceptance gates use
-``run()`` too.
+matched no tests (a typo in a label must not pass as green).
 """
 
 import sys

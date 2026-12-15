@@ -72,7 +72,7 @@ Planned changes:
   task; `CUSTOM_VALIDATORS` are enforced.
 - Apply refused while a netbox-branching branch is active (unit test with the
   context variable mocked; with netbox-branching 1.2.4 installed in
-  `tools/lab/branching_check.sh`, which also checks AD-15).
+  an isolated database, also check AD-15).
 - Conflicts: overlapping open plans on the same field; date outside task
   window; date inside a change-freeze window.
 
@@ -125,16 +125,11 @@ just migrations-check
 A `docker compose` development stack (NetBox 4.7.6 image + plugin mounted
 editable) is described in `docs/development.md`.
 
-### 6.1 Parallel agents and browser instances
+### 6.1 Parallel tests and browser instances
 
-`tools/lab_test.sh <slot> <labels>` runs Django test labels from the
-checkout it lives in. Each slot (`lead`, `backend`, `frontend`,
-`integration`, `qa`) has its own test database `test_nbp_<slot>` (the lead's
-is `test_netbox_planning`; a new one is cloned from it) and its own Redis
-pair. A global semaphore allows two runs at once, and the role
-`netbox_planning_test` (`CONNECTION LIMIT 24`) is the cap for all of them.
-Each run goes through `tools/db_budget.sh run` with `DB_BUDGET_DB` set to
-the slot's database, so a run waits only for its own connections.
+Use a separate database and Redis pair for each concurrent run. Limit concurrency to two runs
+and respect the shared role connection budget. Set `DB_BUDGET_DB` to each test database
+when running `tools/db_budget.sh run`.
 
 Browser instances are independent: `tests/e2e/e2e.sh` takes `NBP_E2E_DB`
 (must end in `_e2e`), `NBP_E2E_PORT` (never 8000, 80 or 443),

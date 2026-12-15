@@ -39,16 +39,8 @@ no new migration (see `docs/release-notes/0.1.0.md`).
   rebuilding from the tag and comparing contents, and testing the wheel in
   NetBox; the `pypi` environment requires approval.
 - The repository history no longer contains the third-party reference
-  research removed in 0.1.0rc3 (rewritten before this release; see
-  `docs/reports/V0.1.0-FINAL-REPORT.md`).
-- NetBox-Lab tooling is limited to netbox-planning on the shared installation:
-  `deploy.sh` refuses when another package or app migration changed since the
-  backup, and copies only the `static/netbox_planning/` files; the backup's
-  `RESTORE.md` no longer reinstalls other packages or restores the whole
-  database by default. A shared deployment lock is proposed in
-  `docs/development.md`.
-- Compatibility, install (roll back) and development documentation; 0.1.0rc3
-  final report (`docs/reports/V0.1.0-RC3-FINAL-REPORT.md`).
+  research removed in 0.1.0rc3 (rewritten before this release).
+- Updated compatibility, rollback and development documentation.
 
 ### Fixed
 
@@ -97,8 +89,7 @@ no new migration (see `docs/release-notes/0.1.0.md`).
 - netbox-branching: a branching resolver keeps planning models in main
   (ARCHITECTURE AD-15).
 - README screenshots; release checklist in `docs/development.md`.
-- Lab tooling: `tools/lab/ops_test.sh` (roll-back and removal),
-  `tools/lab/branching_check.sh`, browser suites `m7` (keyboard,
+- Rollback, removal and branching checks, plus browser suites `m7` (keyboard,
   accessibility, mobile, light/dark, English/Turkish), `mail` (SMTP delivery
   to a loopback sink) and `rc2`.
 - Turkish translations of the new strings.
@@ -242,8 +233,7 @@ no new migration (see `docs/release-notes/0.1.0.md`).
 - REST `POST /api/plugins/planning/tasks/{id}/move/` (optional `If-Match`;
   200 with `ETag`, 400, 403, 404, 409, 412) and
   `POST /api/plugins/planning/tasks/quick-add/`.
-- Test infrastructure for parallel work: `tools/lab_test.sh <slot>` (own test
-  database and Redis per slot, at most two concurrent runs, role limit 24) and
+- Support for parallel runs with isolated test databases and Redis instances and
   several browser-test instances (`NBP_E2E_DB`, `NBP_E2E_PORT`,
   `NBP_E2E_STATE`, `NBP_E2E_REDIS_DB`; shared role limit 20); connections do not
   persist (`CONN_MAX_AGE = 0`).

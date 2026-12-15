@@ -2,7 +2,7 @@
 E-mail delivery through the real code path to a local SMTP sink (tests/e2e/README.md, docs/development.md).
 
 No browser. The isolated instance is configured (e2e_configuration.py, ``NBP_E2E_EMAIL_PORT``) to send to
-``tools/lab/smtp_sink.py`` on 127.0.0.1, which stores each message as an .eml file. The suite makes the plugin send
+``tests/e2e/smtp_sink.py`` on 127.0.0.1, which stores each message as an .eml file. The suite makes the plugin send
 its notifications the way production does: the change is saved (signals), the e-mail job is queued on the ``low`` RQ
 queue of this instance's Redis database, a burst worker (``e2e.sh rqworker``) runs it, and the plugin's hourly
 reminder job is enqueued and run the same way. Then it reads the received messages.
@@ -30,7 +30,7 @@ from e2e_common import E2E_DIR, PORT, check, e2e, finish, output_dir, record, se
 
 OUT = output_dir("mail")
 INBOX = OUT / "inbox"
-SINK = E2E_DIR.parent.parent / "tools" / "lab" / "smtp_sink.py"
+SINK = E2E_DIR / "smtp_sink.py"
 BASE_URL = f"http://127.0.0.1:{PORT}"
 SECRET_WORDS = re.compile(r"token|secret|password|passwd|sessionid|csrf|api[_-]?key|bearer", re.I)
 

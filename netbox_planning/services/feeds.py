@@ -15,8 +15,6 @@ The iCalendar document (``render_ics``) is built here from querysets restricted 
 the owner may view that object; people are never named. At most ``MAX_EVENTS`` events per feed; the range is
 today − 7 days … today + min(days, ``calendar_max_days``) (SECURITY T12). The document is not cached on the server, so
 permission changes and revocation take effect on the next request; clients may cache it for ``CLIENT_MAX_AGE``.
-
-Owner: the lead wrote the token lifecycle; the integration agent owns this module from M5 on.
 """
 
 import datetime

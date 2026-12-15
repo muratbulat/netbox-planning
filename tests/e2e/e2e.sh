@@ -28,7 +28,7 @@ export NBP_E2E_DB_USER=${NBP_E2E_DB_USER:-netbox_planning_e2e}
 # The role's connection limit: the most connection slots the isolated server can ever hold (PostgreSQL refuses
 # more). runserver opens one per request thread and closes it at the end of the request (CONN_MAX_AGE = 0).
 NBP_E2E_DB_CONN_LIMIT=${NBP_E2E_DB_CONN_LIMIT:-20}
-# Several instances (parallel agents) share the role, its password file and its connection limit; each has its
+# Several instances share the role, its password file and its connection limit; each has its
 # own database, port, state directory and Redis databases (NBP_E2E_REDIS_DB, the cache uses the next one).
 export NBP_E2E_PWFILE=${NBP_E2E_PWFILE:-$HOME/.cache/netbox-planning-e2e/db_password}
 export DB_BUDGET_DB=$NBP_E2E_DB

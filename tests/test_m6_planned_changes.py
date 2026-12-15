@@ -499,7 +499,7 @@ class UITest(Fixture):
 
 
 class SecurityReviewTest(Fixture):
-    """Lead security review of M6 (2026-12-04): oracles and per-viewer names."""
+    """Security review of M6 (2026-12-04): oracles and per-viewer names."""
 
     def test_attribute_lookups_are_refused(self):
         self.planner()

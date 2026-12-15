@@ -1,5 +1,5 @@
 """
-Calendar feed token form (M5; feed_token_views.FeedTokenAddView). Owner: frontend.
+Calendar feed token form (M5; feed_token_views.FeedTokenAddView).
 
 Validation of the values (name, include, days, expiry, board visibility, the per-user limit) is in
 ``services.feeds.create_token``; the form only parses the input and offers the boards the user can view.

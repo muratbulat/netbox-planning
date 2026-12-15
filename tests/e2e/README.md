@@ -62,11 +62,11 @@ what only a browser shows.
 
 - A NetBox 4.7 installation with this plugin's code available (the suites use `NETBOX_ROOT`, default `/opt/netbox`)
   and passwordless `sudo -u postgres` to create the role and to create and drop the isolated database.
-- Native Linux, in the same machine as NetBox (WSL NetBox-Lab): Python with `playwright` in its own venv
+- Native Linux, in the same machine as NetBox: Python with `playwright` in its own venv
   (`python3 -m venv ~/pw && ~/pw/bin/pip install playwright && ~/pw/bin/playwright install chromium`; Chromium needs
   the system libraries `libnss3 libnspr4 libasound2t64`). Set `NBP_E2E_CHROMIUM` to use a specific Chromium
   executable. The suites call `e2e.sh` directly and inherit the `NBP_E2E_*` environment.
-- `tools/lab/e2e_suites.sh [--wheel] [suite...]` starts the server, runs the suites with `~/pw/bin/python` and
+- `tests/e2e/run.sh [suite...]` starts the server, runs the suites with `~/pw/bin/python` and
   stops it; it exits non-zero if any suite fails or connections remain.
 
 Waits are condition-based and fail at once: `wait_js` and `wait_new` record a failed check and raise `WaitTimeout`
@@ -86,7 +86,7 @@ tests/e2e/e2e.sh start      # preflight, then serve http://127.0.0.1:8010 in the
 ~/pw/bin/python tests/e2e/e2e_m5.py            # My work, widget, feed tokens and the iCalendar feed, overdue alert (output/m5)
 ~/pw/bin/python tests/e2e/e2e_m6.py            # planned changes: plan, approve, apply, stale, cancel, visibility, calendar (output/m6)
 ~/pw/bin/python tests/e2e/e2e_m7.py            # accessibility, keyboard and mobile review (output/m7)
-~/pw/bin/python tests/e2e/e2e_mail.py          # e-mail through a local SMTP sink (starts and stops tools/lab/smtp_sink.py; output/mail)
+~/pw/bin/python tests/e2e/e2e_mail.py
 
 tests/e2e/e2e.sh stop       # stop the server, wait for its connections to close, print the connection summary
 tests/e2e/e2e.sh teardown   # stop, drop the isolated database, remove $NBP_E2E_STATE
@@ -132,7 +132,7 @@ To test a built wheel instead of the source tree, unpack it and point `NBP_PKG` 
 
 ## E-mail test procedure
 
-`tools/lab/smtp_sink.py --dir DIR` listens on a free loopback port (printed as `PORT n`), keeps every message as
+`tests/e2e/smtp_sink.py --dir DIR` listens on a free loopback port (printed as `PORT n`), keeps every message as
 `DIR/NNNN.eml` and relays nothing; it refuses a non-loopback `--host`. `e2e_mail.py` starts it, exports
 `NBP_E2E_EMAIL_PORT` (read by `e2e_configuration.py`, which then sets `EMAIL` to the sink and the plugin's `base_url`
 to this server; without the variable `EMAIL` is empty), seeds the synthetic users of `seed_m7.py` (addresses

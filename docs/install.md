@@ -110,5 +110,5 @@ Migrations of 0.2.0 and 0.1.0 (including its release candidates) are `0001` to `
 
   Left behind on purpose: the change log records (unless `--changelog`), the
   plugin's content types, and object permissions that name its object types.
-  These steps are executed by `tools/lab/ops_test.sh` on an isolated
+  These steps were tested on an isolated
   database.

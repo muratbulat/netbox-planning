@@ -30,7 +30,7 @@ results, console_errors, failed_requests = [], [], []
 
 # ------------------------------------------------------------------ shell access to the isolated instance
 def e2e(*args, stdin=None):
-    """Run ``e2e.sh <args>`` (native Linux, in NetBox-Lab) and return its stdout; the NBP_E2E_* environment is
+    """Run ``e2e.sh <args>`` (native Linux) and return its stdout; the NBP_E2E_* environment is
     inherited."""
     command = ["bash", str(E2E_DIR / "e2e.sh"), *args]
     return subprocess.run(command, input=stdin, capture_output=True, text=True, check=True).stdout

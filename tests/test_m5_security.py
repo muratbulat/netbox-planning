@@ -1,5 +1,5 @@
 """
-M5 security tests (QA; SECURITY_AND_PERMISSIONS T6, T7, T11, ARCHITECTURE AD-9..11).
+M5 security tests (SECURITY_AND_PERMISSIONS T6, T7, T11, ARCHITECTURE AD-9..11).
 
 Cross-cutting checks on My work, the overdue alert, the iCalendar feed, the dashboard widget, the feed-token pages
 and REST endpoint, and the notifications. Each test goes through a public entry point (views, REST, the services
