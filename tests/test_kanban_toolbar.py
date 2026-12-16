@@ -4,6 +4,7 @@ kept in NetBox user preferences. Chips name only values the viewer may view; rem
 display options never change which tasks are counted.
 """
 
+import copy
 from urllib.parse import parse_qs, urlsplit
 
 from django.test import override_settings
@@ -23,6 +24,15 @@ def params(url):
 
 @override_settings(EXEMPT_VIEW_PERMISSIONS=[], LOGIN_REQUIRED=True)
 class ToolbarTest(PermissionMixin, BoardFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        # NetBox 4.7.0 gives every new user the shared DEFAULT_USER_PREFERENCES dict itself (later 4.7 releases copy
+        # it), so UserConfig.set() would leak one test's display options into the next. Use a private copy.
+        data = copy.deepcopy(self.user.config.data)
+        data.get("plugins", {}).pop("netbox_planning", None)
+        self.user.config.data = data
+        self.user.config.save()
+
     def kanban(self, query=""):
         return self.client.get(reverse(KANBAN, args=[self.board.pk]) + query)
 
