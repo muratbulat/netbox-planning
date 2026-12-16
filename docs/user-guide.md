@@ -12,6 +12,10 @@ tags as labels, assignees, a NetBox group as team, start and due dates and
 times, and a status. Tasks use NetBox's standard list, detail, import, bulk
 edit and export pages.
 
+A board's **workspace** (personal, team or shared) says whom it is for and,
+together with your administrator's permissions, who can see it: see
+[workspaces](workspaces.md).
+
 ## Linking tasks to NetBox objects
 
 A task can be linked to any NetBox object you may view (a device, a prefix,
@@ -67,4 +71,6 @@ Administrators grant access with ordinary NetBox object permissions on the
 changes). An overview with examples is in [security](security.md); the full
 model is in
 [SECURITY_AND_PERMISSIONS](architecture/SECURITY_AND_PERMISSIONS.md).
-Settings are in [configuration](configuration.md).
+Settings are in [configuration](configuration.md). Administrators setting up
+boards for teams, personal boards and shared boards: [permissions for
+workspaces](admin/permissions.md).

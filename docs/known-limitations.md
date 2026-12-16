@@ -1,4 +1,4 @@
-# Known limitations (0.2.0)
+# Known limitations (0.3.0)
 
 ## Planned changes
 
@@ -25,6 +25,35 @@
 - The unique constraint on a provider's reference in maintenance windows
   still reveals that a reference is taken, even if the window is hidden.
 
+## Workspaces and confidentiality
+
+Details: [workspaces](workspaces.md) and
+[permissions for workspaces](admin/permissions.md#known-limitations).
+
+- NetBox has **no deny rule**. An unconstrained *view* grant on boards, tasks,
+  journal entries (comments) or change records reaches everything it covers, and
+  `EXEMPT_VIEW_PERMISSIONS` set to `*` exposes all of it. Confidentiality needs
+  those grants replaced with constrained ones; `manage.py check` and
+  `manage.py planning_access_audit` report them.
+- Change records of **deleted** planning objects are hidden from users whose
+  permissions are constrained by board, and visible to users with an
+  unconstrained change-log grant and to superusers. Change records are never
+  deleted with the object.
+- Existing subscriptions and bookmarks on planning objects a user may not view
+  are not removed automatically (new ones are refused); the audit reports them.
+  A notification keeps the title it was sent with.
+- Search result rows of other models, owner names in NetBox's owner pickers, and
+  the names of users and groups follow NetBox's own permissions.
+- Event rules, webhooks and notification groups are not filtered per recipient.
+- The workspace rules apply to web and API requests. Scripts, management commands
+  and migrations are trusted and not checked, and superusers are not checked.
+- Nothing assigns owners to existing boards: a board without an owner stays
+  reachable only through permissions that do not constrain the owner.
+- The documented LDAP / Active Directory group mapping was **not tested** with a
+  directory: the automated tests used plain NetBox groups of the same names.
+- Existing assignments that no longer work (the user cannot view the task, the
+  team is outside the board's owner) are kept and flagged, not removed.
+
 ## Operations
 
 - E-mail needs NetBox's mail settings, a recipient address and the RQ worker
@@ -33,10 +62,13 @@
 - Interface languages: English and Turkish.
 - NetBox 4.7.x only ([compatibility](compatibility.md)).
 - Right after a bulk import of thousands of tasks, *My work* and the overdue
-  alert can be slow until PostgreSQL has fresh statistics for the planning
+  alert can be slower until PostgreSQL has fresh statistics for the planning
   tables (autovacuum analyzes them shortly after; `ANALYZE` them yourself after
-  a large import). Measured: 0.06 s for 2 000 tasks with current statistics,
-  250 s with statistics of empty tables.
+  a large import). The slow case is a table that has pages but stale statistics
+  of zero rows (for example after a rolled-back import), not an empty table.
+  Since the selection uses `EXISTS` instead of a join with `DISTINCT`, measured
+  on synthetic data: 2 000 tasks 0.64 s → 0.045 s, 10 000 tasks 15.6 s → 1.2 s
+  in that state; 0.04–0.09 s with current statistics (unchanged).
 - Removing the plugin needs `manage.py planning_uninstall` before
   `migrate netbox_planning zero` ([install](install.md#roll-back)).
 

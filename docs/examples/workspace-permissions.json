@@ -1,0 +1,400 @@
+{
+  "description": "Reference ObjectPermission configuration for netbox-planning workspaces (docs/admin/permissions.md). Synthetic group names: map them to your directory groups. Loaded and verified by tests/test_workspaces.py.",
+  "owner_groups": [
+    "Team workspaces",
+    "Shared workspaces",
+    "Personal workspaces"
+  ],
+  "permissions": [
+    {
+      "name": "Planning: view boards of my workspaces",
+      "object_types": [
+        "netbox_planning.board"
+      ],
+      "actions": [
+        "view"
+      ],
+      "constraints": [
+        {
+          "owner__users": "$user"
+        },
+        {
+          "owner__user_groups__user": "$user"
+        }
+      ],
+      "groups": [
+        "planning-users",
+        "planning-readonly",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "A board is visible to the users and the group members of its owner."
+    },
+    {
+      "name": "Planning: view board content",
+      "object_types": [
+        "netbox_planning.taskstatus",
+        "netbox_planning.milestone",
+        "netbox_planning.task",
+        "netbox_planning.taskobject",
+        "netbox_planning.taskreference",
+        "netbox_planning.plannedchange"
+      ],
+      "actions": [
+        "view"
+      ],
+      "constraints": null,
+      "groups": [
+        "planning-users",
+        "planning-readonly",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "No constraint needed: the plugin limits every child to boards the user may view."
+    },
+    {
+      "name": "Planning: work on tasks",
+      "object_types": [
+        "netbox_planning.task",
+        "netbox_planning.taskobject",
+        "netbox_planning.taskreference"
+      ],
+      "actions": [
+        "add",
+        "change",
+        "delete"
+      ],
+      "constraints": null,
+      "groups": [
+        "planning-users",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "Create, edit, move and link tasks on the boards the user may view."
+    },
+    {
+      "name": "Planning: comments",
+      "object_types": [
+        "extras.journalentry"
+      ],
+      "actions": [
+        "view"
+      ],
+      "constraints": [
+        {
+          "assigned_object_type__app_label__regex": "^(?!netbox_planning$)"
+        },
+        {
+          "netbox_planning_board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_milestone__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_milestone__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_taskstatus__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_taskstatus__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_plannedchange__task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_plannedchange__task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "assigned_object_type__app_label": "netbox_planning",
+          "assigned_object_type__model": "maintenancewindow"
+        }
+      ],
+      "groups": [
+        "planning-users",
+        "planning-readonly",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "Journal entries of other objects as before; planning comments only on boards of the user's workspaces."
+    },
+    {
+      "name": "Planning: write comments",
+      "object_types": [
+        "extras.journalentry"
+      ],
+      "actions": [
+        "add"
+      ],
+      "constraints": [
+        {
+          "assigned_object_type__app_label__regex": "^(?!netbox_planning$)"
+        },
+        {
+          "netbox_planning_board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_milestone__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_milestone__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_taskstatus__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_taskstatus__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_plannedchange__task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_plannedchange__task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "assigned_object_type__app_label": "netbox_planning",
+          "assigned_object_type__model": "maintenancewindow"
+        }
+      ],
+      "groups": [
+        "planning-users",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "Same scope as reading comments."
+    },
+    {
+      "name": "Planning: change history",
+      "object_types": [
+        "core.objectchange"
+      ],
+      "actions": [
+        "view"
+      ],
+      "constraints": [
+        {
+          "changed_object_type__app_label__regex": "^(?!netbox_planning$)"
+        },
+        {
+          "netbox_planning_board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_milestone__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_milestone__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_taskstatus__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_taskstatus__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_taskobject__task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_taskobject__task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_taskreference__task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_taskreference__task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "netbox_planning_plannedchange__task__board__owner__users": "$user"
+        },
+        {
+          "netbox_planning_plannedchange__task__board__owner__user_groups__user": "$user"
+        },
+        {
+          "changed_object_type__app_label": "netbox_planning",
+          "changed_object_type__model__in": [
+            "maintenancewindow",
+            "maintenanceimpact"
+          ]
+        }
+      ],
+      "groups": [
+        "planning-users",
+        "planning-readonly",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "Change records of other objects as before; planning history only for boards of the user's workspaces."
+    },
+    {
+      "name": "Planning: see people and teams",
+      "object_types": [
+        "users.user",
+        "users.group"
+      ],
+      "actions": [
+        "view"
+      ],
+      "constraints": null,
+      "groups": [
+        "planning-users",
+        "planning-readonly",
+        "planning-managers",
+        "planning-personal"
+      ],
+      "description": "Needed to pick assignees and teams. Constrain it if user names are confidential in your organisation."
+    },
+    {
+      "name": "Planning: manage boards of my teams",
+      "object_types": [
+        "netbox_planning.board"
+      ],
+      "actions": [
+        "add",
+        "change",
+        "delete"
+      ],
+      "constraints": [
+        {
+          "owner__group__name": "Team workspaces",
+          "owner__user_groups__user": "$user"
+        }
+      ],
+      "groups": [
+        "planning-managers"
+      ],
+      "description": "Boards of team owners (owner group 'Team workspaces') that include one of the manager's groups."
+    },
+    {
+      "name": "Planning: manage columns and milestones of my teams",
+      "object_types": [
+        "netbox_planning.taskstatus",
+        "netbox_planning.milestone"
+      ],
+      "actions": [
+        "add",
+        "change",
+        "delete"
+      ],
+      "constraints": [
+        {
+          "board__owner__group__name": "Team workspaces",
+          "board__owner__user_groups__user": "$user"
+        }
+      ],
+      "groups": [
+        "planning-managers"
+      ],
+      "description": "Columns and milestones on boards of the manager's groups (template columns stay with administrators)."
+    },
+    {
+      "name": "Planning: personal boards",
+      "object_types": [
+        "netbox_planning.board"
+      ],
+      "actions": [
+        "add",
+        "change",
+        "delete",
+        "create_personal"
+      ],
+      "constraints": [
+        {
+          "owner__users": "$user",
+          "owner__user_groups__isnull": true
+        }
+      ],
+      "groups": [
+        "planning-personal"
+      ],
+      "description": "Self-service personal workspace: boards whose owner is only the user."
+    },
+    {
+      "name": "Planning: columns and milestones of personal boards",
+      "object_types": [
+        "netbox_planning.taskstatus",
+        "netbox_planning.milestone"
+      ],
+      "actions": [
+        "add",
+        "change",
+        "delete"
+      ],
+      "constraints": [
+        {
+          "board__owner__users": "$user",
+          "board__owner__user_groups__isnull": true
+        }
+      ],
+      "groups": [
+        "planning-personal"
+      ],
+      "description": "Columns and milestones of the user's personal boards."
+    },
+    {
+      "name": "Planning: shared boards",
+      "object_types": [
+        "netbox_planning.board"
+      ],
+      "actions": [
+        "add",
+        "change",
+        "share"
+      ],
+      "constraints": [
+        {
+          "owner__group__name": "Shared workspaces",
+          "owner__user_groups__user": "$user"
+        }
+      ],
+      "groups": [
+        "planning-sharers"
+      ],
+      "description": "Boards for owners in the 'Shared workspaces' owner group that include one of the user's groups."
+    },
+    {
+      "name": "Planning: transfer boards",
+      "object_types": [
+        "netbox_planning.board"
+      ],
+      "actions": [
+        "change",
+        "transfer"
+      ],
+      "constraints": [
+        {
+          "owner__user_groups__user": "$user"
+        }
+      ],
+      "groups": [
+        "planning-owner-admins"
+      ],
+      "description": "Move a board of the user's teams to another workspace. Combine with 'share' to move it to a shared owner."
+    }
+  ]
+}

@@ -56,7 +56,7 @@ Validation errors return `400 {field: [messages]}`; permission failures
   "id": 1, "url": "...", "display": "NOC",
   "name": "NOC", "slug": "noc", "description": "",
   "tenant": {"id": 3, "display": "Acme", ...} | null,
-  "owner": null, "comments": "",
+  "owner": {"id": 4, "display": "Team workspaces: team-network", ...} | null, "comments": "",
   "task_count": 6, "open_task_count": 5,
   "tags": [], "custom_fields": {}, "created": "...", "last_updated": "..."
 }
@@ -65,6 +65,41 @@ Validation errors return `400 {field: [messages]}`; permission failures
 Brief fields: `id, url, display, name, slug, description`. On create the
 board's columns are seeded (DATA_MODEL §4.1); the response does not embed
 them.
+
+**Filters.** `workspace` (multi-value: `personal`, `team`, `shared`, `unset`):
+boards whose owner is only one user, exactly one group, any other owner
+(shared, custom or without members), or no owner. The same filter exists on
+`tasks/` (the task's board) and in the UI list filter forms.
+
+**Owner (workspace) validation.** `owner` is the board's workspace
+(SECURITY_AND_PERMISSIONS 1.6, `services/workspaces.py`). A board is checked
+after it is saved, in the request's transaction, for create, update, bulk
+update and bulk create alike:
+
+- `owner` must be an owner the requester may give a board, or the board's
+  current owner. NetBox's `users.view_owner` is not needed for an owner the
+  requester may use; any other owner answers the same 400 as a missing one:
+  `{"owner": ["Related object not found using the provided attributes: <id>"]}`.
+- A team owner (one group) needs current membership of that group; an owner
+  whose only member is the requester needs the `create_personal` board action;
+  any other owner needs `share`. Changing or removing the owner of an existing
+  board also needs `transfer`. A refusal is **400 `{"detail": message}`** and
+  nothing is saved (messages: "You are not allowed to create personal boards.",
+  "You are not allowed to give a board to this workspace.", "You are not allowed
+  to change the workspace of this board."). Superusers pass.
+- Scripts, management commands and migrations are not checked (no request).
+- Personal workspace through the API: send the id of the user's existing
+  personal owner; the API does not create one. The web form creates it on first
+  use.
+
+**Parent visibility** (SECURITY_AND_PERMISSIONS 1.4). A board a requester may
+not view answers 404 for the board itself and for its statuses, milestones,
+tasks, links, references and planned changes, even where the requester holds
+the child's own permission; lists and counts leave them out. Adding, changing
+or deleting a task's links or references (`task-objects/`, `task-references/`,
+`tasks/{id}/link/`, `upsert`) needs `change` on the task, so a view-only user
+is refused there. Journal entries and change records follow their own
+permissions (constrainable by board, 1.5).
 
 ### 2.2 TaskStatus
 
@@ -121,10 +156,25 @@ are read-only here (managed on their own endpoints, or via `link` and
 update, `upsert`, `link`), not in lists or `?brief=true`, and contain only
 links and references the requester may view (a link also needs view
 permission on its target). `created_by` is stamped from the request user.
+`created_by`, `approved_by` and `applied_by` of maintenance windows and planned
+changes are `null` for users the requester may not view
+(SECURITY_AND_PERMISSIONS T23).
 
 Validation (identical to the UI, from `Task.clean()`): status and
 milestone must belong to the board; due date not before start date; times
-need dates.
+need dates; when the board has an owner, `team` must be one of the owner's
+groups (checked only when the team or the board changes, so an existing
+mismatch does not block other edits): 400 `{"team": ["This team is not part of
+the board's workspace, so its members may not see the task."]}`.
+
+**Assignees.** A user **newly** added to `assignees` must be able to view the
+task under that user's own permissions (board included); otherwise 400
+`{"detail": "A selected user may not view this task, so they cannot be assigned
+to it."}`, or "These users may not view this task, so they cannot be assigned
+to it: <names>." naming only users the requester may view. Existing
+assignments are never removed by the check, so a PATCH that keeps them still
+succeeds (SECURITY_AND_PERMISSIONS 1.7). Applies to requests; scripts are
+trusted.
 
 ### 3.2 Filters
 
@@ -132,6 +182,7 @@ need dates.
 |---|---|
 | `board_id`, `status_id`, `milestone_id`, `team_id`, `maintenance_window_id` | FK filters (multi-value) |
 | `status_group` | semantic group(s) |
+| `workspace` | `personal`, `team`, `shared`, `unset` (multi-value): the kind of the board's owner, see §2.1 |
 | `open=true` | exclude closed groups |
 | `assignee_id`, `assignee=me` | assignee; `me` = "my work" rule (assigned to the caller, or queued on one of the caller's teams with nobody assigned); other values are usernames, several values match any. **M7:** `assignee`, `assignee_id` and `team_id` match only users and groups the requester may view (their own user and own teams always), so they cannot reveal hidden users' assignments; an integration that filtered by a user it may not view now gets an empty list |
 | `unassigned=true` | no assignees and no team |

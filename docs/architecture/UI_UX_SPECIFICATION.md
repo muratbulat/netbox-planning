@@ -122,29 +122,48 @@ The board's `ObjectView` with tabs **Board** (default), **Tasks** (table),
 ### 4.1 Header
 
 Breadcrumb *Boards › <name>*; NetBox object buttons (Bookmark, Subscribe,
-Edit, Delete). Toolbar under the tabs:
+Edit, Delete). Toolbar under the tabs, one row while the content column is
+wide enough (container query on `.nbp-board`; it wraps on narrow screens):
 
-- task count badge (`N`, or `N of M` when filtered);
-- **people filter chips**: one initials badge per assignee plus
-  *Unassigned* and *Me*; click toggles `?assignee=`; tooltip
-  "<display name> · n tasks";
-- priority, milestone and tag filter dropdowns (compact);
-- right: *Calendar* (→ calendar filtered to the board), *Add task*.
+- *Search tasks…* (`q`, submitted with Enter);
+- *Filter* (Bootstrap dropdown, `data-bs-auto-close="outside"`): State,
+  Priority, Status, Milestone, Tags, Assignees, Team (NetBox TomSelect
+  widgets), Assigned to me, Unassigned, *Clear all* and *Apply*; a badge
+  counts the panel filters in use;
+- *My tasks*: link that toggles `mine=on` (the same parameter as the panel's
+  *Assigned to me*; `aria-pressed`);
+- *Display*: empty columns, completed/cancelled columns and card density,
+  stored in the user's `UserConfig` (`plugins.netbox_planning.kanban`); never
+  URL parameters;
+- task count (`N`, or `N of M` when filtered);
+- right: *Switch board*, *Calendar* (icon only on narrow content), *Add task*.
 
-Filters re-render the board body with HTMX (`hx-get`, `hx-push-url`), so
-the URL is shareable.
+Active filters render as chips under the toolbar (`Label: value ×`, one per
+value, readable names of visible values only) with *Clear all*. Filters are
+GET parameters of one form: the page reloads, and the URL is shareable,
+reloadable and part of the browser history.
 
 ### 4.2 Columns
 
-- One column per status, ordered by weight then name; a coloured status
-  badge, card count, and *+* (quick-add).
+- One column per status, ordered by weight then name; a header with the
+  status colour dot, the name (`h2`), card count, and *+* (quick-add).
+- Columns share the width (`flex: 1 1 0`, 15–30 rem) and the row scrolls
+  sideways only when needed. On screens from 768 px the row takes the
+  height left in the window, so each column body scrolls under a fixed
+  header and footer; smaller screens scroll the page.
 - Column body: cards ordered by weight. When a column has more than
   `column_page_size` cards, a "Show N more" button loads the rest.
 - Footer: dashed "+ Add task" (quick-add).
-- After the last column, with `add_taskstatus`: dashed *Add column* rail
-  (inline name input, Enter creates with group *unstarted*) and a link
-  *Manage columns* to the Statuses tab.
-- Closed columns (completed/cancelled groups) show a subtle check icon.
+- No column is reserved for management. The toolbar ends with a **⋮** menu
+  (`dropdown-menu-end`): *Add column* with `add_taskstatus` (labelled name
+  input, Enter creates with group *unstarted*, focus moves in when the menu
+  opens) and *Manage columns* with `view_taskstatus` (the board's statuses
+  list). Each item is shown for its own permission; no item, no button.
+- Closed columns show an icon by group: a check for *completed*, a cancel
+  sign for *cancelled*.
+- A closed card's schedule label follows the status group: "Done {date}"
+  (success) for *completed*, "Cancelled {date}" (muted) for *cancelled*,
+  "Closed {date}" (muted) when the viewer may not view the status.
 - Empty column text: "Nothing here yet." / while dragging "Drop here".
 
 ### 4.3 Card
@@ -197,8 +216,9 @@ offer *Move to → <status>* and *Move up / Move down*.
 
 ### 4.5 Quick-add
 
-Inline input "New task title, then press Enter" at the bottom of the
-column, where the new card lands.
+*Add task* at the bottom of the column (or *+* in the header) opens the
+input "Task title, then Enter (Esc cancels)" with focus, where the new card
+lands; without JavaScript the input is always shown. One request at a time.
 Enter posts `tasks/quick-add/` via HTMX and inserts the returned card;
 the input stays open for the next title. Esc closes. Empty input does
 nothing. Default status for *Add task* outside a column: the leftmost

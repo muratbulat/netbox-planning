@@ -9,8 +9,33 @@ NetBox object permissions decide everything: viewing, creating, changing,
 deleting and exporting boards, tasks, windows and planned changes, with
 constraints (for example `{"board__slug": "noc"}` on tasks, or
 `{"task__board__slug": "noc"}` on planned changes). The plugin adds one
-custom action, `approve`, on planned changes. Superusers see everything.
+custom action, `approve`, on planned changes, and `create_personal`, `share`
+and `transfer` on boards (workspace ownership). Superusers see everything.
 Planning something never grants a right on the target object.
+
+## Boards, workspaces and parent visibility
+
+A board's NetBox **owner** is its audience, shown as a *workspace* (personal,
+team, shared; [workspaces](workspaces.md)). Everything on a board follows it: a
+task, column or milestone needs its own permission **and** permission to view
+its board; a link or reference needs its own permission and the task (*view* to
+see it, *change* to add or remove one); a planned change is bounded by its task.
+So tasks and other child permissions can stay unconstrained and the audience is
+decided on the board.
+
+Comments (journal entries) and the change log are NetBox's own models. The
+plugin lets administrators constrain them by board (reverse lookups
+`netbox_planning_task`, `netbox_planning_board` and so on). NetBox has no deny
+rule: one unconstrained *view* grant on them, or `EXEMPT_VIEW_PERMISSIONS` set
+to `*`, reaches everything. Two system checks (`netbox_planning.W001`,
+`W002`) and the read-only command `manage.py planning_access_audit` report
+such settings. Setting a board's owner is itself security relevant and is
+controlled by the board actions `create_personal`, `share` and `transfer`.
+The tested reference configuration, group mapping, transition checklist and
+limitations are in [permissions for workspaces](admin/permissions.md); the
+design is in
+[SECURITY_AND_PERMISSIONS](architecture/SECURITY_AND_PERMISSIONS.md) §1.4 to
+§1.7.
 
 ## What a user can see
 
@@ -21,7 +46,11 @@ a linked device, an impacted object) is left out or shown as "Restricted
 object" everywhere, without its name or count. People and teams need
 `users.view_user` and `users.view_group`; you always see yourself. A hidden
 object and a missing one get the same answer. Task filters by assignee or
-team match only users and groups the requester may view.
+team match only users and groups the requester may view; search results no
+longer show a tenant, status or provider, and the person who created, approved
+or applied a window or planned change is masked unless you may view that user.
+New subscriptions and bookmarks on a planning object you may not view are
+refused.
 
 ## Planned changes
 

@@ -19,7 +19,7 @@ before the edit happens.
 | **Kind** | *Edit an object* (the object exists) or *Create an object* (a new one is created when applied). |
 | **Object** | The target type and ID (a create has none until it is applied). |
 | **Fields** | Only the fields you ticked, with the value they get. Unchanged values are dropped. |
-| **Planned for** | Optional date. Empty means the task's due date (the *effective date*). |
+| **Planned for** | Optional date. Empty means the task's due date (the *effective date*). Approving, applying or cancelling a change fills it with the task's due date, so rescheduling the task later no longer moves the change. |
 | **State** | *Planned*, *Approved*, *Applied*, *Cancelled* or *Failed*. |
 | **Note** | Up to 200 characters. |
 
@@ -132,7 +132,9 @@ planned / approved / failed ──cancel──▶ cancelled
   values themselves are wrong.
 - **Cancel** is possible while the change is open (planned, approved or
   failed). **Applied** and **Cancelled** changes are kept as a record and
-  cannot be edited or deleted.
+  cannot be edited or deleted. A task (or board) that has approved, applied
+  or cancelled changes cannot be deleted either; NetBox lists the changes that
+  block it. Planned and failed changes are deleted with their task.
 - Applying inside a netbox-branching branch is refused ("Switch to main to
   apply planned changes."); planned changes always live in main.
 

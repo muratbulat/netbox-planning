@@ -42,11 +42,13 @@ apply, so approval can be limited, e.g. to changes whose
 
 | Operation | Required |
 |---|---|
-| See a board / task / window | `view_*` on it |
-| Create a task on a board | `add_task` (constraints evaluated against the new task, e.g. `{"board__slug": "noc"}`) |
-| Move a task (drag) | `change_task` on the task, before and after the move |
-| Edit columns | `add/change/delete_taskstatus` |
-| Link an object to a task | `change_task` + `add_taskobject` + **`view` on the target object** ("You do not have permission to view this object, so it cannot be linked.") |
+| See a board / window | `view_*` on it |
+| See a task, column (status) or milestone | `view_*` on it **and** `view` on its board (template columns without a board: `view_taskstatus` alone) (1.4) |
+| See a link, reference or planned change | `view_*` on it **and** `view_task` on its task, itself bounded by the board (1.4) |
+| Create a task on a board | `add_task` (constraints evaluated against the new task, e.g. `{"board__slug": "noc"}`) and `view` on the board (1.4) |
+| Move a task (drag) | `change_task` on the task, before and after the move, and `view` on its board |
+| Edit columns | `add/change/delete_taskstatus` and `view` on the board (template columns: the status permission alone) |
+| Link an object to a task | `change_task` + `add_taskobject` + **`view` on the target object** ("You do not have permission to view this object, so it cannot be linked."); `add/change/delete` on a link or reference also needs **`change` on its task** (1.4), so a view-only user cannot link or add references |
 | See a linked object | `view_taskobject` + **`view` on the target**; links to hidden targets are excluded by `restrict()` everywhere (M1) |
 | Link several objects at once (form, REST `link`, `upsert`, integration API) | as above for **every** object; one missing or hidden object refuses the whole request, nothing is linked (M2) |
 | Upsert a task by source and external ID (REST) | `add_task` + `change_task` and a write-enabled token; an existing task needs `change` on it (constraints included) (M2) |
@@ -54,16 +56,20 @@ apply, so approval can be limited, e.g. to changes whose
 | *Add task* / *Link existing task* buttons | `add_task` + `change_task` + `add_taskobject` / `change_task` + `add_taskobject` (M2) |
 | GraphQL | the same `view` permissions on every object and relation; users only with `users.view_user` (M2) |
 | Reference a board, status, milestone, user or group | `view` on that object, in forms (restricted selectors) and the REST API (same error as for a missing object) (M1) |
-| Assign users / a team | `users.view_user` / `users.view_group`, constraints allowed (NetBox selector behaviour) (M1) |
+| Assign users / a team | `users.view_user` / `users.view_group`, constraints allowed (NetBox selector behaviour) (M1); a **newly assigned user must be able to view the task** and a **team must be one of the board owner's groups** when the board has an owner (1.7) |
+| Create a board in a workspace | `add_board` (constraints evaluated on the saved board) plus the workspace action: team owner: membership of its group; personal: `create_personal_board`; shared, custom or other: `share_board` (1.6) |
+| Change or remove a board's owner | `change_board` plus `transfer_board`, and the action for the new kind (1.6) |
+| Subscribe to or bookmark a planning object | NetBox's own checks plus `view` on the object (requests only; the object is reported as missing otherwise) (1.5) |
+| Read comments and change history of planning objects | `view` on `extras.journalentry` / `core.objectchange`, constrained through the plugin's reverse lookups (1.5) |
 | Record an impact | `add_maintenanceimpact` + `view` on the target |
-| Plan a change | `add_plannedchange` + `view_task` on the task + **`view` on the target** (update) |
+| Plan a change | `add_plannedchange` + `view_task` on the task (board included) + **`view` on the target** (update) |
 | Approve | `approve_plannedchange`; with `allow_self_approval = False` the approver must differ from `created_by` |
 | Apply an update | `change_plannedchange` + **`change` on the target object**, checked before the write and again after it (rolls back if the result leaves the user's constrained scope) |
 | Apply a create | `change_plannedchange` + **`add` on the target model**, with the same post-write check |
 | Cancel | `change_plannedchange` |
 | Delete a planned change | `delete_plannedchange`, only in `planned`/`failed` states |
 | Dismiss an overdue warning | `view_task` and the task is the user's work |
-| Calendar JSON | `view_task`; each source restricted by its own `view` permission |
+| Calendar JSON | `view_task`; each source restricted by its own `view` permission; status, team and assignee filters ignore ids the viewer may not view (T23) |
 | iCal feed | a valid feed token; the feed runs as the token's owner with the owner's current permissions |
 | My tasks widget | authenticated; data restricted by `view_task` |
 
@@ -81,9 +87,136 @@ netbox-planning isolates tenants with ObjectPermission constraints, e.g.:
 {"task__board__tenant__slug": "acme"}      // on PlannedChange, TaskObject
 ```
 
-`docs/` will ship example permission sets: *Planner* (manage boards and
-tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
-(apply), *Viewer*.
+A complete, tested set of permissions for workspaces (personal, team and shared
+boards, comments and change history) is in
+[`docs/admin/permissions.md`](../admin/permissions.md) and
+[`docs/examples/workspace-permissions.json`](../examples/workspace-permissions.json).
+
+### 1.4 Parent visibility
+
+A native permission on a child must never reach a child whose parent the user
+may not see (AD-18, `querysets.py`):
+
+| Model | Visible / changeable when |
+|---|---|
+| Task, Milestone, TaskStatus with a board | its own permission for the action **and** `view` on its board |
+| TaskStatus without a board (template column) | its own permission alone |
+| TaskObject, TaskReference | its own permission **and** `view` on the task (to see) or `change` on the task (to add, change, delete); the task is itself bounded by its board; a link is also bounded by `view` on its target |
+| PlannedChange | its own permission, `view` on the task (board included), and `view` on the target as before |
+| MaintenanceWindow, MaintenanceImpact | independent (no board); impacts follow their target |
+
+`BoardScopedQuerySet` (`TaskStatusQuerySet`, `TaskQuerySet`, Milestone),
+`TaskScopedMixin` and `PlannedChangeQuerySet` implement it through
+`parent_scope()`: one `IN (subquery)` on the parent's own restricted queryset,
+so the database applies it before pagination and counts, with no per-row
+check. A parent rule only removes rows; it never grants an action. Superusers
+and users with an unconstrained parent grant skip the subquery
+(`unrestricted()` reads NetBox's per-user permission cache only). Consequences
+for administrators: child permissions can be left unconstrained, and the
+audience of everything on a board is decided by who may view the board (an
+old unconstrained board `view` grant reaches all of it).
+
+Behaviour changes from earlier versions: tasks, columns and milestones of a
+board a user may not view are no longer visible through a direct task
+permission; a user who can only view a task can no longer add references or
+links to it.
+
+### 1.5 Journal, change-log and notification privacy
+
+NetBox restricts `extras.JournalEntry` and `core.ObjectChange` only by their
+own ObjectPermissions, whose constraints can follow a relation but not a
+generic foreign key.
+
+- **Reverse lookups** (`models/scoping.py`, no migration): every planning model
+  declares a `GenericRelation` with `related_query_name` on `JournalEntry`
+  (`netbox_planning_board`, `_task`, `_milestone`, `_taskstatus`,
+  `_plannedchange`) and `ObjectChange` (the same plus `_taskobject`,
+  `_taskreference`). An administrator can then constrain the permissions, for
+  example `{"netbox_planning_task__board__owner__users": "$user"}`. The
+  relations are not exposed by any serializer, GraphQL type, table or form.
+  The change-record relation (`ScopeOnlyGenericRelation`) is never followed
+  by deletion: change records outlive their object, as audit history must.
+  Journal entries are deleted with the object, as before.
+- **Subscriptions and bookmarks** (`services/privacy.py`, T19): a `pre_save`
+  receiver refuses a new `Subscription` or `Bookmark` on a planning object the
+  row's user may not view, for requests only (the UI and REST report it like a
+  missing object); scripts are trusted.
+- **Notifications**: NetBox's `notify_object_changed` notifies every
+  subscriber of a changed or deleted object without a view check. A receiver
+  connected after it (so it runs after it, in the same transaction) removes the
+  `object_updated` / `object_deleted` notifications of subscribers who may not
+  view the object. One permission query per subscriber.
+- **System checks** (`checks.py`): `netbox_planning.W001`
+  (`EXEMPT_VIEW_PERMISSIONS` is `*`) and `W002` (planning models,
+  `extras.journalentry`, `core.objectchange`, `extras.notification`,
+  `extras.subscription` or `users.owner` exempt). Settings only, no database.
+- **Audit**: `manage.py planning_access_audit` (read-only; counts and IDs only;
+  `--json`, `--fail-on-warning`, `--skip-users`) reports ownerless boards,
+  unconstrained view grants on planning models, journal entries and change
+  records, owner administration grants, assignments and subscriptions that no
+  longer fit.
+
+Native limitations (documented, not fixable in a plugin): NetBox has **no deny
+rule**, so confidentiality depends on replacing every unconstrained
+`JournalEntry` / `ObjectChange` view grant; change records of **deleted**
+objects are hidden from constrained users (the join to the object fails) and
+visible to unconstrained users and superusers; **existing** subscriptions and
+bookmarks are not removed (the audit reports them); search result rows,
+owner names in NetBox's own owner pickers and other native surfaces follow
+NetBox's own permissions.
+
+### 1.6 Workspaces and ownership
+
+A board's **workspace** is its NetBox `Owner` (AD-19); the plugin adds no model.
+An administrator's ObjectPermissions, usually written against `Board.owner`
+(`owner__users`, `owner__user_groups__user`), decide the audience. Whoever may
+set the owner therefore widens or moves the audience, so the owner is a
+security-sensitive field (T20). `services/workspaces.py` classifies owners
+and enforces who may set them (AD-20):
+
+| Kind (label) | Owner | To use it on a board |
+|---|---|---|
+| Personal | one user, no groups | `create_personal` (the owner is created on first use and reused; the user row is locked; refused if the user has two personal owners; group from setting `personal_owner_group`, an existing OwnerGroup name or `None`, never created) |
+| Team | exactly one group, no users | current membership of that group |
+| Shared | two or more groups, or two or more users | `share` |
+| Custom | users and groups mixed | `share` |
+| No members | an owner without members | `share` |
+| Owner not set | none | offered only when an `add_board` grant is unconstrained or does not constrain the owner |
+
+- Changing or removing an existing board's owner needs `transfer` as well.
+- `create_personal`, `share` and `transfer` are custom board actions
+  (`register_model_actions`, shown as checkboxes in the permission form,
+  permission names `netbox_planning.<action>_board`); their constraints are
+  evaluated on the **saved** board, like `add` and `change`.
+- The policy lives in one `post_save` receiver on `Board` (preceded by a
+  `pre_save` that remembers the stored owner), so the edit form, REST,
+  bulk edit, CSV import and clone follow it; a refusal raises `AbortRequest`,
+  which NetBox answers with HTTP 400 and rolls back the request's
+  transaction. Requests only: scripts, management commands and migrations are
+  trusted. Superusers pass.
+- The board form replaces NetBox's owner fields with a **Workspace** chooser of
+  the workspaces the user may use, independent of `users.view_owner`; the
+  serializer accepts an assignable owner (and the board's current one)
+  without `view_owner` (`BoardSerializer.may_reference`).
+- Labels (`pgettext "workspace"`) describe membership and never say
+  "Private": other permissions may still reach a board. The kind is shown to
+  anyone who sees the board; the owner's name only with `users.view_owner`.
+
+### 1.7 Assignments
+
+Assigning does not grant visibility (`services/assignments.py`, T21):
+
+- A **newly assigned user** must be able to view the task (board and
+  constraints included), evaluated with that user's own permissions; refused
+  for requests (UI, REST, GraphQL, bulk edit, import) via an `m2m_changed`
+  receiver. The error names the users only if the actor may view them.
+- A task's **team** must be one of the board owner's groups when the board has
+  an owner; checked in `Task.clean()` only when the team or the board changes.
+- **Existing** assignments that became invalid (user left the team, board moved)
+  are kept, never removed silently. People who may change the task see an
+  alert on the task page (`AssignmentAlert`, only users the viewer may view are
+  named); `planning_access_audit` counts them. Unrelated edits still save.
+- Notifications already go only to users who can view the task (T6, T11).
 
 ## 2. Threat model
 
@@ -106,6 +239,11 @@ tasks), *Contributor* (tasks only), *Approver* (approve only), *Operator*
 | T16 | Disclosure through object integration (M2): the *Tasks* tab and its badge, task filters by linked object or reference, GraphQL nested objects and filters, link and upsert errors, journal entries of the deletion cleanup | Only tasks the viewer may see, through links the viewer may see, are listed and counted; filters count only visible links and references; GraphQL restricts every level (hidden related object → `null`, hidden list items left out, single hidden object → same error as missing); a hidden or missing link target gets the same 403 message and nothing is linked; the cleanup journal entry names neither the object nor its type. |
 | T17 | Duplicate tasks or links from concurrent integrations | (`source`, `external_id`) unique; upserts serialised by a PostgreSQL advisory lock and a row lock; link and reference writes lock the task row; unique constraints as the last line. Tested with eight concurrent connections. |
 | T18 | Disclosure or probing through a payload (M6) | Related objects in a payload must be visible to the planner; a hidden one gets NetBox's own "Related object not found using the provided numeric ID: N", the same as a missing one, so a plan cannot test whether a hidden object exists. Displays of related objects the viewer cannot view read "Restricted object". Warnings (overlaps, windows) use only changes and windows the viewer may view. |
+| T19 | Subscriptions, bookmarks and notifications on planning objects the user may not view: NetBox accepts any object id in its subscribe and bookmark endpoints and notifies every subscriber of a changed or deleted object with its name | Refuse new subscriptions and bookmarks on invisible planning objects (requests only); delete the NetBox notifications created for subscribers who cannot view the object; the audit reports existing rows, which are not removed automatically. Residual: a notification stores the title when sent. |
+| T20 | Ownership widening the audience: a user who may set a board's owner can give a board to a larger audience, or move it to one they like | Owner assignment needs workspace actions (`create_personal`, `share`, `transfer`) enforced in one post-save receiver for form, REST, bulk edit, CSV import and clone; a team owner needs current membership; changes roll back. The audit reports who can add or change owners and unconstrained `share`/`transfer`. Residual: whoever may change owners (`users.change_owner`) can still change an audience, which is why that permission is administrative. |
+| T21 | Assignment to someone who cannot see the task (a task nobody can act on, a name leaked to an assignee, a team outside the audience) | A newly assigned user must be able to view the task; a team must be in the board owner's groups; invalid existing assignments are kept, alerted on the task page and audited. Names in the refusal message follow the actor's permission on users. |
+| T22 | Search result rows (`display_attrs`) disclosing a tenant, status or provider the viewer may not view; NetBox renders them without permission checks | `display_attrs` contains only attributes the viewer can always see (board, priority, due date, description, kind, window status). Residual: search rows of **other** models follow NetBox. |
+| T23 | Filter oracles: a filter by user, team or status that answers differently for a hidden id, so a viewer can probe which hidden users, teams or statuses are used | Calendar status, team and assignee filters ignore ids the viewer may not view; task filters by assignee and team match only visible users and groups (M7); created_by, approved_by and applied_by are masked (null) for users the viewer may not view in the REST API for maintenance windows and planned changes and in the task table. |
 | T15 | Race conditions on apply (double apply) | `select_for_update` on the PlannedChange row; state checked inside the transaction; `confirm` flag required. |
 
 ## 2b. Kanban board and drawer (M3)

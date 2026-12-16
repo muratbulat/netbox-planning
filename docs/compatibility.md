@@ -2,8 +2,13 @@
 
 | netbox-planning | NetBox | Python | PostgreSQL | Redis |
 |---|---|---|---|---|
+| 0.3.0 | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); full unit suite on 4.7.7 (isolated), CI on 4.7.0 and 4.7.7 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
 | 0.2.0 | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); tested on 4.7.7, CI also on 4.7.0 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
 | 0.1.0 (and 0.1.0rc1 to 0.1.0rc3) | 4.7.0 to 4.7.x (`min_version` 4.7.0, `max_version` 4.7.99); tested on 4.7.6 and 4.7.7, CI also on 4.7.0 | 3.12, 3.13, 3.14 | as required by NetBox 4.7 | as required by NetBox 4.7 |
+
+0.3.0: the full unit suite passes on NetBox 4.7.7; the CI matrix (4.7.0 / Python 3.12,
+4.7.7 / Python 3.14) is the release gate. The repository's browser suites were not run;
+the workspace and Kanban flows were checked in a browser on a synthetic preview.
 
 0.2.0: NetBox 4.7.0 / Python 3.12 and 4.7.7 / Python 3.14 pass in CI; the
 browser suites have not been run on 0.2.0.

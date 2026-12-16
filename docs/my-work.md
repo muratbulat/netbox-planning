@@ -18,6 +18,22 @@ address, so a tab can be bookmarked):
 
 Only open tasks are listed (statuses in the *open* or *started* groups).
 
+## Workspace filter
+
+Next to the scope tabs, **Workspace** narrows the list by the kind of the
+board a task is on ([workspaces](workspaces.md#kinds-of-workspace)):
+
+| Choice | Shows |
+|---|---|
+| **All** (default) | Tasks on every board you may view |
+| **Personal** | Tasks on boards whose owner is only one user |
+| **Team** | Tasks on boards owned by exactly one group |
+| **Shared** | Tasks on boards of any other owner (two or more groups or users, mixed, or without members) |
+
+It is `?workspace=all|personal|team|shared` in the address and works together
+with `?scope=`; an unknown value is treated as *All*. Boards without an owner
+appear only under *All*. The filter only narrows what you may already see.
+
 ## Buckets
 
 | Bucket | Tasks |

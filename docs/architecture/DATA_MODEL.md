@@ -109,6 +109,16 @@ custom fields, created/last_updated.
 | `tenant` | FK `tenancy.Tenant`, `PROTECT`, null | optional; tasks inherit it for filtering |
 
 - Ordering `("name",)`. `get_absolute_url()` → the kanban view.
+- **Workspace = `owner`.** The inherited `owner` (FK `users.Owner`, nullable)
+  is the board's workspace; there is no new model, field or migration for it
+  (AD-19). Its kind is computed from `Owner.users` and `Owner.user_groups`
+  (`services/workspaces.py`): personal (one user, no groups), team (one group,
+  no users), shared (two or more groups, or two or more users), custom
+  (users and groups mixed), no members, and owner not set (null). The kind is
+  not stored. Who may set or change the owner is enforced when a request saves
+  the board (SECURITY_AND_PERMISSIONS 1.6, AD-20). NetBox protects an owner
+  that boards use (`owner` is `PROTECT`), so an owner cannot disappear and
+  silently turn boards into "owner not set".
 - **On create** (`Board.save()` when `_state.adding`, via
   `services.boards.seed_statuses`): copy every **template status**
   (`TaskStatus.board IS NULL`, ordered by weight, name) to the board; if
@@ -138,6 +148,11 @@ custom fields, created/last_updated.
   `UniqueConstraint(Lower(name), condition=Q(board__isnull=True))`.
 - Ordering `("board", "weight", "name")`.
 - `is_closed` → `group in {completed, cancelled}`.
+- `clean()`: a status that has tasks keeps its board (it can neither move to
+  another board nor become a template) and can change its group only between
+  open groups, because its tasks' `closed_at`, completion record and
+  notifications belong to the group they entered. Renaming, recolouring and
+  reordering are always allowed.
 
 ### 4.3 Milestone (`NetBoxModel`)
 
@@ -151,7 +166,8 @@ custom fields, created/last_updated.
 | `description` | `CharField(200)` | blank |
 
 Ordering `("board", "weight", "due_date", "name")`. Deleting a milestone
-leaves its tasks (FK on Task is `SET_NULL`).
+leaves its tasks (FK on Task is `SET_NULL`). `clean()`: a milestone that has
+tasks cannot move to another board.
 
 ### 4.4 Task (`NetBoxModel`)
 
@@ -170,7 +186,7 @@ leaves its tasks (FK on Task is `SET_NULL`).
 | `due_date`, `due_time` | `DateField` / `TimeField`, null | time requires date; `due_date ≥ start_date` |
 | `weight` | `PositiveIntegerField` | default 100; order inside a column |
 | `created_by` | FK `users.User`, `SET_NULL`, null | stamped by the service layer |
-| `closed_at` | `DateTimeField`, null | set when the status enters a closed group, cleared when it leaves |
+| `closed_at` | `DateTimeField`, null | set when the status enters a closed group (again when it switches between completed and cancelled), cleared when it leaves; who closed it and the note are read from the ObjectChange that set it (`services.tasks.closure`) |
 | `source` | `CharField(50)` | blank; integration namespace, e.g. `netbox_vulnerabilities` |
 | `external_id` | `CharField(200)` | blank; id in that namespace |
 
@@ -186,7 +202,8 @@ leaves its tasks (FK on Task is `SET_NULL`).
   moves only inside its board.
 - `clean()` messages: "This status is on another board.", "This milestone
   is on another board.", "The due date cannot be earlier than the start
-  date.", "Set a date before setting a time."
+  date.", "The due time cannot be earlier than the start time on the same
+  day." (equal times are allowed), "Set a date before setting a time."
 - Properties: `is_closed`, `is_overdue(now)` (closed tasks are never
   overdue; date-only due today is not overdue; a due time in the past
   today is), `due_key`, `schedule_label(today)`.
@@ -284,7 +301,7 @@ work, the "my work" rule; undated tasks refused), read by
 - Indexes `(kind, status)`, `(starts_at)`.
 - Ordering `("-starts_at",)`.
 - `clean()` messages: "Maintenance windows require an end time."; "Estimated restoration applies only to outages; set an end time for maintenance.";
-  "Ends before it starts."
+  "Ends before it starts." (for `ends_at` and for an `etr` before `starts_at`)
 - `is_open` → status not in the closed set; `effective_end` → `ends_at or
   etr or starts_at + 1h` for display.
 
@@ -320,7 +337,7 @@ deletes them with change logging (attributed to the user; `--user` is needed unl
 
 | Field | Type | Notes |
 |---|---|---|
-| `task` | FK `Task`, `CASCADE` | `related_name="planned_changes"` |
+| `task` | FK `Task`, `keep_decided_changes` | `related_name="planned_changes"`; see below |
 | `kind` | `CharField(6)`, `PlannedChangeKindChoices` | default `update` |
 | `object_type` | FK `contenttypes.ContentType`, `PROTECT` | plannable models only |
 | `object_id` | `PositiveBigIntegerField`, null | null for `create` until applied |
@@ -328,7 +345,7 @@ deletes them with change logging (attributed to the user; `--user` is needed unl
 | `payload` | `JSONField` | write-shaped (REST serializer input); for `update` only changed keys |
 | `before` | `JSONField` | live values of the payload keys when planned (or overwritten values when forced) |
 | `display` | `JSONField` | `[{field, label, from, to}]` rendered at plan time |
-| `planned_for` | `DateField`, null | own date; `effective_date = planned_for or task.due_date` |
+| `planned_for` | `DateField`, null | own date; `effective_date = planned_for or task.due_date`; approve, apply and cancel copy the task's due date into an empty `planned_for` |
 | `state` | `CharField(10)`, `PlannedChangeStateChoices` | default `planned` |
 | `note` | `CharField(200)` | blank |
 | `created_by` | FK `users.User`, `SET_NULL`, null | |
@@ -356,7 +373,20 @@ cancelled); `FINAL` is `applied`, `cancelled`. Overlap warnings compare only
 `planned` and `approved` changes. `object_type` is `PROTECT`; a deleted
 target leaves `object_id` dangling on purpose (the change fails closed and
 stays visible as history). Custom permission `approve_plannedchange`. For a
-`create`, `object_id` stays null and `created_object_id` is set when applied.
+`create`, `object_id` stays null and `created_object_id` is set when applied;
+from then on the change is visible only with the created object (like an
+update with its target), and history stays visible once that object is
+deleted.
+
+**Integrity.** Only an open change nobody approved yet follows its
+task's due date: approving, applying or cancelling copies an inherited due date
+into `planned_for`, so rescheduling the task afterwards (form, calendar, bulk
+edit, REST) cannot move a decided date; a new date for an approved change still
+goes through the editor, which revokes the approval. An undated change stays
+undated when approved. `task` uses `keep_decided_changes`: deleting a task,
+directly or with its board, deletes its `planned` and `failed` changes and is
+refused (`ProtectedError`, HTTP 409 from the REST API) while it has `approved`,
+`applied` or `cancelled` changes (`PlannedChangeStateChoices.DELETABLE`).
 Revoking or a date change clears `approved_by` and `approved_at`. A failed
 apply keeps `approved_by`, which is what makes it retryable. Forced
 overwrites add `overwritten:<field>` keys to `before`.
@@ -429,6 +459,32 @@ hourly *Planning reminders* job after 90 days.
 Helper `netbox_planning.utils.object_types.linkable_object_types()` returns
 the `ObjectType` queryset used by forms (`limit_choices_to`), serializers
 and filters, so the three entry points agree.
+
+### Reverse relations from NetBox models
+
+`models/scoping.py` adds generic relations that exist only for ObjectPermission
+constraints (SECURITY_AND_PERMISSIONS 1.5). They are not fields: Django keeps
+`GenericRelation` out of the migration state, so **there is no migration and no
+column**, and no serializer, GraphQL type, table or form lists them.
+
+| Planning model | `related_query_name` on `extras.JournalEntry` | on `core.ObjectChange` |
+|---|---|---|
+| Board | `netbox_planning_board` | `netbox_planning_board` |
+| Task | `netbox_planning_task` | `netbox_planning_task` |
+| Milestone | `netbox_planning_milestone` | `netbox_planning_milestone` |
+| TaskStatus | `netbox_planning_taskstatus` | `netbox_planning_taskstatus` |
+| PlannedChange | `netbox_planning_plannedchange` | `netbox_planning_plannedchange` |
+| TaskObject | none (not journaled) | `netbox_planning_taskobject` |
+| TaskReference | none (not journaled) | `netbox_planning_taskreference` |
+
+Journal entries keep NetBox's cascade: deleting the object deletes its entries
+(its `journal_entries` relation is redefined with the query name, nothing
+else). The `ObjectChange` relation never cascades (`ScopeOnlyGenericRelation`):
+change records are audit history and outlive their object. Because the
+lookup is a join to the object, a constraint such as
+`{"netbox_planning_task__board__owner__users": "$user"}` no longer matches the
+records of a deleted task, which are then visible only to users with an
+unconstrained change-log grant and to superusers.
 
 ## 6. Migration and data notes
 

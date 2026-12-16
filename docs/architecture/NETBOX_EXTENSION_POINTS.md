@@ -745,6 +745,13 @@ use `hx-*` attributes / data-bs attributes, or bundle your own libs (e.g. a cale
 - Timezone: `TIME_ZONE` global (`settings.py:226`, default UTC), `USE_TZ=True` (612). No per-user timezone, no `timezone.activate`
   anywhere in core. `Site.time_zone` exists (`netbox/dcim/models/sites.py:225`, django-timezone-field).
 
+- Kanban display options (UX review): stored under `plugins.netbox_planning.kanban` in `UserConfig.data` and
+  written by the board's script with `PATCH` to `users-api:userconfig-list` (`/api/users/config/`), the endpoint
+  NetBox's own table configuration uses (`utilities/templates/helpers/table_config_form.html:11`,
+  `project-static/src/tableConfig.ts`). `UserConfigViewSet.patch` deep-merges the body into the caller's own
+  config only (`netbox/users/api/views.py:114-142`, `IsAuthenticated`). Verified in the installed v4.7.7; the
+  reference checkout at v4.7.6 was not available. Not a registered `UserPreference` (no form field needed).
+
 Recommendation: register a `timezone` preference (`choices` from `zoneinfo.available_timezones()`) and activate it in plugin views /
 iCal generation; store datetimes UTC.
 
@@ -890,3 +897,33 @@ Findings and decisions (after security review pass 1):
   notification is saved (`extras/models/notifications.py:62-65,105-107`); a later rename or a permission change does not
   alter existing notifications, and the title stays readable in the recipient's notification list even if the recipient
   loses view permission afterwards.
+
+---
+
+### A26. Workspaces, parent visibility and privacy (AD-18 to AD-20)
+**Status: VERIFIED at v4.7.7** (`/opt/netbox/netbox`) **and v4.7.0** (`/root/.cache/netbox-upstream/v4.7.0/netbox`);
+each line number below was read in both trees (the v4.7.0 number follows after a slash when it differs). These are the
+CI bounds (4.7.0 and 4.7.7); the v4.7.6 tag was not re-read for this section.
+
+| API used | Where (4.7.7 / 4.7.0) | How the plugin uses it |
+|---|---|---|
+| `ModelAction`, `register_model_actions(model, actions)` | `utilities/permissions.py:22` and `:48-61` (same in both). It stores actions in `registry['model_actions']["app.model"]`; `ObjectPermission.get_registered_actions()` (`users/models/permissions.py:91`) and the permission form (`users/forms/model_forms.py:403` / `:404`) list them as checkboxes | `services.workspaces.register_actions()` registers `create_personal`, `share` and `transfer` on `Board` (permission names `netbox_planning.<action>_board`, `get_permission_for_model`, `utilities/permissions.py:64`). Called from `PluginConfig.ready()`. |
+| Constraint evaluation | `qs_filter_from_constraints` `utilities/permissions.py:133`; `RestrictedQuerySet.restrict` `utilities/querysets.py:116-146` (a list of constraint objects is an OR; `$user` replaced by the user; unconstrained grants return the queryset unchanged); `permission_is_exempt` `utilities/permissions.py:112` | `querysets.unrestricted()` repeats the same three outcomes from the per-user cache (`ObjectPermissionBackend.get_all_permissions`, `netbox/authentication/__init__.py:74-79`) to skip a parent subquery only when every link of the chain is unconstrained. Custom actions are checked with `Board.objects.restrict(user, action).filter(pk=...)` against the saved row. |
+| `GenericRelation(related_query_name=...)` on `JournalEntry` and `ObjectChange` | NetBox's own relation: `JournalingMixin.journal_entries` `netbox/models/features.py:553-557` / `535-539` (no `related_query_name`). Fields: `JournalEntry.assigned_object_type/_id/assigned_object` `extras/models/models.py:975-980` / `970-975`; `ObjectChange.changed_object_type/_id/changed_object` `core/models/change_logging.py:54-62` (same). The tab views restrict with `JournalEntry.objects.restrict(user, 'view')` and `ObjectChange.objects.restrict(user, 'view')`, `netbox/views/generic/feature_views.py:63,141` (same) | `models/scoping.py`: a second `GenericRelation` per planning model with `related_query_name` (`netbox_planning_task`, ...) gives ObjectPermission constraints on those two models a relation to follow. Django's deletion collector deletes what `GenericRelation.bulk_related_objects` returns (`django/contrib/contenttypes/fields.py:574`, `django/db/models/deletion.py:400`, Django 6.1.4), so the change-record relation overrides it to return nothing: change records are never cascade-deleted. A `GenericRelation` creates no column and no migration. The journal relation keeps the default deletion (as NetBox's own). |
+| `NotificationsMixin` class check instead of `has_feature()` | `netbox/models/features.py:473` / `455` (adds `subscriptions`); `has_feature()` `:786` / `:743` reads the `ObjectType` rows (`feature in ot.features`) when passed a model instance | `services.privacy.connect()` runs in the plugin's `ready()`, where no query is allowed, so it uses `issubclass(model, NotificationsMixin)` to choose the models whose notifications to prune. |
+| `notify_object_changed` receiver and its order | `extras/signals.py:482-523` / `478-519`: `@receiver((post_save, pre_delete))`; returns when `created`; deletes then bulk-creates a `Notification` per subscriber without a view check. `extras/apps.py:11` imports `signals` in `ExtrasConfig.ready`; plugin apps are appended to `INSTALLED_APPS` after NetBox's (`netbox/settings.py:1010` / `1021`) | Django calls receivers in the order they were connected, so the plugin's `prune_notifications` (connected in the plugin's `ready()`, which runs after `extras`) runs after NetBox created the notifications of the same save or delete, and deletes the ones for subscribers who may not view the object. A different order would leave them in place. The receiver uses a unique `dispatch_uid` per model. |
+| `Subscription` and `Bookmark` creation paths | `extras/views.py:753` (`SubscriptionCreateView`), `:558` (`BookmarkCreateView`) / `728`, `534`; REST `extras/api/views.py:175` / `174` | One `pre_save` receiver on each model refuses a planning object the row's user may not view, whichever path creates the row. |
+| `AbortRequest` raised in a `post_save` receiver | Caught by the edit, bulk and import views and answered as an error message with the transaction rolled back (`netbox/views/generic/object_views.py:354`, `bulk_views.py:466,823,1056,1218,1473` / `354`, `462,771,1002,1164,1414`); by the REST dispatcher as HTTP 400 with `{"detail": message}` (`netbox/api/viewsets/__init__.py:272,316` / `219,249`) | `services.workspaces.enforce_owner_policy` and the privacy and assignment guards raise it, so the form, REST, bulk edit, CSV import and clone all stop with a message. Delete views catch it too (`object_views.py:503` / `505`). |
+| `current_request` ContextVar | `netbox/context.py:10` (same); set by the `event_tracking` request processor, `netbox/context_managers.py:18` (same), applied by `CoreMiddleware`, `netbox/middleware.py:75` / `63` via `utilities/request.py:137` / `132`, and by jobs (`netbox/jobs.py:346`, 4.7.7) | Receivers act only when `current_request.get()` is not `None` (a web or API request or a job started with a request), so management commands, shell scripts and migrations are trusted as before. The request's user is `request.user`. |
+| `TemplatedAttr` | `netbox/ui/attrs.py:581` / `578` (`template_name`, optional `context`); `ObjectAttribute.render` `:103` (same): an empty value (`None` or `''`) renders the placeholder and the template is not used | `BoardPanel.workspace` renders the badge from `workspace_kind`, a non-empty string (`unset` for no owner), through `netbox_planning/attrs/workspace.html`. The accessor must therefore never return an empty value. |
+| `Owner`, `OwnerGroup` | `users/models/owners.py:14,36-58`: `Owner.group` (FK `OwnerGroup`, PROTECT), `user_groups` (M2M, `related_query_name='owner'`), `users` (M2M); `OwnerMixin.owner` `netbox/models/mixins.py:19`, inherited by `PrimaryModel` (`netbox/models/__init__.py:147`) | Board is a `PrimaryModel`, so it has `owner` with no new model or migration. Kinds are computed from the membership counts of one owner; constraint keys such as `owner__group__name`, `owner__users` and `owner__user_groups__user` follow these relations. |
+
+Findings and decisions:
+- A custom action name is at most 30 characters and may contain underscores (`resolve_permission` splits on the last
+  underscore, A6); `create_personal` is 15.
+- The owner is written by the form and serializer before the board is saved, so the policy has to run after the save
+  (the saved row is what ObjectPermissions evaluate, as for NetBox's own post-save `add` and `change` check) and inside
+  the request's transaction, which is why it is a `post_save` receiver and not form or serializer validation. A
+  `pre_save` receiver records the stored owner for the "owner changed" decision.
+- `EXEMPT_VIEW_PERMISSIONS` is read from settings (`permission_is_exempt`, `utilities/permissions.py:112`) by the
+  system checks, so they need no database.
