@@ -39,7 +39,7 @@ from netbox.plugins import get_plugin_config
 
 from ..models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, PlannedChange, Task, TaskStatus
 from ..utils.permissions import restricted_count
-from . import conflicts
+from . import conflicts, visibility
 
 __all__ = (
     "AVAILABLE_KINDS",
@@ -213,12 +213,14 @@ def collect(user, query):
         )
         if query.board_ids:
             queryset = queryset.filter(board_id__in=query.board_ids)
+        # A status, team or person the viewer may not view filters like an unknown id (no match), so the filters
+        # cannot tell which tasks a hidden user, team or status has (SECURITY_AND_PERMISSIONS T23).
         if query.status_ids:
-            queryset = queryset.filter(status_id__in=query.status_ids)
+            queryset = queryset.filter(status_id__in=visibility.visible_ids(user, TaskStatus, query.status_ids))
         if query.team_ids:
-            queryset = queryset.filter(team_id__in=query.team_ids)
+            queryset = queryset.filter(team_id__in=visibility.visible_group_ids(user, query.team_ids))
         if query.assignee_ids:
-            queryset = queryset.filter(assignees__in=query.assignee_ids).distinct()
+            queryset = queryset.filter(assignees__in=visibility.visible_user_ids(user, query.assignee_ids)).distinct()
         tasks = list(queryset.order_by("_span_start", "pk"))
 
     if KIND_MILESTONE in query.kinds and not query.task_field_filters:
@@ -268,7 +270,6 @@ def collect(user, query):
         if query.board_ids:
             queryset = queryset.filter(task__board_id__in=query.board_ids)
         changes = sorted(queryset[:MAX_CHANGES], key=lambda c: (c.effective_date, c.pk))
-    from . import visibility
 
     visible_boards = visibility.visible_ids(user, Board, {t.board_id for t in tasks} | {m.board_id for m in milestones})
     visible_statuses = visibility.visible_ids(user, TaskStatus, {t.status_id for t in tasks})

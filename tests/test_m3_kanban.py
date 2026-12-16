@@ -282,6 +282,9 @@ class ScheduleLabelTest(TestCase):
         self.assertEqual(self.label(due_date=d(2026, 12, 20)), ("Due 2026-12-20", "muted"))
         # A closed task never reads as overdue.
         self.assertEqual(self.label(status="Done", due_date=d(2026, 11, 1)), ("Done", "success"))
+        # The outcome comes from the status group; a hidden status reads neutral.
+        task = Task(board=Board.objects.get(slug="s"), status=Board.objects.get(slug="s").statuses.get(name="Done"))
+        self.assertEqual(schedule_label(task, d(2026, 12, 4), status_visible=False).text, "Closed")
 
 
 #
@@ -465,14 +468,14 @@ class KanbanViewTest(PermissionMixin, BoardFixture, TestCase):
         content = self.kanban().content.decode()
         self.assertNotIn("nbp-quick-add", content.replace("nbp-quick-add-error", ""))
         self.assertNotIn('data-testid="kanban-card-menu"', content)
-        self.assertNotIn("nbp-add-column", content)
+        self.assertNotIn("nbp-add-column-form", content)
         self.assertIn('"canMove": false', content)
         self.grant(Task, ["add", "change"])
         self.grant(TaskStatus, ["add"])
         content = self.kanban().content.decode()
         self.assertIn('class="nbp-quick-add', content)
         self.assertIn('data-testid="kanban-card-menu"', content)
-        self.assertIn("nbp-add-column", content)
+        self.assertIn('id="nbp-add-column-form"', content)
 
 
 #
@@ -550,6 +553,14 @@ class KanbanWriteViewTest(PermissionMixin, BoardFixture, TestCase):
         self.assertEqual(status.group, "unstarted")
         self.assertEqual(status.weight, 500)
         self.assertEqual(self.client.post(url, {"name": "review"}, **JSON).status_code, 400)  # names are unique
+        # The toolbar's form (no JSON): a redirect back to the board with the reason; nothing added.
+        back = reverse(KANBAN, args=[self.board.pk]) + "?priority=high"
+        response = self.client.post(url, {"name": "", "return_url": back})
+        self.assertRedirects(response, back, fetch_redirect_response=False)
+        response = self.client.post(url, {"name": "Verify", "return_url": back})
+        self.assertRedirects(response, back, fetch_redirect_response=False)
+        names = list(self.board.statuses.order_by("weight", "pk").values_list("name", flat=True))
+        self.assertEqual(names[-2:], ["Review", "Verify"])  # appended after the last column, in order
 
 
 #
@@ -572,6 +583,8 @@ class DrawerTest(PermissionMixin, BoardFixture, TestCase):
         content = response.content.decode()
         self.assertIn("Read me", content)
         self.assertNotIn("nbp-field-form", content)
+        self.assertNotIn(reverse("plugins:netbox_planning:task_edit", args=[task.pk]), content)
+        self.assertNotIn(reverse("plugins:netbox_planning:task_changelog", args=[task.pk]), content)
         self.assertIn(task.get_absolute_url(), content)
         self.assertEqual(self.field(task, "title", {"title": "Changed"}).status_code, 403)
 
@@ -610,6 +623,25 @@ class DrawerTest(PermissionMixin, BoardFixture, TestCase):
         response = self.field(task, "title", {"title": ""})
         self.assertEqual(response.status_code, 400)
 
+    def test_status_note_link_requires_edit_access_and_history_has_its_own_permission(self):
+        self.board_user("change")
+        (task,) = self.make(["Close with a note"])
+        url = reverse("plugins:netbox_planning:task_drawer", args=[task.pk])
+        history = reverse("plugins:netbox_planning:task_changelog", args=[task.pk])
+        response = self.client.get(url)
+        self.assertContains(response, reverse("plugins:netbox_planning:task_edit", args=[task.pk]))
+        self.assertNotContains(response, history)
+        self.assertNotContains(response, 'data-testid="task-closure"')
+
+    def test_closed_task_history_is_available_without_edit_access(self):
+        self.board_user()
+        self.grant(ObjectChange, ["view"])
+        (task,) = self.make(["Finished"], self.done)
+        response = self.client.get(reverse("plugins:netbox_planning:task_drawer", args=[task.pk]))
+        self.assertContains(response, reverse("plugins:netbox_planning:task_changelog", args=[task.pk]))
+        self.assertContains(response, 'data-testid="task-closure"')
+        self.assertNotContains(response, reverse("plugins:netbox_planning:task_edit", args=[task.pk]))
+
     def test_status_through_the_drawer_moves_to_the_bottom(self):
         self.board_user("change")
         (x,) = self.make(["X"], self.doing)
@@ -638,6 +670,11 @@ class DrawerTest(PermissionMixin, BoardFixture, TestCase):
         self.grant(Tag, ["view"], {"slug": "visible"})
         visible = User.objects.create_user(username="visible-user")
         hidden = User.objects.create_user(username="hidden-user")
+        # An assignee must be able to view the task themselves (assignment is not visibility).
+        for model in (Board, Task):
+            perm = ObjectPermission.objects.create(name=f"visible-user {model.__name__}", actions=["view"])
+            perm.object_types.add(ObjectType.objects.get_for_model(model))
+            perm.users.add(visible)
         tag_v = Tag.objects.create(name="Visible", slug="visible")
         tag_h = Tag.objects.create(name="Hidden", slug="hidden")
         (task,) = self.make(["People"])
@@ -905,18 +942,20 @@ class ReviewFixesTest(PermissionMixin, BoardFixture, TestCase):
             self.assertTrue(form.is_valid(), form.errors)
             self.assertEqual([t.slug for t in form.filters().tags], ["cap3"])
 
-    def test_drawer_names_board_and_status_only_when_viewable(self):
-        # M3: the context tells the template (gated by the frontend) when not to print the names.
+    def test_drawer_of_a_hidden_board_is_not_found_and_names_the_status_only_when_viewable(self):
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a task is seen through its board, so a viewer who may not
+        # view the board gets no drawer at all; the status name still follows the status permission.
         self.grant(Task, ["view"])
         self.grant(Board, ["view"], {"slug": "other"})
         self.grant(TaskStatus, ["view"], {"name": "Done"})
         (task,) = self.make(["Hidden context"])
         url = reverse("plugins:netbox_planning:task_drawer", args=[task.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.grant(Board, ["view"], {"slug": "noc"})
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.context["board_visible"])
-        self.assertFalse(response.context["status_visible"])
-        self.grant(Board, ["view"], {"slug": "noc"})
+        self.assertTrue(response.context["board_visible"])
+        self.assertFalse(response.context["status_visible"])  # the task is in "To do", only "Done" is viewable
         self.grant(TaskStatus, ["view"], {"name": "To do"})
         response = self.client.get(url)
         self.assertTrue(response.context["board_visible"])

@@ -8,7 +8,8 @@ __version__ = "0.2.0"
 
 class NetBoxPlanningConfig(PluginConfig):
     name = "netbox_planning"
-    verbose_name = _("Planning")
+    # Product name, shown untranslated in the installed plugins list.
+    verbose_name = "NetBox Planning"
     description = _("Planning boards, tasks, milestones, maintenance windows, planned changes and a calendar")
     version = __version__
     author = "Murat Bulat"
@@ -46,6 +47,9 @@ class NetBoxPlanningConfig(PluginConfig):
         "base_url": None,
         # At most this many users are notified per event (assignment, team queue, comment, mention).
         "notification_max_recipients": 200,
+        # Owner group (users.OwnerGroup name) for the owners created by personal workspace self-service; None
+        # creates them without a group. The group must exist: it is never created (docs/workspaces.md).
+        "personal_owner_group": None,
     }
 
     def ready(self):
@@ -54,9 +58,12 @@ class NetBoxPlanningConfig(PluginConfig):
         # registers them (NETBOX_EXTENSION_POINTS findings 8, 10). Signal receivers: linked-object cleanup (M2),
         # notifications (M5). The Tasks tabs on core models are registered by views.py, which urls.py imports; the
         # GraphQL schema (graphql/) is loaded by NetBox at schema assembly.
-        from . import events, jobs, signals, widgets  # noqa: F401
+        from . import checks, events, jobs, signals, widgets  # noqa: F401
 
         signals.connect()
+        from .services.workspaces import register_actions
+
+        register_actions()
         _exclude_from_branching()
 
 

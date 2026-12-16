@@ -215,13 +215,25 @@ class EmailRenderingTest(NotificationFixtures, TestCase):
         self.assign(self.alice, title=title)
         self.assertIn(title, html_of(self.only_mail(self.alice)))
 
-    def test_hidden_board_and_status_are_not_in_the_html(self):
-        ObjectPermission.objects.filter(object_types__model__in=("board", "taskstatus")).delete()
+    def test_hidden_status_is_not_in_the_html(self):
+        ObjectPermission.objects.filter(object_types__model="taskstatus").delete()
         self.alice = User.objects.get(pk=self.alice.pk)
         self.assign(self.alice)
         html = html_of(self.only_mail(self.alice))
-        self.assertNotIn("Secret-Board-NOC", html)
+        self.assertIn("Secret-Board-NOC", html)  # the board is viewable: the task is seen through it
         self.assertNotIn("To do", html)
+
+    def test_recipient_who_may_not_view_the_board_gets_no_mail(self):
+        """Parent visibility (SECURITY_AND_PERMISSIONS 1.4): the task is not visible, so nothing is sent about it."""
+        task = self.task(assignees=[self.alice])  # assigned while they could view it
+        self.journal(task, "first")
+        self.assertEqual(self.bells(self.alice, events.TASK_COMMENTED), [task.pk])  # the control: they are notified
+        ObjectPermission.objects.filter(object_types__model__in=("board", "taskstatus")).delete()
+        self.alice = User.objects.get(pk=self.alice.pk)
+        mail.outbox.clear()
+        self.journal(task, "second")
+        self.assertEqual(self.mails_to(self.alice), [])
+        self.assertNotIn("Secret-Board-NOC", "".join(html_of(m) for m in mail.outbox))
 
     def test_reminder_digest_in_the_recipients_language(self):
         set_preference(self.alice, LANGUAGE, "tr")

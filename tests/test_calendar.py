@@ -243,6 +243,7 @@ class FeedPermissionTest(CalendarBase):
         self.assertEqual(response.json()["detail"], "You need permission to view tasks.")
 
     def test_constraints_restrict_each_source(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4); the constraints are on the rest
         self.grant(Task, ["view"], {"board__slug": "ops"})
         data = self.feed().json()
         titles = {t["title"] for t in data["tasks"]}
@@ -255,12 +256,14 @@ class FeedPermissionTest(CalendarBase):
         self.assertEqual([m["name"] for m in self.feed().json()["milestones"]], ["Cutover"])
 
     def test_board_filter_cannot_widen_permissions(self):
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"], {"board__slug": "ops"})
         self.grant(Milestone, ["view"], {"board__slug": "ops"})
         data = self.feed(board_id=self.secret.pk).json()
         self.assertEqual((data["tasks"], data["milestones"]), ([], []))
 
     def test_editable_flag_follows_change_constraints(self):
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"])
         self.grant(Task, ["change"], {"board__slug": "secret"})
         self.grant(Milestone, ["view"])
@@ -270,6 +273,7 @@ class FeedPermissionTest(CalendarBase):
         self.assertFalse(any(m["editable"] for m in self.feed().json()["milestones"]))
 
     def test_fullcalendar_events_are_read_only_without_change(self):
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"])
         events = self.feed(format="fullcalendar").json()
         self.assertTrue(events)
@@ -411,6 +415,7 @@ class RescheduleTest(CalendarBase):
 
     def setUp(self):
         super().setUp()
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"])
         self.grant(Milestone, ["view"])
         self.client_api = self.api()

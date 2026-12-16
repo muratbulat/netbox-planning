@@ -117,11 +117,16 @@ class PlanningGraphQLTest(TestCase):
         self.assertEqual(task["assignees"], [])
         self.assertNotIn("secret", json.dumps(data).lower())
 
-    def test_hidden_parent_is_null(self):
+    def test_task_of_a_hidden_board_is_not_listed(self):
+        """Parent visibility (SECURITY_AND_PERMISSIONS 1.4): without view on the board its tasks are not returned."""
         self.viewer()
         ObjectPermission.objects.filter(object_types=ObjectType.objects.get_for_model(Board)).delete()
         data = self.query("{ planning_task_list { title board { name } } }")
-        self.assertEqual(data["data"]["planning_task_list"], [{"title": "Visible", "board": None}])
+        self.assertNotIn("errors", data)
+        self.assertEqual(data["data"]["planning_task_list"], [])
+        data = self.query(f"{{ planning_task(id: {self.task.pk}) {{ title }} }}")
+        self.assertIsNone(data["data"])
+        self.assertNotIn("Visible", json.dumps(data))
 
     def test_board_tasks_and_link_lists(self):
         self.viewer()
@@ -131,11 +136,9 @@ class PlanningGraphQLTest(TestCase):
         self.assertEqual(boards, {"Acme NOC": ["Visible"], "Secret board": []})
         data = self.query("{ planning_task_object_list { object_id task { title } } }")
         rows = data["data"]["planning_task_object_list"]
-        # The hidden site's link is not listed; the hidden task's link to Core is listed without its task.
-        self.assertEqual(
-            sorted(((r["object_id"], r["task"] and r["task"]["title"]) for r in rows), key=str),
-            sorted([(self.core.pk, "Visible"), (self.core.pk, None)], key=str),
-        )
+        # The hidden site's link is not listed, and neither is the link of the hidden task, although its target (Core)
+        # is visible: a link is seen with its task (SECURITY_AND_PERMISSIONS 1.4).
+        self.assertEqual([(r["object_id"], r["task"]["title"]) for r in rows], [(self.core.pk, "Visible")])
 
     def test_hidden_and_missing_give_the_same_answer(self):
         self.viewer()
@@ -218,6 +221,8 @@ class TaskGraphQLTest(APIViewTestCases.GraphQLTestCase):
 
     model = Task
     graphql_base_name = "planning_task"
+    # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): tasks are only reachable through a viewable board.
+    user_permissions = ("netbox_planning.view_board",)
 
     @classmethod
     def setUpTestData(cls):

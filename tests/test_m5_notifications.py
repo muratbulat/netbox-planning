@@ -12,7 +12,7 @@ from unittest import mock
 from core.models import Job, ObjectType
 from django.conf import settings
 from django.core import mail
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models.signals import m2m_changed
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -133,6 +133,11 @@ class NotificationFixtures:
     def mails_to(self, user):
         return [message for message in mail.outbox if user.email in message.to]
 
+    def journal(self, task, text):
+        """A comment by the actor on the task, delivered as after a commit."""
+        with self.committed(self.actor):
+            return JournalEntry.objects.create(assigned_object=task, created_by=self.actor, kind="info", comments=text)
+
 
 @override_settings(MAILERS=LOCMEM, EXEMPT_VIEW_PERMISSIONS=[])
 class TriggerTest(NotificationFixtures, TestCase):
@@ -140,13 +145,29 @@ class TriggerTest(NotificationFixtures, TestCase):
         task = self.task()
         mail.outbox.clear()
         with self.committed(self.actor):
-            task.assignees.add(self.alice, self.actor, self.carol, self.dave)
+            task.assignees.add(self.alice, self.actor)
+        # Outside a request (ORM, scripts) the assignment guard does not apply: carol (no permissions) and dave
+        # (inactive) are assigned but the notification path still drops them.
+        with self.committed():
+            task.assignees.add(self.carol, self.dave)
         self.assertEqual(self.bells(self.alice, events.TASK_ASSIGNED), [task.pk])
         self.assertEqual(len(self.mails_to(self.alice)), 1)
         for nobody in (self.actor, self.carol, self.dave):
             self.assertEqual(self.bells(nobody), [])
             self.assertEqual(self.mails_to(nobody), [])
         self.assertIn("Patch the core", self.mails_to(self.alice)[0].subject)
+
+    def test_assigning_a_user_who_cannot_view_the_task_in_a_request_is_refused(self):
+        from utilities.exceptions import AbortRequest
+
+        task = self.task()
+        mail.outbox.clear()
+        # Django's m2m add runs in a savepoint-less atomic block, so a refusal needs its own savepoint in a test.
+        with self.assertRaises(AbortRequest), transaction.atomic(), change_logging(self.actor):
+            task.assignees.add(self.alice, self.carol)
+        self.assertEqual(list(task.assignees.all()), [])
+        self.assertEqual(self.bells(self.alice), [])
+        self.assertEqual(mail.outbox, [])
 
     def test_reverse_side_of_the_relation_notifies(self):
         task = self.task()
@@ -202,6 +223,7 @@ class TriggerTest(NotificationFixtures, TestCase):
     def test_comment_notifies_assignees_creator_and_earlier_commenters_minus_mentioned(self):
         task = self.task(created_by=self.alice, assignees=[self.bob, self.actor])
         earlier = User.objects.create_user(username="earlier", email="earlier@example.com")
+        grant([earlier], Board)
         grant([earlier], Task)
         JournalEntry.objects.create(assigned_object=task, created_by=earlier, kind="info", comments="first")
         Notification.objects.all().delete()
@@ -226,6 +248,7 @@ class TriggerTest(NotificationFixtures, TestCase):
         people = [
             User.objects.create_user(username=f"m{number:02d}", email=f"m{number}@example.com") for number in range(25)
         ]
+        grant(people, Board)
         grant(people, Task)
         self.comment(task, " ".join(f"@{person.username}" for person in people))
         notified = [person for person in people if self.bells(person, events.TASK_MENTIONED)]
@@ -356,7 +379,10 @@ class EmailTest(NotificationFixtures, TestCase):
 
     def test_inactive_superuser_gets_nothing(self):
         boss = User.objects.create_user(username="boss", email="boss@example.com", is_superuser=True, is_active=False)
-        self.assign(boss)
+        task = self.task(due_date=datetime.date(2026, 12, 24))
+        mail.outbox.clear()
+        with self.committed():  # outside a request: an inactive user cannot be assigned through one
+            task.assignees.add(boss)
         self.assertEqual(self.bells(boss), [])
         self.assertEqual(self.mails_to(boss), [])
         self.assertFalse(notifications.may_view(boss, Task, Task.objects.first().pk))
@@ -369,14 +395,27 @@ class EmailTest(NotificationFixtures, TestCase):
         self.assertEqual(notifications.send_emails(captured[0]), 0)
         self.assertEqual(mail.outbox, [])
 
-    def test_board_and_status_hidden_from_a_recipient_who_may_not_view_them(self):
-        ObjectPermission.objects.filter(object_types__model__in=("board", "taskstatus")).delete()
+    def test_status_hidden_from_a_recipient_who_may_not_view_it(self):
+        ObjectPermission.objects.filter(object_types__model="taskstatus").delete()
         self.alice = User.objects.get(pk=self.alice.pk)
         self.assign(self.alice)
         body = self.mails_to(self.alice)[0].body
         self.assertIn("Patch the core", body)
-        self.assertNotIn("Secret-Board-NOC", body)
+        self.assertIn("Secret-Board-NOC", body)  # the board is viewable: the task is seen through it
         self.assertNotIn("To do", body)
+
+    def test_recipient_who_may_not_view_the_board_is_not_notified(self):
+        """Parent visibility (SECURITY_AND_PERMISSIONS 1.4): the task is not visible to them, so no mail and no bell."""
+        task = self.task(assignees=[self.alice])  # assigned while they could view it
+        self.journal(task, "first")
+        self.assertEqual(self.bells(self.alice, events.TASK_COMMENTED), [task.pk])  # the control: they are notified
+        ObjectPermission.objects.filter(object_types__model__in=("board", "taskstatus")).delete()
+        self.alice = User.objects.get(pk=self.alice.pk)
+        Notification.objects.all().delete()
+        mail.outbox.clear()
+        self.journal(task, "second, Secret-Board-NOC")
+        self.assertEqual(self.bells(self.alice), [])
+        self.assertEqual(self.mails_to(self.alice), [])
 
     def test_language_of_the_recipient(self):
         language = translation.get_language()
@@ -726,6 +765,7 @@ class ConcurrentDeliveryTest(TransactionTestCase):
         board = Board.objects.create(name="NOC", slug="noc")
         task = Task.objects.create(board=board, status=board.statuses.get(name="To do"), title="Race")
         alice = User.objects.create_user(username="alice", email="alice@example.com")
+        grant([alice], Board)
         grant([alice], Task)
         task.assignees.add(alice)
         mail.outbox.clear()

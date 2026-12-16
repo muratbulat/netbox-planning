@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
 import django_tables2 as tables
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
@@ -52,8 +53,38 @@ class OpenTaskCountColumn(columns.LinkedCountColumn):
         return format_html('<a href="{}?{}">{}</a>', reverse(self.viewname), query, value)
 
 
+class WorkspaceColumn(tables.Column):
+    """The board's workspace label (services.workspaces); kinds are classified once per render for the shown rows."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("accessor", "pk")  # not "owner_id": NetBox would try to prefetch it
+        kwargs.setdefault("orderable", False)
+        kwargs.setdefault("default", "")
+        super().__init__(*args, **kwargs)
+
+    def _kind(self, record, table):
+        if not hasattr(table, "_nbp_workspaces"):
+            from .services import workspaces
+
+            page = getattr(table, "page", None)
+            rows = [row.record for row in (page.object_list if page is not None else table.rows)]
+            table._nbp_workspaces = {board.pk: board.workspace_kind for board in workspaces.annotate_boards(rows)}
+        return table._nbp_workspaces.get(record.pk) or record.workspace_kind
+
+    def render(self, value, record, table):
+        from .templatetags.nbp_workspace import workspace_badge
+
+        return render_to_string("netbox_planning/inc/workspace_badge.html", workspace_badge(self._kind(record, table)))
+
+    def value(self, value, record, table):
+        from .services import workspaces
+
+        return str(workspaces.workspace_label(self._kind(record, table)))
+
+
 class BoardTable(PrimaryModelTable):
     name = tables.Column(verbose_name=_("Name"), linkify=True)
+    workspace = WorkspaceColumn(verbose_name=_("Workspace"))
     tenant = tables.Column(verbose_name=_("Tenant"), linkify=True)
     # Counts are annotated from the viewer's restricted querysets (see views.BoardQuerysetMixin).
     status_count = columns.LinkedCountColumn(
@@ -75,6 +106,7 @@ class BoardTable(PrimaryModelTable):
             "id",
             "name",
             "slug",
+            "workspace",
             "tenant",
             "status_count",
             "milestone_count",
@@ -87,7 +119,16 @@ class BoardTable(PrimaryModelTable):
             "created",
             "last_updated",
         )
-        default_columns = ("pk", "name", "tenant", "open_task_count", "task_count", "milestone_count", "description")
+        default_columns = (
+            "pk",
+            "name",
+            "workspace",
+            "tenant",
+            "open_task_count",
+            "task_count",
+            "milestone_count",
+            "description",
+        )
 
 
 class TaskStatusTable(NetBoxTable):
@@ -167,6 +208,18 @@ class VisibleAssigneesColumn(columns.ManyToManyColumn):
         return super().value(value)
 
 
+class VisibleCreatorColumn(tables.Column):
+    """The task's creator, only if the viewer may see them (TaskTable.visible_people)."""
+
+    def render(self, value, record, table):
+        if record.created_by_id not in table.visible_people():
+            return self.default
+        return value
+
+    def value(self, value, record, table):
+        return value if record.created_by_id in table.visible_people() else ""
+
+
 class VisibleTeamColumn(tables.Column):
     """The team, only if the viewer may see it (TaskTable.visible_teams)."""
 
@@ -235,7 +288,7 @@ class TaskTable(NetBoxTable):
     start_date = columns.DateColumn(verbose_name=pgettext_lazy("netbox_planning", "Start"))
     due_date = columns.DateColumn(verbose_name=_("Due"))
     due_time = tables.Column(verbose_name=_("Due time"))
-    created_by = tables.Column(verbose_name=_("Created by"))
+    created_by = VisibleCreatorColumn(verbose_name=_("Created by"))
     closed_at = columns.DateTimeColumn(verbose_name=_("Closed"))
     description = columns.MarkdownColumn(verbose_name=_("Description"))
     tags = columns.TagColumn(url_name=f"{P}:task_list")
@@ -288,6 +341,7 @@ class TaskTable(NetBoxTable):
     def visible_people(self):
         if not hasattr(self, "_nbp_people"):
             ids = {person.pk for record in self._shown_records() for person in record.assignees.all()}
+            ids |= {record.created_by_id for record in self._shown_records()}
             self._nbp_people = visibility.visible_user_ids(self._viewer(), ids)
         return self._nbp_people
 
@@ -490,7 +544,14 @@ class PlannedChangeTable(NetBoxTable):
         target = record.object if record.object_id else None
         if target is None and record.created_object_id:
             model = record.object_type.model_class()
-            target = model.objects.filter(pk=record.created_object_id).first() if model else None
+            # The row is visible only with its created object (PlannedChangeQuerySet); restrict here as well.
+            user = getattr(current_request.get(), "user", None)
+            manager = model.objects if model else None
+            target = (
+                manager.restrict(user, "view").filter(pk=record.created_object_id).first()
+                if user is not None and manager is not None and hasattr(manager, "restrict")
+                else None
+            )
         if target is None:
             return _("New object") if not record.object_id else "—"
         url = target.get_absolute_url() if hasattr(target, "get_absolute_url") else None

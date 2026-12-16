@@ -161,6 +161,8 @@ class NestedImpactTest(MaintenanceIntegrationBase):
         self.see_sites("core")
         board = Board.objects.create(name="Ops", slug="ops")
         other = Board.objects.create(name="Other", slug="other")
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4); the Task constraint is what hides the other board's task.
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"], {"board__slug": "ops"})
         window = MaintenanceWindow.objects.create(name="W", starts_at=soon(24), ends_at=soon(25))
         for site in (self.core, self.secret):

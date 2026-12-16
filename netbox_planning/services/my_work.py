@@ -110,7 +110,12 @@ def bucket_filters(today, now_time, days):
     }
 
 
-def collect(user, scope=DEFAULT_SCOPE, *, now=None, limit=BUCKET_LIMIT):
+#: The workspace filter of My work: every board, or only boards of one workspace kind (services.workspaces).
+WORKSPACES = ("all", "personal", "team", "shared")
+DEFAULT_WORKSPACE = "all"
+
+
+def collect(user, scope=DEFAULT_SCOPE, *, now=None, limit=BUCKET_LIMIT, workspace=DEFAULT_WORKSPACE):
     """
     The user's work in five buckets, each with its total and its first ``limit`` tasks. A fixed number of queries
     for any number of tasks: one for all totals, one for the first rows of every bucket (a window function numbers
@@ -122,7 +127,11 @@ def collect(user, scope=DEFAULT_SCOPE, *, now=None, limit=BUCKET_LIMIT):
     days = lookahead_days()
     work = MyWork(scope=scope, today=local.date(), lookahead_days=days)
     filters = bucket_filters(local.date(), local.time(), days)
-    base = Task.objects.filter(pk__in=scope_queryset(user, scope).values("pk"))
+    base = scope_queryset(user, scope)
+    if workspace in WORKSPACES and workspace != DEFAULT_WORKSPACE:
+        from .workspaces import board_filter
+
+        base = base.filter(board_filter(workspace, "board__"))
     totals = base.aggregate(**{key: Count("pk", filter=condition) for key, condition in filters.items()})
     grouped = {key: [] for key in filters}
     if any(totals.values()) and limit > 0:
@@ -194,7 +203,7 @@ def _overdue(user, obj=None, *, now=None, limit=None):
     queryset = scope_queryset(user, "mine").overdue(local.date(), local.time())
     if obj is not None:
         queryset = queryset.filter(pk__in=_object_task_ids(user, obj))
-    rows = list(ordered(Task.objects.filter(pk__in=queryset.values("pk"))).values_list("pk", "due_date", "due_time"))
+    rows = list(ordered(queryset).values_list("pk", "due_date", "due_time"))
     dismissed = dict(
         TaskOverdueDismissal.objects.filter(user=user, task_id__in=[pk for pk, _date, _time in rows]).values_list(
             "task_id", "due_key"

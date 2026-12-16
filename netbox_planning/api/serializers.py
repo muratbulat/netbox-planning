@@ -40,7 +40,7 @@ from ..models import (
     TaskReference,
     TaskStatus,
 )
-from ..services import linking, maintenance
+from ..services import linking, maintenance, visibility, workspaces
 from ..utils.object_types import linkable_object_types
 from ..utils.permissions import can_view_object
 
@@ -92,9 +92,46 @@ class ReferenceAccessMixin:
                 for obj in values:
                     if not isinstance(obj, models.Model) or isinstance(obj, ContentType):
                         continue
-                    if not can_view_object(user, obj):
+                    if not self.may_reference(user, name, obj):
                         raise serializers.ValidationError({name: _(NOT_FOUND).format(id=obj.pk)})
         return super().validate(data)
+
+    def may_reference(self, user, name, obj):
+        return can_view_object(user, obj)
+
+
+class VisibleUsersMixin:
+    # Null the nested users of ``USER_FIELDS`` that the requester may not view (users.view_user; the requester
+    # always sees themself), like the task's creator and assignees (SECURITY_AND_PERMISSIONS 2b). The visible ids are
+    # computed once for every row of a list response.
+    USER_FIELDS = ()
+
+    def _visible_user_ids(self, instance):
+        cache = self.context.setdefault(f"_nbp_users_{type(self).__name__}", {"rows": set(), "ids": set()})
+        if instance.pk in cache["rows"]:
+            return cache["ids"]
+        parent_instance = getattr(getattr(self, "parent", None), "instance", None)
+        rows = [instance]
+        if parent_instance is not None and not isinstance(parent_instance, models.Model):
+            rows = [row for row in list(parent_instance) if isinstance(row, type(instance))] or rows
+        user = getattr(self.context.get("request"), "user", None)
+        ids = {getattr(row, f"{name}_id") for row in rows for name in self.USER_FIELDS}
+        cache["ids"] |= visibility.visible_user_ids(user, ids)
+        cache["rows"].update(row.pk for row in rows)
+        return cache["ids"]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if user is not None and user.is_active and user.is_superuser:
+            return data
+        present = [name for name in self.USER_FIELDS if data.get(name) is not None]
+        if present:
+            visible = self._visible_user_ids(instance)
+            for name in present:
+                if getattr(instance, f"{name}_id") not in visible:
+                    data[name] = None
+        return data
 
 
 class BoardSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
@@ -119,6 +156,17 @@ class BoardSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
             "last_updated",
         )
         brief_fields = ("id", "url", "display", "name", "slug", "description")
+
+    def may_reference(self, user, name, obj):
+        # A board's owner is its workspace: one the user may give boards (services.workspaces) is accepted without
+        # NetBox's view permission on owners, and the board's current owner is always accepted (it is unchanged).
+        # The workspace receiver checks the saved board again.
+        if name == "owner":
+            if self.instance is not None and getattr(self.instance, "owner_id", None) == obj.pk:
+                return True
+            if obj.pk in workspaces.assignable_owners(user):
+                return True
+        return super().may_reference(user, name, obj)
 
 
 class TaskStatusSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
@@ -265,7 +313,8 @@ class WindowTasksField(serializers.Field):
         return TaskSerializer(tasks, many=True, nested=True, context=self.context).data
 
 
-class MaintenanceWindowSerializer(ReferenceAccessMixin, PrimaryModelSerializer):
+class MaintenanceWindowSerializer(VisibleUsersMixin, ReferenceAccessMixin, PrimaryModelSerializer):
+    USER_FIELDS = ("created_by",)
     kind = ChoiceField(choices=MaintenanceKindChoices, required=False)
     status = ChoiceField(choices=MaintenanceStatusChoices, required=False)
     provider = ProviderSerializer(nested=True, required=False, allow_null=True, default=None)
@@ -527,7 +576,6 @@ class TaskSerializer(ReferenceAccessMixin, NetBoxModelSerializer):
 
     def _visible_sets(self, instance):
         from ..models import Board, MaintenanceWindow, Milestone, TaskStatus
-        from ..services import visibility
 
         cache = self.context.setdefault("_nbp_task_visibility", {"rows": set()})
         if instance.pk in cache["rows"]:
@@ -625,7 +673,7 @@ class TaskObjectSerializer(ChangeLogMessageSerializer, ValidatedModelSerializer)
             return data
         user = getattr(self.context.get("request"), "user", None)
         task = data.get("task")
-        if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
+        if task is not None and (user is None or not Task.objects.restrict(user, "change").filter(pk=task.pk).exists()):
             # Same message for invisible and unchangeable tasks.
             raise serializers.ValidationError({"task": _(NOT_FOUND).format(id=task.pk)})
         object_type, object_id = data.get("object_type"), data.get("object_id")
@@ -751,7 +799,8 @@ class WindowImpactSerializer(MaintenanceImpactSerializer):
 from . import schema  # noqa: E402,F401  (registers the OpenAPI extensions for the fields above)
 
 
-class PlannedChangeSerializer(NetBoxModelSerializer):
+class PlannedChangeSerializer(VisibleUsersMixin, NetBoxModelSerializer):
+    USER_FIELDS = ("created_by", "approved_by", "applied_by")
     """
     Planned changes (API_SPECIFICATION 4.1). Representation only: creates and updates go through
     ``services.planned_changes`` in the viewset (validation against the target's serializer, secret stripping,

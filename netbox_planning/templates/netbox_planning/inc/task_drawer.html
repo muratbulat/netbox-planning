@@ -46,8 +46,28 @@
             {% else %}
               {% if status_visible %}<span class="badge" style="background-color: #{{ task.status.color }}; color: {{ task.status.color|nbp_fgcolor }}">{{ task.status }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}
             {% endif %}
+            {% if editable.status or perms.core.view_objectchange %}
+              <div class="d-flex flex-wrap gap-2 small mt-1">
+                {% if complete_with_note_url %}
+                  <a href="{{ complete_with_note_url }}" data-testid="drawer-complete-with-note">{% trans "Complete with a note" %}</a>
+                {% endif %}
+                {% if editable.status %}
+                  <a href="{% url 'plugins:netbox_planning:task_edit' pk=task.pk %}?return_url={{ return_to|urlencode }}">{% trans "Change status with a note" %}</a>
+                {% endif %}
+                {% if perms.core.view_objectchange %}
+                  <a href="{% url 'plugins:netbox_planning:task_changelog' pk=task.pk %}">{% trans "Change history" %}</a>
+                {% endif %}
+              </div>
+            {% endif %}
           </td>
         </tr>
+        {# Closure: who completed or cancelled the task, when, and the note (services.tasks.closure) #}
+        {% if closure %}
+          <tr>
+            <th scope="row">{{ closure.label }}</th>
+            <td>{% include "netbox_planning/inc/task_closure.html" %}</td>
+          </tr>
+        {% endif %}
         {# Priority #}
         <tr>
           <th scope="row"><label for="nbp-drawer-priority">{% trans "Priority" %}</label></th>

@@ -7,7 +7,9 @@ from utilities.fields import ColorField
 
 from ..choices import TaskStatusGroupChoices
 from ..constants import DEFAULT_STATUSES
+from ..querysets import BoardScopedQuerySet, TaskStatusQuerySet
 from .mixins import NoModelDocsMixin
+from .scoping import change_scope, journal_scope
 
 __all__ = (
     "Board",
@@ -30,6 +32,10 @@ class Board(NoModelDocsMixin, PrimaryModel):
         verbose_name=_("tenant"),
     )
 
+    # Reverse lookups for journal and change-record permission constraints (models/scoping.py).
+    journal_entries = journal_scope("netbox_planning_board")
+    object_change_scope = change_scope("netbox_planning_board")
+
     clone_fields = ("tenant", "description")
 
     class Meta:
@@ -39,6 +45,25 @@ class Board(NoModelDocsMixin, PrimaryModel):
 
     def __str__(self):
         return self.name
+
+    @property
+    def workspace_kind(self):
+        """
+        The kind of the board's workspace (services.workspaces: personal, team, shared, custom, empty, unset), from
+        the owner's membership. A label only: it grants and hides nothing. Lists set ``_workspace_kind`` in bulk.
+        """
+        if getattr(self, "_workspace_kind", None) is None or getattr(self, "_workspace_owner", None) != self.owner_id:
+            from ..services.workspaces import classify
+
+            self._workspace_kind = classify(self.owner_id)
+            self._workspace_owner = self.owner_id
+        return self._workspace_kind
+
+    @property
+    def workspace_label(self):
+        from ..services.workspaces import workspace_label
+
+        return workspace_label(self.workspace_kind)
 
     def save(self, *args, **kwargs):
         creating = self._state.adding
@@ -97,6 +122,10 @@ class TaskStatus(NoModelDocsMixin, NetBoxModel):
     )
     description = models.CharField(verbose_name=_("description"), max_length=200, blank=True)
 
+    objects = TaskStatusQuerySet.as_manager()
+    journal_entries = journal_scope("netbox_planning_taskstatus")
+    object_change_scope = change_scope("netbox_planning_taskstatus")
+
     clone_fields = ("board", "group", "color", "weight")
 
     class Meta:
@@ -133,11 +162,29 @@ class TaskStatus(NoModelDocsMixin, NetBoxModel):
         return self.board_id is None
 
     def clean(self):
+        """
+        A status in use keeps its board (also not becoming a template, board=NULL) and its open or closed meaning:
+        its tasks' ``closed_at``, completion record and notifications were set for the group they entered. Renaming,
+        recolouring and switching between open groups stay possible.
+        """
         super().clean()
-        if self.pk and self.board_id is not None:
-            original = TaskStatus.objects.filter(pk=self.pk).values_list("board_id", flat=True).first()
-            if original is not None and original != self.board_id and self.tasks.exists():
-                raise ValidationError({"board": _("A status with tasks cannot move to another board.")})
+        stored = TaskStatus.objects.filter(pk=self.pk).values("board_id", "group").first() if self.pk else None
+        if stored is None:
+            return
+        moved = stored["board_id"] != self.board_id
+        regrouped = stored["group"] != self.group and (
+            stored["group"] in TaskStatusGroupChoices.CLOSED or self.group in TaskStatusGroupChoices.CLOSED
+        )
+        if not (moved or regrouped) or not self.tasks.exists():
+            return
+        errors = {}
+        if moved:
+            errors["board"] = _("A status with tasks cannot move to another board.")
+        if regrouped:
+            errors["group"] = _(
+                "A status with tasks can only switch between open groups; move its tasks to another status first."
+            )
+        raise ValidationError(errors)
 
 
 class Milestone(NoModelDocsMixin, NetBoxModel):
@@ -150,7 +197,17 @@ class Milestone(NoModelDocsMixin, NetBoxModel):
     weight = models.PositiveSmallIntegerField(verbose_name=_("weight"), default=100)
     description = models.CharField(verbose_name=_("description"), max_length=200, blank=True)
 
+    objects = BoardScopedQuerySet.as_manager()
+    journal_entries = journal_scope("netbox_planning_milestone")
+    object_change_scope = change_scope("netbox_planning_milestone")
+
     clone_fields = ("board", "color", "weight")
+
+    def clean(self):
+        super().clean()
+        original = Milestone.objects.filter(pk=self.pk).values_list("board_id", flat=True).first() if self.pk else None
+        if original is not None and original != self.board_id and self.tasks.exists():
+            raise ValidationError({"board": _("A milestone with tasks cannot move to another board.")})
 
     class Meta:
         ordering = ("board", "weight", "due_date", "name")

@@ -6,6 +6,7 @@ from django.forms.models import ModelChoiceIterator
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from extras.models import Tag
+from netbox.context import current_request
 from netbox.forms import (
     NetBoxModelBulkEditForm,
     NetBoxModelFilterSetForm,
@@ -18,7 +19,7 @@ from netbox.forms import (
 )
 from netbox.forms.mixins import ChangelogMessageMixin
 from tenancy.models import Tenant
-from users.models import Group, User
+from users.models import Group, Owner, User
 from utilities.exceptions import AbortRequest
 from utilities.forms import BOOLEAN_WITH_BLANK_CHOICES, add_blank_choice
 from utilities.forms.fields import (
@@ -47,6 +48,7 @@ from .choices import (
     TaskPriorityChoices,
     TaskReferenceSchemeChoices,
     TaskStatusGroupChoices,
+    WorkspaceChoices,
 )
 from .models import (
     Board,
@@ -58,8 +60,10 @@ from .models import (
     TaskReference,
     TaskStatus,
 )
+from .services import assignments as assignment_service
 from .services import linking as linking_service
 from .services import maintenance as maintenance_service
+from .services import workspaces as workspace_service
 from .utils.object_types import linkable_object_types
 from .utils.permissions import can_view_object
 
@@ -68,15 +72,116 @@ from .utils.permissions import can_view_object
 #
 
 
+WORKSPACE_GROUP_LABELS = {
+    workspace_service.PERSONAL: pgettext_lazy("workspace", "Personal"),
+    workspace_service.TEAM: pgettext_lazy("workspace", "Team"),
+    workspace_service.SHARED: pgettext_lazy("workspace", "Shared"),
+    workspace_service.CUSTOM: _("Other owners"),
+    workspace_service.EMPTY: _("Other owners"),
+}
+
+
 class BoardForm(PrimaryModelForm):
+    """
+    The board's owner is chosen as a *workspace* (services.workspaces): only the workspaces the user may give a board
+    are offered, whoever may view the Owner objects. NetBox's own owner and owner group fields are replaced, so the
+    choice is not limited to (or widened by) the user's permission to view owners. The services.workspaces receiver
+    checks the saved board again, so the form is a convenience, not the guard.
+    """
+
     slug = SlugField()
     tenant = DynamicModelChoiceField(label=_("Tenant"), queryset=Tenant.objects.all(), required=False)
+    owner_group = None
+    owner = None
+    workspace = forms.ChoiceField(
+        label=_("Workspace"),
+        required=False,
+        help_text=_(
+            "The owner whose members the board is for. Who may open the board is decided by the permissions your "
+            "administrator configured for this owner."
+        ),
+    )
 
-    fieldsets = (FieldSet("name", "slug", "tenant", "description", "tags", name=_("Board")),)
+    fieldsets = (
+        FieldSet("name", "slug", "tenant", "description", "tags", name=_("Board")),
+        FieldSet("workspace", name=_("Workspace")),
+    )
 
     class Meta:
         model = Board
-        fields = ("name", "slug", "tenant", "description", "owner", "comments", "tags")
+        fields = ("name", "slug", "tenant", "description", "comments", "tags")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = current_request.get()
+        self._user = getattr(request, "user", None)
+        self._personal = False
+        editing = self.instance.pk is not None
+        current = self.instance.owner_id if editing else None
+        entries = workspace_service.workspace_choices(self._user, current, editing=editing)
+        self._values = {value for value, _label, _kind in entries}
+        grouped, flat = {}, []
+        for value, label, kind in entries:
+            if value == "current":
+                label = _("Current owner ({kind})").format(kind=workspace_service.workspace_label(kind))
+            if value in ("", "current"):
+                flat.append((value, label))
+            else:
+                grouped.setdefault(WORKSPACE_GROUP_LABELS.get(kind, _("Other owners")), []).append((value, label))
+        field = self.fields["workspace"]
+        field.choices = [*([("", "---------")] if "" not in self._values else []), *flat, *grouped.items()]
+        field.required = "" not in self._values
+        if editing:
+            if current is None:
+                field.initial = ""
+            elif "personal" in self._values and current == workspace_service.personal_owner_id(self._user):
+                field.initial = "personal"
+            else:
+                field.initial = f"owner:{current}" if f"owner:{current}" in self._values else "current"
+            if not workspace_service.may_transfer(self._user) and not getattr(self._user, "is_superuser", False):
+                field.disabled = True
+                field.help_text = _("Changing the workspace of an existing board needs the transfer permission.")
+        else:
+            selectable = [value for value in self._values if value not in ("", "current")]
+            if len(selectable) == 1:
+                field.initial = selectable[0]
+        if not editing and not self._values:
+            field.help_text = _("You have no workspace to create boards in. Ask your administrator for access.")
+
+    def clean_workspace(self):
+        value = self.cleaned_data.get("workspace") or ""
+        if self.fields["workspace"].disabled:
+            return value
+        if value not in self._values:
+            raise ValidationError(_(workspace_service.NOT_FOUND))
+        if value == "personal":
+            try:
+                workspace_service.personal_owner(self._user, create=False)
+            except workspace_service.AmbiguousPersonalOwner:
+                raise ValidationError(_(workspace_service.AMBIGUOUS)) from None
+        return value
+
+    def clean(self):
+        super().clean()
+        if self.fields["workspace"].disabled or "workspace" not in self.cleaned_data:
+            return self.cleaned_data
+        value = self.cleaned_data["workspace"]
+        self._personal = value == "personal"
+        if value.startswith("owner:"):
+            self.instance.owner = Owner.objects.get(pk=int(value.split(":", 1)[1]))
+        elif value == "":
+            self.instance.owner = None
+        return self.cleaned_data
+
+    def save(self, *args, **kwargs):
+        if self._personal:
+            try:
+                self.instance.owner = workspace_service.personal_owner(self._user)
+            except workspace_service.AmbiguousPersonalOwner:
+                raise AbortRequest(_(workspace_service.AMBIGUOUS)) from None
+            except workspace_service.PersonalOwnerConfigError:
+                raise AbortRequest(_(workspace_service.NO_GROUP)) from None
+        return super().save(*args, **kwargs)
 
 
 class BoardImportForm(PrimaryModelImportForm):
@@ -97,7 +202,12 @@ class BoardBulkEditForm(PrimaryModelBulkEditForm):
 
 class BoardFilterForm(PrimaryModelFilterSetForm):
     model = Board
-    fieldsets = (FieldSet("q", "filter_id", "tag"), FieldSet("tenant_id", name=_("Tenancy")))
+    fieldsets = (
+        FieldSet("q", "filter_id", "tag"),
+        FieldSet("workspace", name=_("Workspace")),
+        FieldSet("tenant_id", name=_("Tenancy")),
+    )
+    workspace = forms.MultipleChoiceField(choices=WorkspaceChoices, required=False, label=_("Workspace"))
     tenant_id = DynamicModelMultipleChoiceField(queryset=Tenant.objects.all(), required=False, label=_("Tenant"))
     tag = TagFilterField(model)
 
@@ -327,6 +437,11 @@ class TaskForm(NetBoxModelForm):
         self._link_type = content_type
         return model.objects.restrict(user, "view").filter(pk=object_id).first()
 
+    def clean_assignees(self):
+        users = self.cleaned_data.get("assignees")
+        assignment_service.check_form_assignees(self.instance, users)
+        return users
+
     def clean(self):
         super().clean()
         if self.instance.pk is not None or not self._link_requested():
@@ -436,9 +551,12 @@ class TaskBulkEditForm(NetBoxModelBulkEditForm):
 
 class TaskFilterForm(NetBoxModelFilterSetForm):
     model = Task
+    workspace = forms.MultipleChoiceField(choices=WorkspaceChoices, required=False, label=_("Workspace"))
     fieldsets = (
         FieldSet("q", "filter_id", "tag"),
-        FieldSet("board_id", "status_id", "status_group", "is_open", "priority", "milestone_id", name=_("Task")),
+        FieldSet(
+            "board_id", "workspace", "status_id", "status_group", "is_open", "priority", "milestone_id", name=_("Task")
+        ),
         FieldSet("assignee_id", "unassigned", "team_id", name=pgettext_lazy("netbox_planning", "Assignment")),
         FieldSet("due_after", "due_before", "has_due_date", "maintenance_window_id", name=_("Schedule")),
         FieldSet("tenant_id", "source", name=_("Other")),
@@ -523,7 +641,7 @@ class TaskObjectForm(ChangelogMessageMixin, GenericObjectFormMixin, forms.ModelF
                     {"object": _("You do not have permission to view this object, so it cannot be linked.")}
                 )
             self.instance.object = target
-        if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
+        if task is not None and (user is None or not Task.objects.restrict(user, "change").filter(pk=task.pk).exists()):
             raise ValidationError({"task": _("You need permission to change this task to link objects to it.")})
         return self.cleaned_data
 
@@ -591,7 +709,7 @@ class TaskObjectLinkForm(ChangelogMessageMixin, forms.ModelForm):
         objects = self.cleaned_data.get("objects")
         if self.is_bound and not objects and "objects" not in self.errors:
             self.add_error("objects", _("Choose at least one object."))
-        if task is not None and (user is None or not user.has_perm("netbox_planning.change_task", task)):
+        if task is not None and (user is None or not Task.objects.restrict(user, "change").filter(pk=task.pk).exists()):
             raise ValidationError({"task": _("You need permission to change this task to link objects to it.")})
         if objects and (user is None or any(not can_view_object(user, obj) for obj in objects)):
             # Also reported for objects that do not exist, so nothing is disclosed.
@@ -991,8 +1109,15 @@ class KanbanFilterForm(forms.Form):
 
     STATE_CHOICES = (("all", _("All tasks")), ("open", _("Open")), ("closed", _("Completed")))
 
-    q = forms.CharField(label=_("Search"), required=False, max_length=200)
-    state = forms.ChoiceField(label=_("State"), choices=STATE_CHOICES, required=False)
+    q = forms.CharField(
+        label=_("Search"),
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(attrs={"type": "search", "placeholder": _("Search tasks…"), "autocomplete": "off"}),
+    )
+    # "State" alone is translated by NetBox core as a region ("Eyalet"): the context keeps the plugin's meaning
+    # (open or completed tasks; "Status" is the column).
+    state = forms.ChoiceField(label=pgettext_lazy("open or completed", "State"), choices=STATE_CHOICES, required=False)
     mine = forms.BooleanField(label=_("Assigned to me"), required=False)
     unassigned = forms.BooleanField(label=_("Unassigned"), required=False)
     assignee_id = _UserChoiceField(label=_("Assignees"), queryset=User.objects.none(), required=False)
@@ -1021,11 +1146,68 @@ class KanbanFilterForm(forms.Form):
         self.fields["status_id"].queryset = TaskStatus.objects.restrict(user, "view").filter(board=board)
         self.fields["milestone_id"].queryset = Milestone.objects.restrict(user, "view").filter(board=board)
         self.fields["tag"].queryset = Tag.objects.restrict(user, "view").order_by("name")
-        for field in self.fields.values():
+        for name, field in self.fields.items():
             if isinstance(field.widget, (forms.SelectMultiple, forms.Select)):
                 field.widget.attrs.setdefault("class", "form-select")
+                if name in self.PLACEHOLDERS:
+                    field.widget.attrs["placeholder"] = self.PLACEHOLDERS[name]
             elif isinstance(field.widget, forms.TextInput):
                 field.widget.attrs.setdefault("class", "form-control")
+
+    #: Placeholders of the filter panel's selects (TomSelect shows them while nothing is chosen).
+    PLACEHOLDERS = {
+        "priority": _("Any priority"),
+        "status_id": _("Any status"),
+        "milestone_id": _("Any milestone"),
+        "tag": _("Any tag"),
+        "assignee_id": _("Anyone"),
+        "team_id": _("Any team"),
+    }
+    #: The filter panel's fields, in order (the search box and "Assigned to me" are also in the toolbar).
+    PANEL_FIELDS = ("state", "priority", "status_id", "milestone_id", "tag", "assignee_id", "team_id")
+
+    def chips(self, query):
+        """
+        The active filters as ``[(name, label, value, remove_query)]``, one per chosen value, for the chips under the
+        toolbar. Values come from the cleaned data, so they are the choices the viewer may view (a hidden or unknown
+        value in the URL is ignored and never named). ``remove_query`` is ``query`` without that value (and without
+        ``task``); the other filters stay.
+        """
+        self.is_valid()
+        data = getattr(self, "cleaned_data", {})
+        chips = []
+
+        def without(name, value=None):
+            rest = query.copy()
+            rest.pop("task", None)
+            if value is None:
+                rest.pop(name, None)
+            else:
+                rest.setlist(name, [v for v in rest.getlist(name) if v != value])
+            return rest.urlencode()
+
+        if (data.get("q") or "").strip():
+            chips.append(("q", self.fields["q"].label, data["q"].strip(), without("q")))
+        if data.get("state") in ("open", "closed"):
+            chips.append(
+                ("state", self.fields["state"].label, dict(self.STATE_CHOICES)[data["state"]], without("state"))
+            )
+        for name in self.PANEL_FIELDS[1:]:
+            if name not in self.fields or not data.get(name):
+                continue
+            field = self.fields[name]
+            if name == "priority":
+                labels = dict(TaskPriorityChoices)
+                for value in data[name]:
+                    chips.append((name, field.label, labels.get(value, value), without(name, value)))
+                continue
+            key = field.to_field_name or "pk"
+            for obj in data[name]:
+                chips.append((name, field.label, field.label_from_instance(obj), without(name, str(getattr(obj, key)))))
+        for name in ("mine", "unassigned"):
+            if data.get(name):
+                chips.append((name, "", self.fields[name].label, without(name)))
+        return chips
 
     def filters(self):
         """BoardFilters from the valid fields (invalid ones are ignored and shown as errors)."""
@@ -1198,6 +1380,11 @@ class TaskFieldForm(forms.ModelForm):
                 mapped.setdefault(name if name in self.fields else NON_FIELD_ERRORS, []).extend(errors)
             error = ValidationError(mapped)
         super().add_error(field, error)
+
+    def clean_assignees(self):
+        users = self.cleaned_data.get("assignees")
+        assignment_service.check_form_assignees(self.instance, users)
+        return users
 
     def _hidden_values(self, name):
         current = getattr(self.instance, name).all()

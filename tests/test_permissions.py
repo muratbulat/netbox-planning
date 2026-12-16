@@ -175,12 +175,22 @@ class TaskFormReferenceTest(PlanningPermissionTestBase):
         self.assertHttpStatus(response, 200)
         self.assertFalse(Task.objects.filter(title="new-task").exists())
         self.grant(User, ["view"])
+        # Viewing the user is not enough: the assignee must be able to view the task (assignment is not visibility).
+        response = self.client.post(url("task_add"), data)
+        self.assertHttpStatus(response, 200)
+        self.assertFalse(Task.objects.filter(title="new-task").exists())
+        for model in (Board, Task):
+            perm = ObjectPermission.objects.create(name=f"other {model.__name__}", actions=["view"])
+            perm.object_types.add(ObjectType.objects.get_for_model(model))
+            perm.users.add(self.other_user)
         self.assertHttpStatus(self.client.post(url("task_add"), data), 302)
+        self.assertEqual(list(Task.objects.get(title="new-task").assignees.all()), [self.other_user])
 
 
 class LinkedObjectVisibilityTest(PlanningPermissionTestBase):
     def setUp(self):
         super().setUp()
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"])
         self.grant(TaskObject, ["view", "delete"])
         self.grant(Site, ["view"], {"slug": "site-visible"})
@@ -226,6 +236,7 @@ class LinkedObjectVisibilityTest(PlanningPermissionTestBase):
 class LinkCreationUITest(PlanningPermissionTestBase):
     def setUp(self):
         super().setUp()
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(TaskObject, ["add", "view"])
         self.grant(Task, ["view", "change"])
         self.grant(Site, ["view"], {"slug": "site-visible"})
@@ -262,6 +273,7 @@ class LinkCreationUITest(PlanningPermissionTestBase):
 
 class APIPermissionTest(PlanningPermissionTestBase):
     def test_list_and_detail_respect_tenant_constraint(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"], ACME)
         client = self.api()
         response = client.get(reverse("plugins-api:netbox_planning-api:task-list"))
@@ -301,6 +313,7 @@ class APIPermissionTest(PlanningPermissionTestBase):
         self.assertFalse(Task.objects.filter(title="y").exists())
 
     def test_task_object_api_hides_links_to_hidden_objects(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"])
         self.grant(TaskObject, ["view"])
         self.grant(Site, ["view"], {"slug": "site-visible"})
@@ -316,6 +329,7 @@ class APIPermissionTest(PlanningPermissionTestBase):
         self.assertEqual(filtered.json()["count"], 0)
 
     def test_cannot_link_hidden_or_missing_object_via_api(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view", "change"])
         self.grant(TaskObject, ["view", "add"])
         self.grant(Site, ["view"], {"slug": "site-visible"})
@@ -339,6 +353,7 @@ class APIPermissionTest(PlanningPermissionTestBase):
         self.assertEqual(ok.status_code, 201, ok.content)
 
     def test_link_requires_change_on_task_via_api(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"])
         self.grant(TaskObject, ["view", "add"])
         self.grant(Site, ["view"])
@@ -351,6 +366,7 @@ class APIPermissionTest(PlanningPermissionTestBase):
         self.assertEqual(response.status_code, 400)
 
     def test_denied_object_types_cannot_be_linked(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view", "change"])
         self.grant(TaskObject, ["view", "add"])
         self.grant(User, ["view"])

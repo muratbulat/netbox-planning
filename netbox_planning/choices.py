@@ -1,4 +1,5 @@
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from utilities.choices import ChoiceSet
 
 __all__ = (
@@ -8,6 +9,7 @@ __all__ = (
     "TaskPriorityChoices",
     "TaskReferenceSchemeChoices",
     "TaskStatusGroupChoices",
+    "WorkspaceChoices",
 )
 
 
@@ -176,3 +178,21 @@ class PlannedChangeStateChoices(ChoiceSet):
     OPEN = (PLANNED, APPROVED, FAILED)
     #: History: immutable, never deleted.
     FINAL = (APPLIED, CANCELLED)
+    #: May be deleted, directly or with their task; every other state is a decision or a record that is kept.
+    DELETABLE = (PLANNED, FAILED)
+
+
+class WorkspaceChoices(ChoiceSet):
+    """The ``workspace`` filter of boards, tasks and My work (services.workspaces.FILTERS)."""
+
+    PERSONAL = "personal"
+    TEAM = "team"
+    SHARED = "shared"
+    UNSET = "unset"
+
+    CHOICES = (
+        (PERSONAL, pgettext_lazy("workspace", "Personal")),
+        (TEAM, pgettext_lazy("workspace", "Team")),
+        (SHARED, pgettext_lazy("workspace", "Shared")),
+        (UNSET, _("Owner not set")),
+    )

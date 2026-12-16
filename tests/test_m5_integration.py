@@ -46,6 +46,7 @@ class IntegrationBase(TestCase):
 
         self.task = task
         self.overdue = task("Overdue task", due=self.today - 3 * DAY)
+        self.grant(Board, ["view"], {"slug": "noc"})  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"], {"board__slug": "noc"})
         self.grant(TaskObject, ["view"])
         self.grant(Site, ["view"])

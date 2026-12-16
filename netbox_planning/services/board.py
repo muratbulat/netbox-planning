@@ -174,6 +174,10 @@ class Column:
     def is_closed(self):
         return self.status.group in TaskStatusGroupChoices.CLOSED
 
+    @property
+    def is_cancelled(self):
+        return self.status.group == TaskStatusGroupChoices.CANCELLED
+
 
 def initials(user):
     name = (user.get_full_name() or user.username or "?").split()
@@ -218,6 +222,13 @@ def decorate(user, tasks):
     ):
         if link.object is not None:
             links[link.task_id].append(link)
+    # Done or Cancelled only for statuses the viewer may view (otherwise "Closed"); no query without closed tasks.
+    closed_statuses = {task.status_id for task in tasks if task.is_closed}
+    visible_closed = (
+        set(TaskStatus.objects.restrict(user, "view").filter(pk__in=closed_statuses).values_list("pk", flat=True))
+        if closed_statuses
+        else set()
+    )
     references = defaultdict(list)
     for task_id, identifier in (
         TaskReference.objects.restrict(user, "view")
@@ -235,7 +246,7 @@ def decorate(user, tasks):
         task.card = Card(
             editable=task.pk in editable,
             etag=etag(task),
-            schedule=schedule_label(task, today, now_time, closed_on),
+            schedule=schedule_label(task, today, now_time, closed_on, task.status_id in visible_closed),
             people=[(initials(person), person.get_full_name() or person.username) for person in people[:MAX_PEOPLE]],
             people_more=max(0, len(people) - MAX_PEOPLE),
             assigned_to_me=any(person.pk == user.pk for person in task.assignees.all()),

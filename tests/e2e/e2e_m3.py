@@ -267,7 +267,7 @@ with sync_playwright() as pw:
         ),
     )
     colours = page.eval_on_selector_all(
-        "[data-testid=kanban-column] .nbp-status-badge", "e => e.map(x => getComputedStyle(x).backgroundColor)"
+        "[data-testid=kanban-column] .nbp-status-dot", "e => e.map(x => getComputedStyle(x).backgroundColor)"
     )
     check(
         "board: column colours come from the statuses",
@@ -279,17 +279,17 @@ with sync_playwright() as pw:
         ),
     )
     contrast = page.evaluate(
-        r"""() => [...document.querySelectorAll('[data-testid=kanban-column] .nbp-status-badge')].map(el => {
+        r"""() => [...document.querySelectorAll('[data-testid=kanban-column] .nbp-column-title')].map(el => {
             const lum = (c) => { const v = c.match(/\d+/g).slice(0, 3).map(Number).map(x => { x /= 255;
                 return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
                 return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-            const style = getComputedStyle(el), inner = getComputedStyle(el.firstElementChild || el);
-            const a = lum(style.backgroundColor), b = lum(inner.color);
+            const column = el.closest('.nbp-column');
+            const a = lum(getComputedStyle(column).backgroundColor), b = lum(getComputedStyle(el).color);
             return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 10) / 10; })"""
     )
     check(
-        "board: column header text is readable on its colour (contrast at least 3:1)",
-        lambda: (all(c >= 3 for c in contrast), contrast),
+        "board: column titles are readable on the column (contrast at least 4.5:1)",
+        lambda: (all(c >= 4.5 for c in contrast), contrast),
     )
     check(
         "board: counts match the cards (2, 5, 2, 1, 0, 1)",
@@ -391,7 +391,8 @@ with sync_playwright() as pw:
             and page.locator("[data-testid=kanban-card-menu]").count() == 0
             and page.locator(".nbp-quick-add").count() == 0
             and page.locator("[data-testid=kanban-add-task]").count() == 0
-            and page.locator(".nbp-add-column").count() == 0,
+            and page.locator("[data-testid=kanban-more]").count() == 0
+            and page.locator("#nbp-add-column-form").count() == 0,
             "",
         ),
     )
@@ -563,9 +564,8 @@ with sync_playwright() as pw:
         ),
     )
     go(page, BOARD)
-    page.check("#nbp-filter-mine")
     with page.expect_navigation():
-        page.locator("#nbp-board-filters button[type=submit]").click()
+        page.locator("[data-testid=kanban-my-tasks]").click()
     page.wait_for_load_state("networkidle")
     mine = sorted(t for s in STATUS for t in titles(page, s))
     check(
@@ -712,8 +712,8 @@ with sync_playwright() as pw:
 
     # ================================================================ quick-add (admin)
     go(page, BOARD)
+    column(page, "review").locator(".nbp-quick-add-footer").click()  # the input opens on demand
     box = column(page, "review").locator(".nbp-quick-add input[name=title]")
-    box.click()
     box.fill("K Quick one")
     page.keyboard.press("Enter")
     page.wait_for_selector("[data-testid=kanban-card][data-title='K Quick one']")

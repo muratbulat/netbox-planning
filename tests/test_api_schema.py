@@ -103,6 +103,7 @@ class SchemaMatchesResponsesTest(MaintenanceIntegrationBase):
         super().setUp()
         self.grant_windows("view")
         self.grant_impacts("view")
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"])
         self.see_sites("core")
         self.window = MaintenanceWindow.objects.create(name="Splice", starts_at=soon(24), ends_at=soon(26))

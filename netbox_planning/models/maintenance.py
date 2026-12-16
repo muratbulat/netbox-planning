@@ -132,6 +132,8 @@ class MaintenanceWindow(NoModelDocsMixin, PrimaryModel):
                 errors["etr"] = _("Estimated restoration applies only to outages; set an end time for maintenance.")
         if self.starts_at and self.ends_at and self.ends_at < self.starts_at:
             errors["ends_at"] = _("Ends before it starts.")
+        if self.starts_at and self.etr and self.etr < self.starts_at:
+            errors.setdefault("etr", _("Ends before it starts."))  # an ETR before the start breaks effective_end
         if errors:
             raise ValidationError(errors)
 

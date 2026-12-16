@@ -1,0 +1,5 @@
+{% extends "ui/panels/_base.html" %}
+{# TaskClosurePanel: the task's closure (services.tasks.closure), titled with its outcome. #}
+{% block panel_content %}
+  <div class="card-body">{% include "netbox_planning/inc/task_closure.html" %}</div>
+{% endblock panel_content %}

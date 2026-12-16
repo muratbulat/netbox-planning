@@ -246,33 +246,148 @@
     if (focusTarget) focusTarget.focus();
   });
 
-  // ---------------------------------------------------------------- quick-add
-  for (const button of document.querySelectorAll(".nbp-quick-add-open")) {
-    button.addEventListener("click", () => {
-      const input = document.getElementById(`nbp-quick-add-${button.dataset.status}`);
-      if (input) {
-        input.scrollIntoView({ block: "nearest" });
-        input.focus();
+  // ---------------------------------------------------------------- layout and display options
+  const board = document.querySelector(".nbp-board");
+  const row = document.querySelector(".nbp-columns");
+  board.classList.add("nbp-js");
+
+  // Desktop: the columns take the height left in the window, so each column scrolls its own cards and the headers
+  // and quick-add stay in view. Small screens keep the natural page scroll.
+  const wide = window.matchMedia("(min-width: 768px)");
+  function fit() {
+    if (!row) return;
+    if (!wide.matches) {
+      row.style.height = "";
+      return;
+    }
+    const top = row.getBoundingClientRect().top + window.scrollY;
+    row.style.height = `${Math.max(window.innerHeight - top - 16, 384)}px`;
+  }
+  fit();
+  window.addEventListener("resize", fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById("nbp-board-filters"));
+  // NetBox's navigation on narrow screens opens above the content (a Bootstrap collapse): fit again after it moves.
+  document.addEventListener("shown.bs.collapse", fit);
+  document.addEventListener("hidden.bs.collapse", fit);
+
+  // Display options are the viewer's NetBox user preferences (PATCH /api/users/config/, like NetBox's table
+  // configuration); they apply at once and the server renders them on the next visit.
+  function applyDisplay(key, value) {
+    if (key === "hide_empty") {
+      const anyFilled = document.querySelector(".nbp-column[data-status]:not(.nbp-column-vacant)") !== null;
+      board.classList.toggle("nbp-hide-empty", Boolean(value) && anyFilled);
+    } else if (key === "hide_closed") {
+      board.classList.toggle("nbp-hide-closed", Boolean(value) && !config.closedOnly);
+    } else if (key === "density") {
+      board.classList.toggle("nbp-compact", value === "compact");
+    }
+  }
+
+  async function saveDisplay(key, value) {
+    if (!config.displayUrl) return;
+    const data = config.displayPreference.split(".").reduceRight((inner, part) => ({ [part]: inner }), { [key]: value });
+    try {
+      const response = await fetch(config.displayUrl, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRFToken": config.csrfToken },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) notify(S.displayFailed, "warning");
+    } catch (err) {
+      notify(S.displayFailed, "warning");
+    }
+  }
+
+  for (const input of document.querySelectorAll("[data-display]")) {
+    input.addEventListener("change", () => {
+      const key = input.dataset.display;
+      let value;
+      if (key === "density") {
+        if (!input.checked) return;
+        value = input.value;
+      } else {
+        value = input.hasAttribute("data-invert") ? !input.checked : input.checked;
       }
+      applyDisplay(key, value);
+      saveDisplay(key, value);
     });
+  }
+
+  // ---------------------------------------------------------------- column management (toolbar ⋮ menu)
+  // Opening the menu puts the cursor in "Add column"; one submission at a time (a normal POST and redirect).
+  const more = document.getElementById("nbp-board-more");
+  const columnName = document.getElementById("nbp-add-column-name");
+  if (more && columnName) more.addEventListener("shown.bs.dropdown", () => columnName.focus());
+  const columnForm = document.getElementById("nbp-add-column-form");
+  if (columnForm) {
+    columnForm.addEventListener("submit", (event) => {
+      if (columnForm.dataset.busy) {
+        event.preventDefault();
+        return;
+      }
+      columnForm.dataset.busy = "1";
+    });
+  }
+
+  // ---------------------------------------------------------------- quick-add
+  // The column's "Add task" (footer) and "+" (header) open its title input; Enter adds, Escape cancels. Without
+  // JavaScript the input is always visible and posts a normal form.
+  const footerFor = (form) => form.parentElement.querySelector(".nbp-quick-add-footer");
+  const openersFor = (statusId) => document.querySelectorAll(`.nbp-quick-add-open[data-status="${statusId}"]`);
+
+  function openQuickAdd(statusId) {
+    const form = document.getElementById(`nbp-quick-add-form-${statusId}`);
+    if (!form) return;
+    form.classList.add("nbp-open");
+    const footer = footerFor(form);
+    if (footer) footer.hidden = true;
+    for (const opener of openersFor(statusId)) opener.setAttribute("aria-expanded", "true");
+    const input = form.querySelector("input[name=title]");
+    input.scrollIntoView({ block: "nearest" });
+    input.focus();
+  }
+
+  function closeQuickAdd(form, restoreFocus) {
+    const input = form.querySelector("input[name=title]");
+    form.classList.remove("nbp-open");
+    input.value = "";
+    input.classList.remove("is-invalid");
+    form.querySelector(".nbp-quick-add-error").textContent = "";
+    const footer = footerFor(form);
+    if (footer) footer.hidden = false;
+    for (const opener of openersFor(form.dataset.status)) opener.setAttribute("aria-expanded", "false");
+    if (restoreFocus && footer) footer.focus();
+  }
+
+  for (const button of document.querySelectorAll(".nbp-quick-add-open")) {
+    button.addEventListener("click", () => openQuickAdd(button.dataset.status));
   }
 
   for (const form of document.querySelectorAll(".nbp-quick-add")) {
     const input = form.querySelector("input[name=title]");
     const error = form.querySelector(".nbp-quick-add-error");
     const statusId = form.dataset.status;
+    let busy = false; // one request at a time: a second Enter while the first is pending does nothing
     input.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        input.value = "";
-        input.classList.remove("is-invalid");
-        input.blur();
+        event.preventDefault();
+        closeQuickAdd(form, true);
       }
+    });
+    input.addEventListener("blur", () => {
+      // Leaving an empty input closes it; typed text (or a shown error) stays until Escape or Enter.
+      setTimeout(() => {
+        if (!busy && !input.value.trim() && document.activeElement !== input) closeQuickAdd(form, false);
+      }, 150);
     });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const title = input.value.trim();
-      if (!title) return; // an empty title does nothing
+      if (!title || busy) return; // an empty title does nothing
       input.classList.remove("is-invalid");
+      busy = true;
+      input.readOnly = true;
       let response;
       try {
         response = await fetch(form.action, {
@@ -285,6 +400,9 @@
         error.textContent = fmt(S.addFailed, { errors: "" });
         input.classList.add("is-invalid");
         return;
+      } finally {
+        busy = false;
+        input.readOnly = false;
       }
       const data = await jsonOf(response);
       if (response.status === 201 && data) {

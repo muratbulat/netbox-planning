@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 from core.signals import clear_events
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import router, transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
@@ -29,6 +29,7 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 from netbox.views import generic
+from utilities.exceptions import AbortRequest
 from utilities.views import ContentTypePermissionRequiredMixin, ViewTab, register_model_view
 
 from . import forms
@@ -54,6 +55,28 @@ __all__ = (
 
 #: Largest ``offset`` accepted by the paging endpoints (the column's size is bounded by smallint-sized weights).
 MAX_OFFSET = 1_000_000
+
+#: The board's display options (Display menu), kept in the viewer's NetBox user preferences (``UserConfig``, written by
+#: board.js through NetBox's own ``PATCH /api/users/config/``, as NetBox's table configuration does). Presentation only:
+#: they never change which tasks are counted or filtered.
+DISPLAY_PREFERENCE = "plugins.netbox_planning.kanban"
+DISPLAY_DEFAULTS = {"hide_empty": False, "hide_closed": False, "density": "comfortable"}
+
+
+def display_options(user):
+    """The viewer's board display options, validated (unknown or malformed values fall back to the defaults)."""
+    options = dict(DISPLAY_DEFAULTS)
+    try:
+        stored = user.config.get(DISPLAY_PREFERENCE) if user.is_authenticated else None
+    except ObjectDoesNotExist:  # a user without a UserConfig row
+        stored = None
+    if isinstance(stored, dict):
+        for key in ("hide_empty", "hide_closed"):
+            if isinstance(stored.get(key), bool):
+                options[key] = stored[key]
+        if stored.get("density") in ("comfortable", "compact"):
+            options["density"] = stored["density"]
+    return options
 
 
 @contextmanager
@@ -164,7 +187,9 @@ class KanbanIndexView(LoginRequiredMixin, View):
             only = list(boards[:2])
             if len(only) == 1:
                 return redirect(kanban_url(only[0]))
-        return render(request, self.template_name, {"boards": boards, "allowed": allowed})
+        from .services.workspaces import annotate_boards
+
+        return render(request, self.template_name, {"boards": annotate_boards(boards), "allowed": allowed})
 
 
 @register_model_view(Board, "kanban", path="kanban")
@@ -191,6 +216,13 @@ class BoardKanbanView(generic.ObjectView):
                 values = [obj.pk for obj in form.cleaned_data.get(name) or []]
                 if values:
                     calendar_query[target] = values
+        chips = form.chips(request.GET) if request.GET else []
+        mine_query = query.copy()
+        if filters.mine:
+            mine_query.pop("mine", None)
+        else:
+            mine_query["mine"] = "on"
+        display = display_options(user)
         can_add = user.has_perm("netbox_planning.add_task")
         can_move = user.has_perm("netbox_planning.change_task")
         api_move = reverse("plugins-api:netbox_planning-api:task-move", kwargs={"pk": 999999999})
@@ -204,7 +236,11 @@ class BoardKanbanView(generic.ObjectView):
             "canMove": can_move,
             "canAdd": can_add,
             "openTask": request.GET.get("task", ""),
+            "displayUrl": reverse("users-api:userconfig-list") if user.is_authenticated else "",
+            "displayPreference": DISPLAY_PREFERENCE,
+            "closedOnly": filters.state == "closed",
             "boardStrings": {
+                "displayFailed": gettext("The display option could not be saved; it applies until you leave the page."),
                 "moved": gettext("Moved “{title}” to {status}."),
                 "reordered": gettext("Moved “{title}” within {status}."),
                 "added": gettext("Added “{title}” to {status}."),
@@ -226,12 +262,25 @@ class BoardKanbanView(generic.ObjectView):
         return {
             "filter_form": form,
             "filters": filters,
+            "chips": chips,
+            "panel_fields": [form[name] for name in forms.KanbanFilterForm.PANEL_FIELDS if name in form.fields],
+            # The Filter button's badge: one per filter of the panel in use (the search box is visible on its own).
+            "filter_count": len({name for name, *_rest in chips if name != "q"}),
+            "mine_url": kanban_url(instance, mine_query.urlencode()),
+            "clear_url": kanban_url(instance),
+            "display": display,
+            # Hiding empty columns when every column is empty would leave a blank board: they stay.
+            "hide_empty": display["hide_empty"] and any(column.count for column in columns),
+            # Likewise "Completed only" (state=closed) keeps the completed columns it asks for.
+            "hide_closed": display["hide_closed"] and filters.state != "closed",
             "columns": columns,
             "shown": shown,
             "total": total,
             "can_add": can_add,
             "can_move": can_move,
+            # The toolbar's ⋮ menu: each action with its own permission (the views enforce them again).
             "can_add_column": user.has_perm("netbox_planning.add_taskstatus"),
+            "can_manage_columns": user.has_perm("netbox_planning.view_taskstatus"),
             "config": config,
             "filter_query": filter_query,
             "calendar_url": reverse("plugins:netbox_planning:calendar") + "?" + urlencode(calendar_query, doseq=True),
@@ -502,6 +551,15 @@ def render_drawer(request, task, bound=None, message=None, level="danger"):
     return_to = safe_return_url(request, kanban_url(task.board))
     return_to = f"{return_to}{'&' if '?' in return_to else '?'}task={task.pk}"
     can_link = can_change and user.has_perm("netbox_planning.add_taskobject")
+    editable = {group: can_change and forms.TaskFieldForm.editable(group, user) for group in rows}
+    complete_with_note = None
+    if editable["status"] and task.closed_at is None and (done := task_service.completion_status(user, task.board)):
+        # The full edit form with the completed column selected: the note is NetBox's changelog message.
+        complete_with_note = (
+            reverse("plugins:netbox_planning:task_edit", kwargs={"pk": task.pk})
+            + "?"
+            + urlencode({"status": done.pk, "return_url": return_to})
+        )
     can_reference = can_change and user.has_perm("netbox_planning.add_taskreference")
     return render_to_string(
         "netbox_planning/inc/task_drawer.html",
@@ -513,7 +571,9 @@ def render_drawer(request, task, bound=None, message=None, level="danger"):
             "card": card,
             "rows": rows,
             "can_change": can_change,
-            "editable": {group: can_change and forms.TaskFieldForm.editable(group, user) for group in rows},
+            "editable": editable,
+            "closure": task_service.closure(user, task),
+            "complete_with_note_url": complete_with_note,
             "etag": current,
             "link_groups": list(groups.items()),
             "references": TaskReference.objects.restrict(user, "view").filter(task=task).order_by("scheme", "pk"),
@@ -632,6 +692,12 @@ class TaskFieldView(ContentTypePermissionRequiredMixin, View):
                 },
                 status=409,
             )
+        except AbortRequest as e:  # a receiver refused the write (e.g. an assignee who may not view the task)
+            try:
+                drawer = render_drawer(request, task)
+            except Http404:
+                return self.gone()
+            return JsonResponse({"errors": {}, "message": str(e.message), "drawer": drawer}, status=400)
         except (ValidationError, PermissionDenied) as e:
             errors = error_messages(e)
             try:

@@ -1,5 +1,6 @@
 """Regression tests for defects found during M1 browser verification (D1-D4)."""
 
+from core.models import ObjectChange
 from dcim.models import Site
 from django.test import override_settings
 from django.urls import reverse
@@ -55,6 +56,23 @@ class TaskDescriptionFormTest(UIRegressionBase):
         self.assertHttpStatus(response, 200)
         self.assertContains(response, 'name="description"')
         self.assertContains(response, "Existing **markdown** text")
+
+    def test_completion_note_is_logged_with_the_actor_and_status(self):
+        edit = url("task_edit", self.task.pk)
+        self.assertContains(self.client.get(edit), 'name="changelog_message"')
+        done = self.board.statuses.get(name="Done")
+        note = "Verified the result."
+        data = self.task_data(
+            title=self.task.title, description=self.task.description, status=done.pk, changelog_message=note
+        )
+        self.assertHttpStatus(self.client.post(edit, data), 302)
+        self.task.refresh_from_db()
+        self.assertIsNotNone(self.task.closed_at)
+        change = ObjectChange.objects.restrict(self.user, "view").get(
+            changed_object_type__model="task", changed_object_id=self.task.pk, action="update", message=note
+        )
+        self.assertEqual(change.user, self.user)
+        self.assertEqual(change.postchange_data["status"], done.pk)
 
     def test_create_with_description(self):
         response = self.client.post(url("task_add"), self.task_data(description="Replace PSU *today*"))

@@ -312,15 +312,19 @@ class FeedDisclosureTest(FeedBase):
         for hidden in ("Hidden task", "Secret milestone", "Hidden window", "Secret board"):
             self.assertNotIn(hidden, unfold(body))
 
-    def test_names_of_hidden_boards_and_statuses_are_omitted(self):
+    def test_status_names_need_permission_and_hidden_boards_drop_their_records(self):
         _token, secret = self.token()
-        self.assertNotIn("Status:", unfold(self.body(secret)))  # no TaskStatus permission
-        grant(self.alice, TaskStatus)
-        self.board_perm.delete()
         body = unfold(self.body(secret))
-        self.assertIn("Status: To do", body)
-        self.assertNotIn("NOC board", body)
-        self.assertIn("All day", body)
+        self.assertNotIn("Status:", body)  # no TaskStatus permission
+        self.assertIn("Board: NOC board", body)  # the board is viewable: its tasks are seen through it
+        grant(self.alice, TaskStatus)
+        self.assertIn("Status: To do", unfold(self.body(secret)))
+        self.board_perm.delete()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): without view on the board its tasks and milestones are
+        # not in the feed at all, so neither the board nor the status of those tasks is named.
+        body = unfold(self.body(secret))
+        for hidden in ("NOC board", "Status:", "All day", "Go live"):
+            self.assertNotIn(hidden, body)
 
     def test_permission_changes_take_effect_immediately(self):
         _token, secret = self.token()
@@ -376,6 +380,11 @@ class FeedDisclosureTest(FeedBase):
         grant(self.alice, User)
         body = unfold(self.body(secret))
         self.assertIn("Team: Secret team", body)
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a milestone permission does not reach the milestone of a
+        # board the viewer may not view.
+        self.assertNotIn("Hidden phase", body)
+        grant(self.alice, Board)
+        body = unfold(self.body(secret))
         self.assertIn("Milestone: Hidden phase", body)
         self.assertNotIn("bob", body)  # people are never named in a feed
 

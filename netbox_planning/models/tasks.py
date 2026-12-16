@@ -10,6 +10,7 @@ from ..choices import TaskPriorityChoices, TaskStatusGroupChoices
 from ..constants import WEIGHT_STEP
 from ..querysets import TaskQuerySet
 from .mixins import NoModelDocsMixin
+from .scoping import change_scope, journal_scope
 
 __all__ = ("Task",)
 
@@ -87,6 +88,9 @@ class Task(NoModelDocsMixin, NetBoxModel):
     )
 
     objects = TaskQuerySet.as_manager()
+    # Reverse lookups for journal and change-record permission constraints (models/scoping.py).
+    journal_entries = journal_scope("netbox_planning_task")
+    object_change_scope = change_scope("netbox_planning_task")
 
     clone_fields = ("board", "status", "priority", "team", "milestone", "assignees")
 
@@ -148,12 +152,20 @@ class Task(NoModelDocsMixin, NetBoxModel):
             errors["milestone"] = _("This milestone is on another board.")
         if self.start_date and self.due_date and self.due_date < self.start_date:
             errors["due_date"] = _("The due date cannot be earlier than the start date.")
+        same_day = self.start_date is not None and self.start_date == self.due_date
+        if same_day and self.start_time and self.due_time and self.due_time < self.start_time:
+            errors["due_time"] = _("The due time cannot be earlier than the start time on the same day.")
         if self.start_time and not self.start_date:
             errors["start_time"] = _("Set a date before setting a time.")
         if self.due_time and not self.due_date:
             errors["due_time"] = _("Set a date before setting a time.")
         if bool(self.source) != bool(self.external_id):
             errors["external_id" if self.source else "source"] = _("Source and external ID are set together.")
+        if "team" not in errors and self.board_id:
+            from ..services.assignments import team_error
+
+            if message := team_error(self):
+                errors["team"] = message
         if errors:
             raise ValidationError(errors)
 
@@ -166,10 +178,18 @@ class Task(NoModelDocsMixin, NetBoxModel):
                 .aggregate(m=Max("weight"))["m"]
             )
             self.weight = (current or 0) + WEIGHT_STEP
-        # Track when the task entered a closed group.
+        # Track when the task entered its current closed group: reopening clears the time, and switching between
+        # completed and cancelled stamps it again (services.tasks.closure reads the change that set it).
         if self.status_id:
-            if self.is_closed and self.closed_at is None:
-                self.closed_at = timezone.now()
-            elif not self.is_closed:
+            if not self.is_closed:
                 self.closed_at = None
+            elif self.closed_at is None or self._closed_group_changed():
+                self.closed_at = timezone.now()
         super().save(*args, **kwargs)
+
+    def _closed_group_changed(self):
+        """True if the stored task is closed in the other closed group (completed <-> cancelled)."""
+        if self.pk is None:
+            return False
+        stored = Task.objects.filter(pk=self.pk).values_list("status__group", flat=True).first()
+        return stored in TaskStatusGroupChoices.CLOSED and stored != self.status.group

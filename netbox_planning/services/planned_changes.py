@@ -578,6 +578,7 @@ def approve(user, change, comment=""):
         change.state = S.APPROVED
         change.approved_by = user
         change.approved_at = timezone.now()
+        _keep_date(change)
         _changelog(change, comment[:200] if comment else "")
         change.save()
         text = _("Planned change #{pk} approved.").format(pk=change.pk)
@@ -596,6 +597,16 @@ def revoke(user, change):
     return change
 
 
+def _keep_date(change):
+    """
+    Copy the task's due date into an undated change when it is approved, applied or cancelled: the date that was
+    decided then stays the change's date when the task is rescheduled later (task form, calendar, bulk edit, REST).
+    Approval follows the date: a new date for an approved change goes through ``update``, which revokes it.
+    """
+    if change.planned_for is None and change.task.due_date is not None:
+        change.planned_for = change.task.due_date
+
+
 def _set_revoked(change):
     change.state = S.PLANNED
     change.approved_by = None
@@ -608,6 +619,7 @@ def cancel(user, change, reason=""):
         if change.state not in S.OPEN:
             raise ValidationError(_("Only an open change can be cancelled."))
         change.state = S.CANCELLED
+        _keep_date(change)
         _changelog(change, (reason or "")[:200])
         change.save()
         text = _("Planned change #{pk} cancelled.").format(pk=change.pk)
@@ -650,9 +662,16 @@ def delete(user, change):
         change = _locked(
             user, change, "delete", gettext_noop("You don't have permission to delete this planned change.")
         )
-        if change.state not in (S.PLANNED, S.FAILED):
+        if change.state not in S.DELETABLE:
             raise ValidationError(_(HISTORY))
         change.delete()
+
+
+def _ready_to_apply(change):
+    """Approved (also after a failed attempt), or planned or failed while approval is not required."""
+    if change.state == S.APPROVED or (change.state == S.FAILED and change.approved_by_id is not None):
+        return True
+    return change.state in (S.PLANNED, S.FAILED) and not _setting("require_approval")
 
 
 def _fail(user, change, message):
@@ -676,10 +695,7 @@ def apply(user, change, *, confirm=False, overwrite=False):
 
     with transaction.atomic(using=_db()):
         change = _locked(user, change, "change", gettext_noop("You don't have permission to apply this change."))
-        approved = change.approved_by_id is not None
-        may_apply = change.state == S.APPROVED or (change.state == S.FAILED and approved)
-        may_apply |= change.state in (S.PLANNED, S.FAILED) and not _setting("require_approval")
-        if may_apply:
+        if _ready_to_apply(change):
             pass
         elif change.state in (S.PLANNED, S.FAILED):
             raise ValidationError(_("This change needs approval before it can be applied."))
@@ -733,6 +749,7 @@ def apply(user, change, *, confirm=False, overwrite=False):
         change.state = S.APPLIED
         change.applied_by = user
         change.applied_at = timezone.now()
+        _keep_date(change)
         change.failure = ""
         change.request_id = getattr(request, "id", None)
         if not update_kind:
@@ -797,15 +814,12 @@ def allowed_actions(user, change):
             allowed.add("cancel")
         if state in (S.PLANNED, S.APPROVED):
             allowed.add("edit")
-        approved = change.approved_by_id is not None
-        ready = state == S.APPROVED or (state == S.FAILED and approved)
-        ready |= state in (S.PLANNED, S.FAILED) and not _setting("require_approval")
         model = change.object_type.model_class()
-        if ready and model is not None:
+        if _ready_to_apply(change) and model is not None:
             action = "change" if change.kind == PlannedChangeKindChoices.UPDATE else "add"
             if user.has_perm(f"{model._meta.app_label}.{action}_{model._meta.model_name}"):
                 allowed.add("apply")
-    if state in (S.PLANNED, S.FAILED) and holds("delete"):
+    if state in S.DELETABLE and holds("delete"):
         allowed.add("delete")
     return allowed
 
@@ -823,8 +837,11 @@ def stale_fields(change, target=None):
 
 
 def _window_span(window):
+    """First and last local day of a window; its end is exclusive (a window ending at midnight ends the day before)."""
     start = window.starts_at
     end = window.effective_end
+    if end > start:
+        end -= datetime.timedelta(microseconds=1)
     return timezone.localdate(start), timezone.localdate(end)
 
 

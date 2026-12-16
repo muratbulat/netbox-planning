@@ -64,6 +64,8 @@ class Fixture(TestCase):
         return perm
 
     def planner(self, user=None):
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a task is seen only through a viewable board.
+        self.grant(Board, ["view"], user=user)
         self.grant(Task, ["view"], {"title": "Re-home sites"}, user=user)
         self.grant(Site, ["view"], {"slug": "pc-site-a"}, user=user)
         self.grant(Tenant, ["view"], {"slug": "pc-tenant"}, user=user)
@@ -148,6 +150,7 @@ class PlanTest(Fixture):
         self.assertEqual(messages[0], messages[1])
 
     def test_needs_add_permission_and_a_visible_task(self):
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"], {"title": "Re-home sites"})
         self.grant(Site, ["view"])
         with self.assertRaises(PermissionDenied):
@@ -172,6 +175,7 @@ class LifecycleTest(Fixture):
         super().setUp()
         self.planner()
         self.change = self.plan()
+        self.grant(Board, ["view"], user=self.approver)
         self.grant(Task, ["view"], {"title": "Re-home sites"}, user=self.approver)
         self.grant(Site, ["view"], user=self.approver)
         self.grant(PlannedChange, ["view", "approve"], user=self.approver)
@@ -527,6 +531,7 @@ class SecurityReviewTest(Fixture):
         device = Device.objects.create(name="pc-dev", site=self.site, device_type=device_type, role=role)
         hidden_if = Interface.objects.create(device=device, name="pc-hidden0", type="1000base-t")
         ip = IPAddress.objects.create(address="192.0.2.10/24")
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"], {"title": "Re-home sites"})
         self.grant(IPAddress, ["view"])
         self.grant(PlannedChange, ["add", "view"])
@@ -634,7 +639,8 @@ class GraphQLTest(Fixture):
 class TaskRelatedVisibilityTest(Fixture):
     """M7 backlog: the task page and list name boards, statuses, milestones and windows only if visible."""
 
-    def test_hidden_board_status_milestone_window_are_not_named(self):
+    def setUp(self):
+        super().setUp()
         from netbox_planning.models import Milestone
 
         milestone = Milestone.objects.create(board=self.board, name="PC Secret milestone", due_date="2030-01-01")
@@ -648,14 +654,35 @@ class TaskRelatedVisibilityTest(Fixture):
         self.board.save()
         self.task.status.name = "PC Secret status"
         self.task.status.save()
+        self.list_url = reverse("plugins:netbox_planning:task_list")
+
+    def bodies(self):
+        page = self.client.get(self.task.get_absolute_url())
+        listing = self.client.get(self.list_url).content.decode()
+        export = self.client.get(self.list_url + "?export=table").content.decode()
+        return page, listing, export
+
+    def test_hidden_status_milestone_window_are_not_named(self):
+        """The task and its board are visible; the status, milestone and window are not and are not named."""
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"], {"title": "Re-home sites"})
-        page = self.client.get(self.task.get_absolute_url()).content.decode()
-        listing = self.client.get(reverse("plugins:netbox_planning:task_list")).content.decode()
-        export = self.client.get(reverse("plugins:netbox_planning:task_list") + "?export=table").content.decode()
-        for body in (page, listing, export):
-            for secret in ("PC Secret board", "PC Secret status", "PC Secret milestone", "PC Secret window"):
+        page, listing, export = self.bodies()
+        self.assertEqual(page.status_code, 200)
+        for body in (page.content.decode(), listing, export):
+            for secret in ("PC Secret status", "PC Secret milestone", "PC Secret window"):
                 self.assertNotIn(secret, body)
         self.assertIn("Re-home sites", listing)
+        self.assertIn("PC Secret board", listing)  # the viewer may see the board
+
+    def test_task_of_a_hidden_board_is_neither_opened_nor_listed(self):
+        """Parent visibility (SECURITY_AND_PERMISSIONS 1.4): without view on the board, nothing of the task shows."""
+        self.grant(Task, ["view"], {"title": "Re-home sites"})
+        page, listing, export = self.bodies()
+        self.assertEqual(page.status_code, 404)
+        for body in (page.content.decode(), listing, export):
+            for secret in ("PC Secret board", "PC Secret status", "PC Secret milestone", "PC Secret window"):
+                self.assertNotIn(secret, body)
+            self.assertNotIn("Re-home sites", body)
 
 
 class FilterOracleTest(Fixture):
@@ -668,6 +695,7 @@ class FilterOracleTest(Fixture):
         hidden_team = Group.objects.create(name="PC Hidden team")
         self.task.assignees.add(hidden_user)
         Task.objects.filter(pk=self.task.pk).update(team=hidden_team)
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"])
         api = APIClientFor(self.user)
         url = reverse("plugins-api:netbox_planning-api:task-list")
@@ -698,13 +726,18 @@ class TaskRestVisibilityTest(Fixture):
         self.grant(Task, ["view"])
         api = APIClientFor(self.user)
         url = reverse("plugins-api:netbox_planning-api:task-detail", args=[self.task.pk])
-        data = api.get(url).json()
-        self.assertEqual((data["board"], data["status"], data["team"]), (None, None, None))
-        self.assertEqual([a["id"] for a in data["assignees"]], [self.user.pk])
-        listing = api.get(reverse("plugins-api:netbox_planning-api:task-list")).json()["results"]
-        self.assertTrue(all(row["board"] is None for row in listing))
+        list_url = reverse("plugins-api:netbox_planning-api:task-list")
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): without view on the board the task is not there at all.
+        self.assertEqual(api.get(url).status_code, 404)
+        self.assertEqual(api.get(list_url).json()["count"], 0)
         self.grant(Board, ["view"])
-        self.assertEqual(api.get(url).json()["board"]["id"], self.board.pk)
+        data = api.get(url).json()
+        self.assertEqual(data["board"]["id"], self.board.pk)
+        self.assertEqual((data["status"], data["team"]), (None, None))
+        self.assertEqual([a["id"] for a in data["assignees"]], [self.user.pk])
+        listing = api.get(list_url).json()["results"]
+        self.assertTrue(listing)
+        self.assertTrue(all(row["status"] is None for row in listing))
 
 
 class QueryBudgetTest(Fixture):

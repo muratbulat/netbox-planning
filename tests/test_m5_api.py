@@ -69,6 +69,8 @@ class OverdueApiTest(TestCase):
         cls.secret_site = Site.objects.create(name="Secret", slug="secret")
         TaskObject.objects.create(task=cls.overdue, object=cls.site)
         TaskObject.objects.create(task=cls.queued, object=cls.secret_site)
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): tasks are seen only through a viewable board.
+        grant(cls.alice, Board, constraints={"slug": "noc"})
         grant(cls.alice, Task, constraints={"board__slug": "noc"})
         grant(cls.alice, TaskObject)
         grant(cls.alice, Site, constraints={"slug": "site-1"})
@@ -166,25 +168,28 @@ class OverdueApiTest(TestCase):
 
         tasks = my_work.overdue_for(self.alice)
         self.assertTrue(tasks)
-        self.assertTrue(all(task.board_visible is False and task.status_visible is False for task in tasks))
-        grant(self.alice, Board)
-        alice = User.objects.get(pk=self.alice.pk)
-        self.assertTrue(all(task.board_visible for task in my_work.overdue_for(alice)))
+        # A task is only seen through its board (SECURITY_AND_PERMISSIONS 1.4), so the board is always visible here.
+        self.assertTrue(all(task.board_visible is True and task.status_visible is False for task in tasks))
+        from netbox_planning.models import TaskStatus
 
-    def test_calendar_hides_board_status_and_people_the_viewer_may_not_view(self):
+        grant(self.alice, TaskStatus)
+        alice = User.objects.get(pk=self.alice.pk)
+        self.assertTrue(all(task.board_visible and task.status_visible for task in my_work.overdue_for(alice)))
+
+    def test_calendar_hides_status_and_people_the_viewer_may_not_view(self):
         response = self.api.get(
             reverse(f"{API}:calendar"), {"start": (TODAY - 3 * DAY).isoformat(), "end": (TODAY + 3 * DAY).isoformat()}
         )
         self.assertEqual(response.status_code, 200, response.content[:300])
         records = {row["title"]: row for row in response.json()["tasks"]}
+        self.assertNotIn("Hidden", records)  # its board is not viewable
         overdue = records["Overdue"]
-        self.assertIsNone(overdue["board_name"])
+        self.assertEqual(overdue["board_name"], "NOC")  # the board is viewable: the task is seen through it
         self.assertIsNone(overdue["status_name"])
         self.assertIsNone(overdue["status_color"])
         self.assertEqual(overdue["assignees"], ["alice"])  # the viewer always sees themself
         self.assertEqual(records["Team, taken by Bob"]["assignees"], [])
-        self.assertNotIn(b"NOC", response.content.replace(b"NOC team", b""))
-        grant(self.alice, Board)
+        self.assertNotIn(b"To do", response.content)
         grant(self.alice, User, constraints={"username": "bob"})
         from netbox_planning.models import TaskStatus
 
@@ -200,6 +205,19 @@ class OverdueApiTest(TestCase):
         }
         self.assertEqual((props["Overdue"]["board_name"], props["Overdue"]["status_name"]), ("NOC", "To do"))
         self.assertEqual(props["Team, taken by Bob"]["assignees"], ["bob"])
+
+    def test_tasks_of_a_hidden_board_are_not_served(self):
+        """Parent visibility (SECURITY_AND_PERMISSIONS 1.4): task permission alone does not reach a board's tasks."""
+        ObjectPermission.objects.filter(object_types=ObjectType.objects.get_for_model(Board), users=self.alice).delete()
+        self.alice.__dict__.pop("_object_perm_cache", None)
+        self.api = self.client_for(self.alice)
+        self.assertEqual(self.titles(self.overdue_list()), [])
+        response = self.api.get(
+            reverse(f"{API}:calendar"), {"start": (TODAY - 3 * DAY).isoformat(), "end": (TODAY + 3 * DAY).isoformat()}
+        )
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(response.json()["tasks"], [])
+        self.assertEqual(self.list_titles(), [])
 
     def test_dismiss_is_rearmed_by_rescheduling(self):
         self.dismiss(self.overdue)

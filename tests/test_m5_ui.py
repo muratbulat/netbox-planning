@@ -149,16 +149,20 @@ class MyWorkPageTest(WorkFixture, TestCase):
         self.assertIn('<span data-testid="my-work-count">1</span>', bucket_html(content, "overdue"))
         self.assertNotIn("Vault late", content)
 
-    def test_hidden_board_status_and_people_are_not_rendered(self):
-        grant(self.user, Task)  # every task, but the vault board, its statuses and other users stay hidden
+    def test_hidden_status_and_people_are_not_rendered_and_hidden_boards_not_listed(self):
+        grant(self.user, Task)  # every task, but the vault board, statuses and other users stay hidden
         grant(self.user, Board, constraints={"slug": "ops"})
-        grant(self.user, TaskStatus, constraints={"board__slug": "ops"})
-        task = self.task("Vault work", board=self.hidden_board, due_date=self.days(1), team=self.team)
+        task = self.task("Ops work", due_date=self.days(1), team=self.team)
         task.assignees.add(self.other)
+        vault = self.task("Vault work", board=self.hidden_board, due_date=self.days(1), team=self.team)
+        vault.assignees.add(self.other)
         content = self.client.get(reverse(MY_WORK)).content.decode()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): the vault task is not listed, nor its board or status.
         self.assertEqual(rows(content), [task.pk])
-        self.assertNotIn("Vault board", content)
+        self.assertIn("Ops board", content)  # the board of the listed task is viewable
+        self.assertNotIn("Vault", content)
         self.assertNotIn("Vaultstatus", content)
+        self.assertNotIn('nbp-my-work-status"', content)  # no TaskStatus permission
         self.assertNotIn("Hiddenname", content)
         self.assertNotIn("other-person", content)
         self.assertNotIn("NOC team", content)  # users.view_group missing
@@ -194,7 +198,8 @@ class MyWorkPageTest(WorkFixture, TestCase):
             content = self.client.get(reverse(MY_WORK), {"scope": scope}).content.decode()
             self.assertEqual(set(rows(content)), pks, scope)
             self.assertRegex(content, rf'data-scope="{scope}" aria-current="page"')
-            self.assertEqual(content.count('aria-current="page"'), 1)
+            scope_tabs = re.search(r'data-testid="my-work-scope".*?</ul>', content, re.S).group(0)
+            self.assertEqual(scope_tabs.count('aria-current="page"'), 1)  # the workspace links carry their own
         content = self.client.get(reverse(MY_WORK), {"scope": "everyone"}).content.decode()
         self.assertEqual(set(rows(content)), expected["mine"])
         self.assertRegex(content, r'data-scope="mine" aria-current="page"')
@@ -204,7 +209,7 @@ class MyWorkPageTest(WorkFixture, TestCase):
         for n in range(3):
             self.task(f"Late {n}", due_date=self.days(-1 - n))
         original = my_work.collect
-        with mock.patch.object(my_work, "collect", lambda user, scope: original(user, scope, limit=2)):
+        with mock.patch.object(my_work, "collect", lambda user, scope, **kw: original(user, scope, limit=2, **kw)):
             content = self.client.get(reverse(MY_WORK)).content.decode()
         html = bucket_html(content, "overdue")
         self.assertEqual(len(rows(html)), 2)
@@ -285,13 +290,16 @@ class MyTasksWidgetTest(WorkFixture, TestCase):
         self.assertEqual(rows(self.render(), "my-tasks-widget-row"), [mine.pk, queued.pk])
         self.assertEqual(rows(self.render(max_rows=10, include_team=False), "my-tasks-widget-row"), [mine.pk])
 
-    def test_hidden_board_and_status_not_rendered(self):
+    def test_hidden_status_not_rendered_and_hidden_board_not_listed(self):
         grant(self.user, Task)
         grant(self.user, Board, constraints={"slug": "ops"})
-        task = self.task("Vault work", board=self.hidden_board, due_date=self.days(1))
+        task = self.task("Ops work", due_date=self.days(1))
+        self.task("Vault work", board=self.hidden_board, due_date=self.days(1))
         html = self.render()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): the vault task is not listed, nor its board or status.
         self.assertEqual(rows(html, "my-tasks-widget-row"), [task.pk])
-        self.assertNotIn("Vault board", html)
+        self.assertIn("Ops board", html)
+        self.assertNotIn("Vault", html)
         self.assertNotIn("Vaultstatus", html)
 
     def test_bad_stored_config_falls_back(self):

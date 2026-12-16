@@ -40,7 +40,14 @@
 {% endblock tabs %}
 
 {% block content %}
-  <div class="nbp-my-work" data-testid="my-work" data-scope="{{ scope }}">
+  <div class="nbp-my-work" data-testid="my-work" data-scope="{{ scope }}" data-workspace="{{ workspace }}">
+    <nav class="mb-3" aria-label="{% trans 'Workspace' %}">
+      <div class="btn-group btn-group-sm flex-wrap" role="group" data-testid="my-work-workspace">
+        {% for link in workspaces %}
+          <a href="{{ link.url }}" class="btn {% if link.active %}btn-primary{% else %}btn-outline-secondary{% endif %}" data-workspace="{{ link.workspace }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label }}</a>
+        {% endfor %}
+      </div>
+    </nav>
     {% if total %}
       <p class="text-secondary mb-3" id="nbp-my-work-summary">
         {% blocktrans count counter=total trimmed %}{{ counter }} open task{% plural %}{{ counter }} open tasks{% endblocktrans %}

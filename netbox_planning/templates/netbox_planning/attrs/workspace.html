@@ -1,0 +1,4 @@
+{% load nbp_workspace %}
+{# Board panel (views.BoardPanel): the workspace kind and, only for those who may view the owner, its name. #}
+{% visible_owner object as owner %}
+{% workspace_badge object.workspace_kind %}{% if owner %} <a href="{{ owner.get_absolute_url }}" class="ms-1" data-testid="workspace-owner">{{ owner }}</a>{% endif %}

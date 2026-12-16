@@ -12,7 +12,12 @@ line of defence.
 """
 
 import hashlib
+from dataclasses import dataclass
+from datetime import datetime
 
+from core.choices import ObjectChangeActionChoices
+from core.models import ObjectChange
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connections, router, transaction
 from django.db.models import Case, Max, Q, Value, When
@@ -23,11 +28,15 @@ from netbox.api.viewsets import ETagMixin
 from ..choices import TaskStatusGroupChoices
 from ..constants import WEIGHT_STEP
 from ..models import Board, Task, TaskStatus
+from . import visibility
 
 NOT_ALLOWED_TO_CHANGE = gettext_noop("You don't have permission to make this change.")
 
 __all__ = (
+    "Closure",
     "TaskConflict",
+    "closure",
+    "completion_status",
     "default_status",
     "etag",
     "lock_source_key",
@@ -63,6 +72,76 @@ def etag(task):
     return ETagMixin._get_etag(task)
 
 
+@dataclass(frozen=True)
+class Closure:
+    """How a closed task was closed, limited to what the viewer may see (``closure``)."""
+
+    at: datetime  # Task.closed_at: when the task entered its current closed group
+    outcome: str | None  # TaskStatusGroupChoices.COMPLETED or CANCELLED; None when the viewer may not view the status
+    label: str
+    by: str | None = None  # who closed it, when the viewer may view that change and that user
+    message: str = ""  # the change-log message saved with the closing change
+    change: ObjectChange | None = None
+
+
+def closure(user, task):
+    """
+    Who closed ``task``, when, and the note given, for ``user`` (None while the task is open). Read from NetBox's
+    change log, no fields of its own: the person and the note come from the ObjectChange that set ``closed_at`` and
+    are shown only if ``user`` may view that change (and, for the name, that user; the viewer always sees themself).
+    Completed and cancelled are told apart by the status group, named only if ``user`` may view the status.
+    """
+    if task.closed_at is None or not task.status_id:
+        return None
+    outcome = None
+    if TaskStatus.objects.restrict(user, "view").filter(pk=task.status_id).exists():
+        outcome = task.status.group
+    labels = {TaskStatusGroupChoices.COMPLETED: _("Completed"), TaskStatusGroupChoices.CANCELLED: _("Cancelled")}
+    known = {"at": task.closed_at, "outcome": outcome, "label": labels.get(outcome, _("Closed"))}
+    change = _closing_change(task)
+    if change is None or not ObjectChange.objects.restrict(user, "view").filter(pk=change.pk).exists():
+        return Closure(**known)
+    by = None
+    if change.user_id in visibility.visible_user_ids(user, {change.user_id}):
+        by = change.user.get_full_name() or change.user.username
+    return Closure(**known, by=by, message=change.message, change=change)
+
+
+def _closing_change(task):
+    """
+    The ObjectChange that set the task's current ``closed_at``, or None. Task.save() stamps closed_at before NetBox
+    records the change (``ObjectChange.time`` is ``auto_now_add``), and every later change carries the same value, so
+    only the first change at or after that moment can be the closing one, and only if it set the value. A closure
+    made without a request context is not change-logged; nothing is attributed then.
+    """
+    change = (
+        ObjectChange.objects.filter(
+            changed_object_type=ContentType.objects.get_for_model(Task),
+            changed_object_id=task.pk,
+            time__gte=task.closed_at,
+        )
+        .exclude(action=ObjectChangeActionChoices.ACTION_DELETE)
+        .select_related("user")
+        .order_by("time", "pk")
+        .first()
+    )
+    if change is None:
+        return None
+    after = (change.postchange_data or {}).get("closed_at")
+    before = (change.prechange_data or {}).get("closed_at")
+    return change if after and before != after else None
+
+
+def completion_status(user, board):
+    """The board's first completed column that ``user`` may view (the drawer's *Complete with a note*), or None."""
+    return (
+        TaskStatus.objects.restrict(user, "view")
+        .filter(board=board, group=TaskStatusGroupChoices.COMPLETED)
+        .order_by("weight", "name", "pk")
+        .first()
+    )
+
+
 def default_status(board):
     """The column a new task lands in when none is given: the first unstarted, else the first open, else any."""
     statuses = TaskStatus.objects.filter(board=board).order_by("weight", "name", "pk")
@@ -93,11 +172,6 @@ def _can(user, action, task_id):
 
 def _active(user):
     return user is not None and getattr(user, "is_authenticated", False) and getattr(user, "is_active", False)
-
-
-def bottom_weight(status_id, exclude_pk=None):
-    current = Task.objects.filter(status_id=status_id).exclude(pk=exclude_pk).aggregate(m=Max("weight"))["m"]
-    return (current or 0) + WEIGHT_STEP
 
 
 def _renumber(status_id, exclude_pk):

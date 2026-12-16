@@ -24,6 +24,7 @@ from core.models import ObjectType
 from dcim.models import Site
 from django.contrib.contenttypes.models import ContentType
 from django.core import mail
+from django.db import transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -229,7 +230,7 @@ class CrossTenantIsolationTest(TenantBase):
     def test_no_notification_about_another_tenants_task(self):
         with self.committed(self.bob):
             self.hidden.assignees.remove(self.alice)
-        with self.committed(self.bob):
+        with self.committed():  # outside a request, so the assignment guard does not apply (trusted write)
             self.hidden.assignees.add(self.alice)
         with self.committed():
             JournalEntry.objects.create(
@@ -468,11 +469,22 @@ class NotificationDisclosureTest(InlineMail, TestCase):
             )
 
     def test_assignment_of_a_user_who_cannot_view_the_task(self):
-        with self.committed(self.actor):
+        # Outside a request (ORM, scripts) the assignment is trusted, so this covers the notification path itself.
+        with self.committed():
             self.task.assignees.add(self.outsider, self.viewer)
         self.assertFalse(bells(self.outsider, self.task).exists())
         self.assertEqual(mails_to(self.outsider), [])
         self.assertTrue(bells(self.viewer, self.task).exists())  # positive control
+
+    def test_assignment_of_such_a_user_in_a_request_is_refused(self):
+        from utilities.exceptions import AbortRequest
+
+        # Django's m2m add runs in a savepoint-less atomic block, so a refusal needs its own savepoint in a test.
+        with self.assertRaises(AbortRequest), transaction.atomic(), change_logging(self.actor):
+            self.task.assignees.add(self.outsider, self.viewer)
+        self.assertEqual(list(self.task.assignees.all()), [])
+        self.assertFalse(bells(self.outsider, self.task).exists())
+        self.assertFalse(bells(self.viewer, self.task).exists())
 
     def test_comment_reaches_only_viewers(self):
         self.task.assignees.add(self.outsider, self.viewer)

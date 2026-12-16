@@ -19,6 +19,7 @@ from .choices import (
     TaskPriorityChoices,
     TaskReferenceSchemeChoices,
     TaskStatusGroupChoices,
+    WorkspaceChoices,
 )
 from .models import (
     Board,
@@ -52,8 +53,23 @@ class BoardChildFilterMixin(django_filters.FilterSet):
     )
 
 
+def filter_workspace(queryset, value, prefix=""):
+    """Boards or tasks whose board's owner is of one of the workspace kinds in ``value`` (services.workspaces)."""
+    from .services import workspaces
+
+    if not value:
+        return queryset
+    query = Q()
+    for kind in value:
+        query |= workspaces.board_filter(kind, prefix)
+    return queryset.filter(query)
+
+
 @register_filterset
 class BoardFilterSet(PrimaryModelFilterSet):
+    workspace = django_filters.MultipleChoiceFilter(
+        choices=WorkspaceChoices, method="filter_workspace", label=_("Workspace")
+    )
     tenant_id = django_filters.ModelMultipleChoiceFilter(queryset=Tenant.objects.all(), label=_("Tenant (ID)"))
     tenant = django_filters.ModelMultipleChoiceFilter(
         field_name="tenant__slug", queryset=Tenant.objects.all(), to_field_name="slug", label=_("Tenant (slug)")
@@ -62,6 +78,9 @@ class BoardFilterSet(PrimaryModelFilterSet):
     class Meta:
         model = Board
         fields = ("id", "name", "slug", "description")
+
+    def filter_workspace(self, queryset, name, value: list[str]):
+        return filter_workspace(queryset, value)
 
     def search(self, queryset, name, value):
         if not value.strip():
@@ -105,6 +124,9 @@ class MilestoneFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
 
 @register_filterset
 class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
+    workspace = django_filters.MultipleChoiceFilter(
+        choices=WorkspaceChoices, method="filter_workspace", label=_("Workspace")
+    )
     status_id = django_filters.ModelMultipleChoiceFilter(queryset=TaskStatus.objects.all(), label=_("Status (ID)"))
     status_group = django_filters.MultipleChoiceFilter(
         field_name="status__group", choices=TaskStatusGroupChoices, label=_("Status group")
@@ -170,6 +192,9 @@ class TaskFilterSet(BoardChildFilterMixin, NetBoxModelFilterSet):
         if value is None:
             return queryset
         return queryset.open() if value else queryset.closed()
+
+    def filter_workspace(self, queryset, name, value: list[str]):
+        return filter_workspace(queryset, value, "board__")
 
     def _user(self):
         return getattr(self.request, "user", None)

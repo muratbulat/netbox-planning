@@ -20,6 +20,7 @@ Permissions: only windows the user may view and impacts whose target the user ma
 warning never reveals a hidden window or object.
 """
 
+import datetime
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -95,7 +96,9 @@ def window_conflicts(user, windows):
     if not windows:
         return result
     span_start = min(w.starts_at for w in windows)
-    span_end = max(w.effective_end for w in windows)
+    # Candidates only; _overlap decides. One microsecond past the end keeps a window that starts exactly at a
+    # zero-length window's instant (the same start counts as an overlap).
+    span_end = max(w.effective_end for w in windows) + datetime.timedelta(microseconds=1)
     candidates = {
         w.pk: w for w in MaintenanceWindow.objects.restrict(user, "view").open().overlapping(span_start, span_end)
     }

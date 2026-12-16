@@ -40,6 +40,7 @@ class FrontendTest(m6.Fixture):
         return reverse("plugins:netbox_planning:plannedchange_list") + f"?embedded=True&task_id={self.task.pk}"
 
     def test_task_page_panel_only_with_view_permission(self):
+        self.grant(Board, ["view"])  # parent visibility (SECURITY_AND_PERMISSIONS 1.4)
         self.grant(Task, ["view"])
         self.grant(m6.Site, ["view"])
         change = self.make_change()
@@ -53,6 +54,7 @@ class FrontendTest(m6.Fixture):
         self.assertIn(change.get_absolute_url(), self.client.get(self.embedded()).content.decode())
 
     def test_task_panel_rows_hide_changes_on_hidden_targets(self):
+        self.grant(Board, ["view"])
         self.grant(Task, ["view"])
         self.grant(PlannedChange, ["view"])
         self.grant(m6.Site, ["view"], {"slug": "pc-hidden"})

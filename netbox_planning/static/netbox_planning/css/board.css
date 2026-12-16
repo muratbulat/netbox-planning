@@ -1,54 +1,224 @@
 /* netbox-planning kanban board (UI_UX_SPECIFICATION 4). NetBox (Tabler/Bootstrap) variables only, so light and dark
  * follow the NetBox colour mode; data colours (status, milestone) come from the records with a computed text colour. */
+/* ------------------------------------------------------------------ toolbar
+ * One row while the content area allows it (container query: the width of NetBox's content column, so it follows the
+ * pinned or collapsed navigation, not the window). */
+.nbp-board {
+  container-type: inline-size;
+  container-name: nbp-board;
+  min-width: 0;
+}
+.nbp-toolbar {
+  margin-bottom: 0.75rem;
+}
+.nbp-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.nbp-search {
+  flex: 1 1 14rem;
+  width: auto;
+  max-width: 20rem;
+}
+.nbp-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.nbp-board-count {
+  font-size: 0.875rem;
+}
+/* Narrow content: the secondary buttons keep their icon; the label stays for assistive technology. */
+@container nbp-board (max-width: 66rem) {
+  .nbp-toolbar-actions .nbp-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+@container nbp-board (max-width: 36rem) {
+  .nbp-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .nbp-toolbar-actions {
+    margin-left: 0;
+  }
+}
+.nbp-filter-panel {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: min(36rem, calc(100vh - 8rem));
+  overflow-y: auto;
+}
+.nbp-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+.nbp-display-menu {
+  min-width: 17rem;
+}
+.nbp-more-menu {
+  width: min(20rem, calc(100vw - 2rem));
+}
+.nbp-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+.nbp-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.125rem 0.25rem 0.125rem 0.5rem;
+  border: 1px solid var(--tblr-border-color);
+  border-radius: var(--tblr-border-radius-pill, 1rem);
+  background: var(--tblr-bg-surface);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.nbp-filter-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nbp-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  color: var(--tblr-secondary-color);
+  text-decoration: none;
+}
+.nbp-chip-remove:hover,
+.nbp-chip-remove:focus-visible {
+  background: var(--tblr-secondary-bg, var(--tblr-border-color));
+  color: var(--tblr-body-color);
+}
+
+/* ------------------------------------------------------------------ columns
+ * Columns share the width (equal flex basis) between a usable minimum and a readable maximum; the row scrolls
+ * sideways only when they no longer fit. board.js gives the row the height left in the window, so each column
+ * scrolls its own cards under a fixed header and quick-add; without it (no JavaScript, small screens) the page
+ * scrolls as a whole. */
 .nbp-columns {
   display: flex;
   gap: 0.75rem;
-  align-items: flex-start;
+  align-items: stretch;
   overflow-x: auto;
+  overflow-y: hidden;
   position: relative; /* contains the absolutely positioned .visually-hidden labels, which otherwise widen the page */
-  padding-bottom: 1rem;
+  padding-bottom: 0.5rem;
   scroll-snap-type: x proximity;
 }
 .nbp-column {
-  flex: 0 0 18rem;
-  max-width: 18rem;
-  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 15rem; /* 240 px: a due label ("Due in 3 days · 2026-12-19") still fits on one line */
+  max-width: 30rem;
+  min-height: 0;
   border: 1px solid var(--tblr-border-color);
   border-radius: var(--tblr-border-radius);
   background: var(--tblr-bg-surface-secondary, var(--tblr-secondary-bg));
   scroll-snap-align: start;
 }
-.nbp-column-header {
-  min-height: 2rem;
-  margin-bottom: 0.5rem;
+.nbp-hide-empty .nbp-column-vacant,
+.nbp-hide-closed .nbp-column-closed {
+  display: none;
 }
-.nbp-status-badge {
-  max-width: 11rem;
+.nbp-column-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+}
+.nbp-status-dot {
+  flex: 0 0 auto;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--tblr-border-color);
+}
+.nbp-column-title {
+  margin: 0;
+  min-width: 0;
   overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.nbp-column-count {
+  color: var(--tblr-secondary-color);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.nbp-icon-btn {
+  padding: 0.125rem 0.25rem;
+  line-height: 1;
+}
+.nbp-column-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.nbp-column-body > .nbp-show-more {
+  margin: 0.25rem 0 0.5rem;
+}
+.nbp-column-footer {
+  padding: 0.25rem 0.5rem 0.5rem;
+}
+.nbp-quick-add-footer {
+  justify-content: flex-start;
+  color: var(--tblr-secondary-color);
+}
+/* With JavaScript the quick-add input opens on demand; without it, it stays visible and works as a plain form. */
+.nbp-board:not(.nbp-js) .nbp-quick-add-open,
+.nbp-js .nbp-quick-add:not(.nbp-open),
+.nbp-quick-add-footer[hidden] {
+  display: none;
 }
 .nbp-column-cards {
   display: flex;
   flex-direction: column;
+  flex: 1 0 auto;
   gap: 0.5rem;
   min-height: 2.5rem;
+  padding: 0.125rem 0 0.5rem;
 }
 body.nbp-dragging .nbp-column-cards {
   outline: 2px dashed var(--tblr-border-color);
   outline-offset: 2px;
   border-radius: var(--tblr-border-radius);
 }
-.nbp-add-column {
-  border-style: dashed;
-  background: transparent;
-}
 .nbp-card {
   margin: 0;
   cursor: grab;
+  box-shadow: none;
 }
 .nbp-card.nbp-locked {
   cursor: default;
+}
+.nbp-card:hover {
+  border-color: var(--tblr-border-color-translucent, var(--tblr-secondary));
 }
 .nbp-card:focus-within {
   box-shadow: 0 0 0 2px var(--tblr-primary);
@@ -56,7 +226,69 @@ body.nbp-dragging .nbp-column-cards {
 .nbp-card.nbp-overdue {
   border-left: 3px solid var(--tblr-danger);
 }
+.nbp-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem;
+}
+.nbp-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+.nbp-card-head .nbp-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nbp-card-menu {
+  flex: 0 0 auto;
+  margin: -0.125rem -0.25rem 0 0;
+}
+.nbp-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.nbp-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-height: 1.5rem;
+}
+.nbp-milestone {
+  max-width: 10rem;
+}
+.nbp-people {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-left: auto;
+}
+.nbp-priority {
+  padding: 0.125rem 0.25rem;
+  line-height: 1;
+}
+/* Compact density: title, priority, due date, people and the indicators; tags, team, linked objects and the
+ * description marker are on the task itself (drawer). */
+.nbp-compact .nbp-card-detail {
+  display: none;
+}
+.nbp-compact .nbp-card-body {
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+}
+.nbp-compact .nbp-card-title {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.nbp-compact .nbp-column-cards {
+  gap: 0.375rem;
+}
 .nbp-card-title {
+  font-weight: 500;
+  line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -111,9 +343,16 @@ body.nbp-dragging .nbp-column-cards {
   z-index: 1090;
   max-width: 28rem;
 }
+/* Small screens scroll the page: each column is as tall as its own cards. */
+@media (max-width: 767.98px) {
+  .nbp-columns {
+    align-items: flex-start;
+  }
+}
 @media (max-width: 575.98px) {
   .nbp-column {
-    flex-basis: 85vw;
+    flex: 0 0 85vw;
+    min-width: 0;
     max-width: 85vw;
   }
 }
@@ -121,8 +360,4 @@ body.nbp-dragging .nbp-column-cards {
 .nbp-chip,
 .nbp-team {
   color: var(--tblr-body-color) !important;
-}
-.nbp-columns a.small.d-inline-block {
-  color: var(--tblr-primary-text-emphasis, var(--tblr-link-color));
-  text-decoration: underline;
 }

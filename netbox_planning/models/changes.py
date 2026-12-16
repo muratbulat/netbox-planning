@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.db import models
-from django.db.models import Q
+from django.db.models import ProtectedError, Q
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from netbox.models import NetBoxModel
@@ -9,8 +9,21 @@ from netbox.models import NetBoxModel
 from ..choices import PlannedChangeKindChoices, PlannedChangeStateChoices
 from ..querysets import PlannedChangeQuerySet
 from .mixins import NoModelDocsMixin
+from .scoping import change_scope, journal_scope
 
-__all__ = ("PlannedChange",)
+__all__ = ("PlannedChange", "keep_decided_changes")
+
+
+def keep_decided_changes(collector, field, sub_objs, using):
+    """
+    ``on_delete`` of PlannedChange.task: deleting a task, directly or with its board, removes its unfinished
+    (planned or failed) changes with it, and is refused while any change is approved, applied or cancelled. NetBox
+    reports the ProtectedError like any other (409 from the REST API, the dependent objects in the UI).
+    """
+    kept = [change for change in sub_objs if change.state not in PlannedChangeStateChoices.DELETABLE]
+    if kept:
+        raise ProtectedError("Approved, applied and cancelled planned changes are kept as a record.", kept)
+    models.CASCADE(collector, field, sub_objs, using)
 
 
 class PlannedChange(NoModelDocsMixin, NetBoxModel):
@@ -18,11 +31,14 @@ class PlannedChange(NoModelDocsMixin, NetBoxModel):
     A field-level edit (or a new object) recorded on a task now and applied later, after approval (DATA_MODEL
     4.10, ARCHITECTURE 4.2). Lifecycle and every write go through ``services.planned_changes``: once created only
     ``note`` and ``planned_for`` may change, and only while ``planned``; applied and cancelled rows are kept as a
-    record.
+    record, and approved, applied and cancelled rows also survive the deletion of their task (``keep_decided_changes``).
     """
 
     task = models.ForeignKey(
-        to="netbox_planning.Task", on_delete=models.CASCADE, related_name="planned_changes", verbose_name=_("task")
+        to="netbox_planning.Task",
+        on_delete=keep_decided_changes,
+        related_name="planned_changes",
+        verbose_name=_("task"),
     )
     kind = models.CharField(
         verbose_name=_("kind"), max_length=6, choices=PlannedChangeKindChoices, default=PlannedChangeKindChoices.UPDATE
@@ -74,6 +90,8 @@ class PlannedChange(NoModelDocsMixin, NetBoxModel):
     failure = models.TextField(verbose_name=_("failure"), blank=True)
 
     objects = PlannedChangeQuerySet.as_manager()
+    journal_entries = journal_scope("netbox_planning_plannedchange")
+    object_change_scope = change_scope("netbox_planning_plannedchange")
 
     class Meta:
         ordering = ("planned_for", "created", "pk")
@@ -114,6 +132,8 @@ class PlannedChange(NoModelDocsMixin, NetBoxModel):
 
     @property
     def effective_date(self):
+        # Approving, applying or cancelling copies an inherited due date into planned_for (services.planned_changes),
+        # so only an open change that nobody has approved yet follows its task's due date.
         return self.planned_for or (self.task.due_date if self.task_id else None)
 
     @property

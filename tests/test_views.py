@@ -56,6 +56,11 @@ class BoardViewTest(PluginURLMixin, *STANDARDVIEWS):
 class TaskStatusViewTest(PluginURLMixin, *STANDARDVIEWS):
     model = TaskStatus
 
+    def setUp(self):
+        super().setUp()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a status is only reachable through a viewable board.
+        self.add_permissions("netbox_planning.view_board")
+
     @classmethod
     def setUpTestData(cls):
         cls.board = Board.objects.create(name="Ops", slug="ops")
@@ -79,6 +84,11 @@ class TaskStatusViewTest(PluginURLMixin, *STANDARDVIEWS):
 class MilestoneViewTest(PluginURLMixin, *STANDARDVIEWS):
     model = Milestone
 
+    def setUp(self):
+        super().setUp()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a milestone is only reachable through a viewable board.
+        self.add_permissions("netbox_planning.view_board")
+
     @classmethod
     def setUpTestData(cls):
         board = Board.objects.create(name="Ops", slug="ops")
@@ -101,6 +111,11 @@ class MilestoneViewTest(PluginURLMixin, *STANDARDVIEWS):
 
 class TaskViewTest(PluginURLMixin, *STANDARDVIEWS):
     model = Task
+
+    def setUp(self):
+        super().setUp()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a task is only reachable through a viewable board.
+        self.add_permissions("netbox_planning.view_board")
 
     @classmethod
     def setUpTestData(cls):
@@ -150,6 +165,12 @@ class TaskReferenceViewTest(
     ViewTestCases.BulkDeleteObjectsViewTestCase,
 ):
     model = TaskReference
+
+    def setUp(self):
+        super().setUp()
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a reference is seen with its task and changed only with
+        # change on the task.
+        self.add_permissions("netbox_planning.view_board", "netbox_planning.view_task", "netbox_planning.change_task")
 
     @classmethod
     def setUpTestData(cls):

@@ -1,0 +1,22 @@
+{% load i18n %}
+{# Task page (template_content.AssignmentAlert), for those who may change the task: assignments that no longer work. #}
+<div class="alert alert-warning" role="alert" data-testid="assignment-alert">
+  <div class="d-flex align-items-start gap-2">
+    <i class="mdi mdi-account-alert-outline fs-3" aria-hidden="true"></i>
+    <div class="flex-grow-1">
+      <h4 class="alert-heading h5 mb-1">{% trans "Some assignments no longer reach anyone" %}</h4>
+      <ul class="mb-1">
+        {% if stale_users %}
+          <li data-testid="assignment-alert-users">
+            {% trans "These assignees may not view this task, so they are not notified about it:" %}
+            {% for person in stale_users %}<span class="fw-semibold">{{ person }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+          </li>
+        {% endif %}
+        {% if team_outside %}
+          <li data-testid="assignment-alert-team">{% trans "The team is not part of this board's workspace, so its members may not see the task." %}</li>
+        {% endif %}
+      </ul>
+      <p class="small mb-0">{% trans "Nothing was changed automatically. Reassign the task, or ask an administrator to give these people access to the board." %}</p>
+    </div>
+  </div>
+</div>

@@ -31,6 +31,7 @@ from .services import calendar, conflicts, my_work
 
 __all__ = (
     "AddTaskButton",
+    "AssignmentAlert",
     "OverdueAlert",
     "PlannedChangesAlert",
     "UpcomingMaintenancePanel",
@@ -195,4 +196,40 @@ class OverdueAlert(PluginTemplateExtension):
         )
 
 
-template_extensions = [UpcomingMaintenancePanel, AddTaskButton, PlanChangeButton, OverdueAlert, PlannedChangesAlert]
+class AssignmentAlert(PluginTemplateExtension):
+    """
+    On a task page, for those who may change the task: assignees who may no longer view it, and a team outside the
+    board's workspace (services.assignments.stale_assignees). They are kept, never removed silently; this alert lets
+    someone fix them. Hidden users are neither named nor counted.
+    """
+
+    models = ["netbox_planning.task"]
+
+    def alerts(self):
+        task = self.context.get("object")
+        request = self.context.get("request")
+        if task is None or request is None or task.pk is None:
+            return ""
+        from .models import Task
+        from .services.assignments import stale_assignees
+
+        user = request.user
+        if not Task.objects.restrict(user, "change").filter(pk=task.pk).exists():
+            return ""
+        users, team_outside = stale_assignees(user, task)
+        if not users and not team_outside:
+            return ""
+        return self.render(
+            "netbox_planning/inc/assignment_alert.html",
+            extra_context={"stale_users": users, "team_outside": team_outside, "task": task},
+        )
+
+
+template_extensions = [
+    UpcomingMaintenancePanel,
+    AddTaskButton,
+    PlanChangeButton,
+    OverdueAlert,
+    PlannedChangesAlert,
+    AssignmentAlert,
+]

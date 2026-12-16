@@ -7,8 +7,9 @@ from django.utils.translation import pgettext_lazy
 from netbox.models import ChangeLoggedModel
 
 from ..choices import TaskReferenceSchemeChoices
-from ..querysets import TaskObjectQuerySet
+from ..querysets import TaskObjectQuerySet, TaskReferenceQuerySet
 from ..utils.object_types import is_linkable
+from .scoping import change_scope
 
 __all__ = (
     "TaskObject",
@@ -30,6 +31,7 @@ class TaskObject(ChangeLoggedModel):
     note = models.CharField(verbose_name=_("note"), max_length=200, blank=True)
 
     objects = TaskObjectQuerySet.as_manager()
+    object_change_scope = change_scope("netbox_planning_taskobject")
 
     class Meta:
         ordering = ("task", "object_type", "object_id")
@@ -80,6 +82,9 @@ class TaskReference(ChangeLoggedModel):
     identifier = models.CharField(verbose_name=pgettext_lazy("netbox_planning", "identifier"), max_length=100)
     link = models.URLField(verbose_name=_("link"), max_length=500, blank=True)
     note = models.CharField(verbose_name=_("note"), max_length=200, blank=True)
+
+    objects = TaskReferenceQuerySet.as_manager()
+    object_change_scope = change_scope("netbox_planning_taskreference")
 
     class Meta:
         ordering = ("task", "scheme", "identifier")

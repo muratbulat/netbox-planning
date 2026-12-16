@@ -1,5 +1,6 @@
+from core.models import ObjectType
 from tenancy.models import Tenant
-from users.models import Group, User
+from users.models import Group, ObjectPermission, User
 from utilities.testing import APIViewTestCases
 
 from netbox_planning.models import Board, Milestone, Task, TaskReference, TaskStatus
@@ -99,6 +100,11 @@ class TaskAPITest(PluginAPIMixin, *STANDARDAPI):
         todo = board.statuses.get(name="To do")
         user = User.objects.create_user(username="assignee")
         team = Group.objects.create(name="NOC")
+        # An assignee must be able to view the task themselves (board and task view): assignment is not visibility.
+        for model in (Board, Task):
+            perm = ObjectPermission.objects.create(name=f"assignee {model.__name__}", actions=["view"])
+            perm.object_types.add(ObjectType.objects.get_for_model(model))
+            perm.users.add(user)
         for i in (1, 2, 3):
             Task.objects.create(board=board, status=todo, title=f"Task {i}")
         cls.create_data = [
@@ -106,6 +112,21 @@ class TaskAPITest(PluginAPIMixin, *STANDARDAPI):
             {"board": board.pk, "status": todo.pk, "title": "B", "assignees": [user.pk], "team": team.pk},
             {"board": board.pk, "status": todo.pk, "title": "C", "source": "x", "external_id": "1"},
         ]
+
+    def test_assignee_who_cannot_view_the_task_is_refused(self):
+        self.add_permissions("netbox_planning.add_task", "netbox_planning.change_task", "users.view_user")
+        stranger = User.objects.create_user(username="stranger")  # no permissions at all
+        board = Board.objects.get(slug="ops")
+        data = {"board": board.pk, "status": board.statuses.first().pk, "title": "Z", "assignees": [stranger.pk]}
+        response = self.client.post(self._get_list_url(), data, format="json", **self.header)
+        self.assertHttpStatus(response, 400)
+        self.assertFalse(Task.objects.filter(title="Z").exists())
+        task = Task.objects.filter(board=board).first()
+        response = self.client.patch(
+            self._get_detail_url(task), {"assignees": [stranger.pk]}, format="json", **self.header
+        )
+        self.assertHttpStatus(response, 400)
+        self.assertEqual(list(task.assignees.all()), [])
 
     def test_create_records_creator(self):
         self.add_permissions("netbox_planning.add_task")
@@ -118,7 +139,9 @@ class TaskAPITest(PluginAPIMixin, *STANDARDAPI):
 
 class TaskReferenceAPITest(PluginAPIMixin, *STANDARDAPI):
     model = TaskReference
-    user_permissions = ("netbox_planning.view_task",)
+    # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): a reference is seen with its task (view on the task and its
+    # board) and written only by those who may change the task.
+    user_permissions = ("netbox_planning.view_board", "netbox_planning.view_task", "netbox_planning.change_task")
     brief_fields = ["display", "id", "identifier", "scheme", "url"]
     bulk_update_data = {"note": "updated"}
     bulk_update_invalid_data = {"scheme": "nonsense"}

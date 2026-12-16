@@ -128,6 +128,8 @@ class MyWorkTest(TestCase):
         cls.bobs = task("Bob's", TODAY - day, assignees=[cls.bob])
         cls.team_taken = task("Team, taken by Bob", TODAY - day, assignees=[cls.bob], team=cls.team)
         cls.hidden = task("Hidden", TODAY - day, board=cls.hidden_board, assignees=[cls.alice])
+        # Parent visibility (SECURITY_AND_PERMISSIONS 1.4): tasks are seen only through a viewable board.
+        grant(cls.alice, Board, constraints={"slug": "noc"})
         grant(cls.alice, Task, constraints={"board__slug": "noc"})
 
     def test_buckets(self):
@@ -142,7 +144,7 @@ class MyWorkTest(TestCase):
         for bucket in work.buckets:
             for task in bucket.tasks:
                 self.assertTrue(hasattr(task, "card"))
-                self.assertFalse(task.board_visible)  # no view_board permission
+                self.assertTrue(task.board_visible)  # a task is only seen through a viewable board (1.4)
 
     def test_scopes(self):
         assigned = my_work.collect(self.alice, "assigned", now=NOW)

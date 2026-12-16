@@ -288,12 +288,14 @@ class PageLanguageTest(I18nTestBase):
         response = self.get_in("xx", url("task_list"))
         self.assertContains(response, "Has due date")
 
-    def test_installed_plugin_pages_render_translated_name(self):
-        # PluginConfig.verbose_name and description are lazy; NetBox copies them into its plugin catalog.
-        for language, name in (("en", "Planning"), ("tr", "Planlama")):
-            with self.subTest(language=language):
-                self.assertContains(self.get_in(language, reverse("core:plugin_list")), name)
-                self.assertContains(self.get_in(language, reverse("core:plugin", args=["netbox_planning"])), name)
+    def test_installed_plugin_pages_render_product_name(self):
+        # PluginConfig.verbose_name is the product name in every language; NetBox copies it into its plugin catalog.
+        self.assertEqual(netbox_planning.NetBoxPlanningConfig.verbose_name, "NetBox Planning")
+        pages = (reverse("core:plugin_list"), reverse("core:plugin", args=["netbox_planning"]))
+        for language in ("en", "tr"):
+            for page in pages:
+                with self.subTest(language=language, page=page):
+                    self.assertContains(self.get_in(language, page), "NetBox Planning")
 
 
 class APILanguageTest(LanguageMixin, APITestCase):

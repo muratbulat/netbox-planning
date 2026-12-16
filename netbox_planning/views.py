@@ -37,6 +37,7 @@ from .choices import TaskStatusGroupChoices
 from .models import Board, MaintenanceImpact, MaintenanceWindow, Milestone, Task, TaskObject, TaskReference, TaskStatus
 from .services import calendar, conflicts, visibility
 from .services import maintenance as maintenance_service
+from .services import tasks as task_service
 from .utils.object_types import is_linkable
 from .utils.permissions import restricted_count
 
@@ -52,6 +53,9 @@ CLOSED = {"status__group__in": TaskStatusGroupChoices.CLOSED}
 class BoardPanel(panels.ObjectAttributesPanel):
     name = attrs.TextAttr("name")
     slug = attrs.TextAttr("slug")
+    workspace = attrs.TemplatedAttr(
+        "workspace_kind", label=_("Workspace"), template_name="netbox_planning/attrs/workspace.html"
+    )
     tenant = attrs.RelatedObjectAttr("tenant", linkify=True)
     description = attrs.TextAttr("description")
 
@@ -107,8 +111,26 @@ class TaskSchedulePanel(VisiblePeopleMixin, panels.ObjectAttributesPanel):
     start_time = attrs.TextAttr("start_time", label=_("Start time"))
     due_date = attrs.DateTimeAttr("due_date", spec="date", label=_("Due date"))
     due_time = attrs.TextAttr("due_time", label=_("Due time"))
-    closed_at = attrs.DateTimeAttr("closed_at", spec="minutes", label=_("Closed"))
     created_by = attrs.TextAttr("visible_created_by", label=_("Created by"))
+
+
+class TaskClosurePanel(panels.Panel):
+    """
+    Who completed or cancelled the task, when, and the note (services.tasks.closure); rendered only while the task is
+    closed. Titled with the outcome; the closing time moved here from the schedule panel.
+    """
+
+    template_name = "netbox_planning/panels/task_closure.html"
+
+    def get_context(self, context):
+        ctx = super().get_context(context)
+        ctx["closure"] = task_service.closure(ctx["request"].user, ctx["object"])
+        if ctx["closure"] is not None:
+            ctx["title"] = ctx["closure"].label
+        return ctx
+
+    def should_render(self, context):
+        return context["closure"] is not None
 
 
 class MaintenanceWindowPanel(panels.ObjectAttributesPanel):
@@ -530,6 +552,7 @@ class TaskView(GetRelatedModelsMixin, generic.ObjectView):
             TagsPanel(),
         ],
         right_panels=[
+            TaskClosurePanel(),
             TaskSchedulePanel(title=_("Schedule")),
             panels.RelatedObjectsPanel(),
             TaskIntegrationPanel(title=_("Integration")),

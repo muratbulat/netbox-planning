@@ -178,8 +178,18 @@ def journal_entry_created(sender, instance, created=False, raw=False, **kwargs):
 def connect():
     from extras.models import JournalEntry
 
-    from .models import Task
+    from .models import Board, Task
+    from .services import assignments, privacy, workspaces
 
+    privacy.connect()
+    m2m_changed.connect(
+        assignments.guard_assignees, sender=Task.assignees.through, dispatch_uid="netbox_planning.guard_assignees"
+    )
+
+    pre_save.connect(workspaces.remember_owner, sender=Board, dispatch_uid="netbox_planning.remember_board_owner")
+    post_save.connect(
+        workspaces.enforce_owner_policy, sender=Board, dispatch_uid="netbox_planning.enforce_board_owner_policy"
+    )
     pre_delete.connect(remove_links_to_deleted_object, dispatch_uid="netbox_planning.remove_links_to_deleted_object")
     pre_save.connect(remember_task_state, sender=Task, dispatch_uid="netbox_planning.remember_task_state")
     post_save.connect(task_saved, sender=Task, dispatch_uid="netbox_planning.task_saved")

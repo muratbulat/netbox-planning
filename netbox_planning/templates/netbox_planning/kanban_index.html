@@ -1,5 +1,6 @@
 {% extends 'generic/_base.html' %}
 {% load i18n %}
+{% load nbp_workspace %}
 {# Planning > Kanban (kanban_views.KanbanIndexView): the boards the viewer may view, each opening its kanban view. #}
 {# Only visible boards are listed or counted. #}
 
@@ -27,6 +28,7 @@
               <h2 class="card-title h3 mb-1">
                 <a href="{% url 'plugins:netbox_planning:board_kanban' pk=board.pk %}" class="stretched-link">{{ board.name }}</a>
               </h2>
+              <div class="mb-1">{% workspace_badge board.workspace_kind %}</div>
               {% if board.description %}<p class="text-secondary mb-0">{{ board.description }}</p>{% endif %}
             </div>
           </div>

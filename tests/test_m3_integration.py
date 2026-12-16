@@ -81,17 +81,21 @@ class TaskPageTest(IntegrationBase):
         self.assertContains(response, 'data-testid="task-open-on-board"')
         self.assertContains(response, f'href="{reverse(KANBAN, args=[self.board.pk])}?task={self.task.pk}"')
 
-    def test_no_link_when_the_board_is_not_viewable(self):
+    def test_task_of_a_board_that_is_not_viewable_is_not_found(self):
+        """Parent visibility (SECURITY_AND_PERMISSIONS 1.4): the page of a task on a hidden board does not open."""
         self.grant(Board, ["view"], {"slug": "hidden"})
         self.grant(Task, ["view"])
         response = self.client.get(self.task.get_absolute_url())
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, "task-open-on-board")
-        self.assertNotContains(response, reverse(KANBAN, args=[self.board.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "task-open-on-board", status_code=404)
+        self.assertNotContains(response, "Visible task", status_code=404)
+        self.assertNotContains(response, reverse(KANBAN, args=[self.board.pk]), status_code=404)
 
-    def test_no_link_without_any_board_permission(self):
+    def test_task_without_any_board_permission_is_not_found(self):
         self.grant(Task, ["view"])
-        self.assertNotContains(self.client.get(self.task.get_absolute_url()), "task-open-on-board")
+        response = self.client.get(self.task.get_absolute_url())
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "task-open-on-board", status_code=404)
 
 
 class CalendarNavigationTest(IntegrationBase):

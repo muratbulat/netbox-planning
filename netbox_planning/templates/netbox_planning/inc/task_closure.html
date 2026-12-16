@@ -1,0 +1,15 @@
+{% load i18n %}
+{# How a closed task was closed (services.tasks.closure), shared by the task drawer and the task page's panel. #}
+{# The person, the note and the change link are present only when the viewer may view that change (and user). #}
+<div class="nbp-closure" data-testid="task-closure" data-outcome="{{ closure.outcome|default:'' }}">
+  <div>
+    <time datetime="{{ closure.at|date:'c' }}">{{ closure.at|isodatetime:"minutes" }}</time>
+    {% if closure.by %}<span class="text-secondary">· {% blocktrans with user=closure.by %}by {{ user }}{% endblocktrans %}</span>{% endif %}
+  </div>
+  {% if closure.message %}
+    <blockquote class="nbp-closure-note border-start ps-2 my-1 text-break" data-testid="task-closure-note">{{ closure.message }}</blockquote>
+  {% endif %}
+  {% if closure.change %}
+    <a href="{{ closure.change.get_absolute_url }}" class="small">{% trans "View the change" %}</a>
+  {% endif %}
+</div>

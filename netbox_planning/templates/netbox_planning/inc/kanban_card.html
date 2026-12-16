@@ -1,63 +1,16 @@
 {% load i18n %}
 {# One kanban card (UI_UX_SPECIFICATION 4.3). Everything on it is visible to the viewer (services.board.decorate). #}
+{# Title and menu first; a metadata line only with what the task has (nothing renders for an empty value). #}
 {% with card=task.card %}
 <div class="card nbp-card{% if not card.editable %} nbp-locked{% endif %}{% if card.schedule.overdue %} nbp-overdue{% endif %}"
      data-pk="{{ task.pk }}" data-etag="{{ card.etag }}" data-status="{{ task.status_id }}" data-title="{{ task.title }}"
      data-editable="{{ card.editable|yesno:'true,false' }}" data-testid="kanban-card">
-  <div class="card-body p-2">
-    <div class="d-flex flex-wrap align-items-center gap-1 mb-1 nbp-card-top">
-      {% if card.priority_icon %}
-        <span class="badge text-bg-{{ task.get_priority_color }} nbp-priority" data-priority="{{ task.priority }}">
-          <i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i> {{ task.get_priority_display }}
-        </span>
-      {% endif %}
-      {% for t in card.tags %}{% tag t %}{% endfor %}
-      {% if card.tags_more %}<span class="badge text-bg-secondary" title="{% trans 'More tags' %}">+{{ card.tags_more }}</span>{% endif %}
-      {% if card.team %}
-        <span class="badge bg-secondary-lt text-secondary-emphasis nbp-team"><i class="mdi mdi-account-group" aria-hidden="true"></i> {{ card.team }}</span>
-      {% endif %}
-      <span class="ms-auto d-flex align-items-center gap-1 nbp-people">
-        {% for initials, name in card.people %}
-          <span class="avatar avatar-xs rounded-circle nbp-avatar" title="{{ name }}" aria-label="{% blocktrans %}Assigned to {{ name }}{% endblocktrans %}">{{ initials }}</span>
-        {% endfor %}
-        {% if card.people_more %}<span class="avatar avatar-xs rounded-circle nbp-avatar" title="{% trans 'More assignees' %}">+{{ card.people_more }}</span>{% endif %}
-        {% if card.assigned_to_me and not card.people %}
-          <span class="text-primary" title="{% trans 'Assigned to you' %}"><i class="mdi mdi-account-check" aria-hidden="true"></i><span class="visually-hidden">{% trans "Assigned to you" %}</span></span>
-        {% endif %}
-      </span>
-    </div>
-    <a href="{{ task.get_absolute_url }}" class="nbp-card-title fw-medium" data-nbp-open="{{ task.pk }}">{{ task.title }}</a>
-    {% if card.chips %}
-      <div class="d-flex flex-wrap gap-1 mt-1 nbp-chips">
-        {% for icon, display, url in card.chips %}
-          {% if url %}<a href="{{ url }}" class="badge bg-blue-lt text-blue-emphasis nbp-chip text-truncate"><i class="mdi {{ icon }}" aria-hidden="true"></i> {{ display }}</a>
-          {% else %}<span class="badge bg-blue-lt text-blue-emphasis nbp-chip text-truncate"><i class="mdi {{ icon }}" aria-hidden="true"></i> {{ display }}</span>{% endif %}
-        {% endfor %}
-        {% if card.chips_more %}<span class="badge text-bg-secondary" title="{% trans 'More linked objects' %}">{% blocktrans with n=card.chips_more %}+{{ n }} more{% endblocktrans %}</span>{% endif %}
-      </div>
-    {% endif %}
-    <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small nbp-card-footer">
-      {% if card.schedule %}
-        <span class="nbp-schedule nbp-tone-{{ card.schedule.tone }}" data-tone="{{ card.schedule.tone }}">
-          {% if card.schedule.overdue %}<i class="mdi mdi-alert-circle" aria-hidden="true"></i>{% elif card.schedule.tone == "success" %}<i class="mdi mdi-check-circle" aria-hidden="true"></i>{% else %}<i class="mdi mdi-calendar" aria-hidden="true"></i>{% endif %}
-          {{ card.schedule.text }}
-        </span>
-      {% endif %}
-      {% if card.milestone %}
-        <span class="text-secondary nbp-milestone" title="{% trans 'Milestone' %}"><i class="mdi mdi-flag" style="color: #{{ card.milestone.color }}" aria-hidden="true"></i> {{ card.milestone }}</span>
-      {% endif %}
-      {% if card.maintenance_window %}
-        <span class="text-secondary" title="{% trans 'Maintenance window' %}: {{ card.maintenance_window }}"><i class="mdi mdi-wrench" aria-hidden="true"></i><span class="visually-hidden">{% trans "Maintenance window" %}: {{ card.maintenance_window }}</span></span>
-      {% endif %}
-      {% if card.has_description %}
-        <span class="text-secondary" title="{% trans 'Has a description' %}"><i class="mdi mdi-text" aria-hidden="true"></i><span class="visually-hidden">{% trans "Has a description" %}</span></span>
-      {% endif %}
-      {% if card.references %}
-        <span class="text-secondary nbp-references" title="{{ card.references|join:', ' }}"><i class="mdi mdi-bookmark-outline" aria-hidden="true"></i> {{ card.references|length }}<span class="visually-hidden"> {% trans "references" %}: {{ card.references|join:', ' }}</span></span>
-      {% endif %}
+  <div class="card-body nbp-card-body">
+    <div class="nbp-card-head">
+      <a href="{{ task.get_absolute_url }}" class="nbp-card-title" data-nbp-open="{{ task.pk }}">{{ task.title }}</a>
       {% if card.editable and statuses %}
-        <div class="dropdown ms-auto nbp-card-menu">
-          <button type="button" class="btn btn-sm btn-ghost-secondary px-1 py-0" data-bs-toggle="dropdown" aria-expanded="false"
+        <div class="dropdown nbp-card-menu">
+          <button type="button" class="btn btn-sm btn-ghost-secondary nbp-icon-btn" data-bs-toggle="dropdown" aria-expanded="false"
                   aria-label="{% blocktrans with title=task.title %}Move “{{ title }}”{% endblocktrans %}" data-testid="kanban-card-menu">
             <i class="mdi mdi-dots-horizontal" aria-hidden="true"></i>
           </button>
@@ -75,6 +28,54 @@
           </form>
         </div>
       {% endif %}
+    </div>
+    {% if card.chips or card.tags or card.team %}
+      <div class="nbp-card-tags nbp-chips nbp-card-detail">
+        {% for icon, display, url in card.chips %}
+          {% if url %}<a href="{{ url }}" class="badge bg-blue-lt text-blue-emphasis nbp-chip text-truncate"><i class="mdi {{ icon }}" aria-hidden="true"></i> {{ display }}</a>
+          {% else %}<span class="badge bg-blue-lt text-blue-emphasis nbp-chip text-truncate"><i class="mdi {{ icon }}" aria-hidden="true"></i> {{ display }}</span>{% endif %}
+        {% endfor %}
+        {% if card.chips_more %}<span class="badge text-bg-secondary" title="{% trans 'More linked objects' %}">{% blocktrans with n=card.chips_more %}+{{ n }} more{% endblocktrans %}</span>{% endif %}
+        {% for t in card.tags %}{% tag t %}{% endfor %}
+        {% if card.tags_more %}<span class="badge text-bg-secondary" title="{% trans 'More tags' %}">+{{ card.tags_more }}</span>{% endif %}
+        {% if card.team %}
+          <span class="badge bg-secondary-lt text-secondary-emphasis nbp-team"><i class="mdi mdi-account-group" aria-hidden="true"></i> {{ card.team }}</span>
+        {% endif %}
+      </div>
+    {% endif %}
+    <div class="nbp-card-meta small">
+      {% if card.priority_icon %}
+        <span class="badge text-bg-{{ task.get_priority_color }} nbp-priority" data-priority="{{ task.priority }}" title="{% trans 'Priority' %}: {{ task.get_priority_display }}">
+          <i class="mdi {{ card.priority_icon }}" aria-hidden="true"></i><span class="visually-hidden">{% trans "Priority" %}: {{ task.get_priority_display }}</span>
+        </span>
+      {% endif %}
+      {% if card.schedule %}
+        <span class="nbp-schedule nbp-tone-{{ card.schedule.tone }}" data-tone="{{ card.schedule.tone }}">
+          {% if card.schedule.overdue %}<i class="mdi mdi-alert-circle" aria-hidden="true"></i>{% elif card.schedule.closed == "completed" %}<i class="mdi mdi-check-circle" aria-hidden="true"></i>{% elif card.schedule.closed == "cancelled" %}<i class="mdi mdi-cancel" aria-hidden="true"></i>{% elif card.schedule.closed %}<i class="mdi mdi-lock-outline" aria-hidden="true"></i>{% else %}<i class="mdi mdi-calendar" aria-hidden="true"></i>{% endif %}
+          {{ card.schedule.text }}
+        </span>
+      {% endif %}
+      {% if card.milestone %}
+        <span class="text-secondary text-truncate nbp-milestone" title="{% trans 'Milestone' %}: {{ card.milestone }}"><i class="mdi mdi-flag" style="color: #{{ card.milestone.color }}" aria-hidden="true"></i> {{ card.milestone }}</span>
+      {% endif %}
+      {% if card.maintenance_window %}
+        <span class="text-secondary" title="{% trans 'Maintenance window' %}: {{ card.maintenance_window }}"><i class="mdi mdi-wrench" aria-hidden="true"></i><span class="visually-hidden">{% trans "Maintenance window" %}: {{ card.maintenance_window }}</span></span>
+      {% endif %}
+      {% if card.has_description %}
+        <span class="text-secondary nbp-card-detail" title="{% trans 'Has a description' %}"><i class="mdi mdi-text" aria-hidden="true"></i><span class="visually-hidden">{% trans "Has a description" %}</span></span>
+      {% endif %}
+      {% if card.references %}
+        <span class="text-secondary nbp-references" title="{{ card.references|join:', ' }}"><i class="mdi mdi-bookmark-outline" aria-hidden="true"></i> {{ card.references|length }}<span class="visually-hidden"> {% trans "references" %}: {{ card.references|join:', ' }}</span></span>
+      {% endif %}
+      {% if card.people or card.people_more or card.assigned_to_me %}<span class="nbp-people">
+        {% for initials, name in card.people %}
+          <span class="avatar avatar-xs rounded-circle nbp-avatar" title="{{ name }}" aria-label="{% blocktrans %}Assigned to {{ name }}{% endblocktrans %}">{{ initials }}</span>
+        {% endfor %}
+        {% if card.people_more %}<span class="avatar avatar-xs rounded-circle nbp-avatar" title="{% trans 'More assignees' %}">+{{ card.people_more }}</span>{% endif %}
+        {% if card.assigned_to_me and not card.people %}
+          <span class="text-primary" title="{% trans 'Assigned to you' %}"><i class="mdi mdi-account-check" aria-hidden="true"></i><span class="visually-hidden">{% trans "Assigned to you" %}</span></span>
+        {% endif %}
+      </span>{% endif %}
     </div>
   </div>
 </div>
