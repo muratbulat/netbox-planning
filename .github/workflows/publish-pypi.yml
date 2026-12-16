@@ -89,8 +89,6 @@ jobs:
           python -m pip install dist/*.whl
           cat > /tmp/netbox/netbox/netbox/configuration.py <<'CONF'
           ALLOWED_HOSTS = ["*"]
-          SECRET_KEY = "ci-only-secret-key-for-tests-only-and-never-for-production-use-1234567890"
-          API_TOKEN_PEPPERS = {1: "ci-only-api-token-pepper-for-tests-only-and-never-for-production-0123456789"}
           DATABASE = {"NAME": "netbox", "USER": "netbox", "PASSWORD": "netbox", "HOST": "127.0.0.1", "PORT": "5432"}
           REDIS = {
               "tasks": {"HOST": "127.0.0.1", "PORT": 6379, "DATABASE": 0, "SSL": False},
@@ -98,6 +96,11 @@ jobs:
           }
           PLUGINS = ["netbox_planning"]
           CONF
+          python - >> /tmp/netbox/netbox/netbox/configuration.py <<'PY'
+          import secrets
+          print(f"SECRET_KEY = {secrets.token_urlsafe(64)!r}")
+          print(f"API_TOKEN_PEPPERS = {{1: {secrets.token_urlsafe(64)!r}}}")
+          PY
           cd /tmp/netbox/netbox
           python manage.py check
           python manage.py migrate --noinput
